@@ -6,6 +6,7 @@ from typing import Annotated, Literal, TypeVar
 from pydantic import Field, StrictBool, StrictInt, TypeAdapter
 
 from .model import Anchor, Asset, Clip, Id, Kind, Marker, Project, Sequence, Track
+from .sound import Mix
 from .timing import Count, Frame, FrameRange, Rational, Record
 
 
@@ -130,6 +131,43 @@ class Retime(OnClip):
     interpolation: Literal["nearest", "blend", "flow"] = "nearest"
 
 
+class Mixdown(Record):
+    op: Literal["mix"] = "mix"
+    sequence: Id = "main"
+    track: Id | None = None
+    clip_id: Id | None = None
+    settings: Mix = Mix()
+    muted: bool = False
+    duck_by: Id | None = None
+    lufs: float | None = None
+
+
+def _mix(seq: Sequence, op: Mixdown) -> Sequence:
+    if not op.track:
+        if op.clip_id:
+            raise ValueError("Clip mix requires a track")
+        return _change(seq, master=op.settings, lufs=op.lufs)
+    tracks = list(seq.tracks)
+    for i, t in enumerate(tracks):
+        if t.id == op.track and t.kind == "audio":
+            if t.locked:
+                raise ValueError(f"Track {t.id} is locked")
+            if op.clip_id:
+                if not any(c.id == op.clip_id for c in t.clips):
+                    raise ValueError(f"Unknown clip: {op.clip_id}")
+                tracks[i] = _change(
+                    t,
+                    clips=[
+                        _change(c, mix=op.settings) if c.id == op.clip_id else c
+                        for c in t.clips
+                    ],
+                )
+            else:
+                tracks[i] = _change(t, mix=op.settings, muted=op.muted, duck_by=op.duck_by)
+            return _change(seq, tracks=tracks)
+    raise ValueError(f"Unknown audio track: {op.track}")
+
+
 Operation = Annotated[
     Register
     | UpdateAsset
@@ -141,6 +179,7 @@ Operation = Annotated[
     | Trim
     | Split
     | Replace
+    | Mixdown
     | Mark
     | Bind
     | Enable
@@ -297,7 +336,10 @@ def _apply(project: Project, op: Operation) -> Project:
         return _change(project, sequences=(*project.sequences, op.value))
     seq = project.sequence(op.sequence)
     tracks = list(seq.tracks)
-    if isinstance(op, Mark):
+    if isinstance(op, Mixdown):
+        seq = _mix(seq, op)
+        tracks = list(seq.tracks)
+    elif isinstance(op, Mark):
         markers = [m for m in seq.markers if m.id != op.marker.id]
         if not op.remove:
             markers.append(op.marker)

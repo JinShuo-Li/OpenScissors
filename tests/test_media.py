@@ -118,3 +118,26 @@ def test_catalog_relink_and_proxy(cut, tmp_path):
     link = relink(a, tmp_path / "copy.mkv")
     update = proxy(link.asset, tmp_path, height=24)
     assert probe("test", tmp_path / update.asset.proxy).info.height == 24
+
+
+def test_audio_bus_duck_tempo_and_master(cut, tmp_path):
+    p = apply(
+        cut,
+        dict(op="track", track="music", kind="audio"),
+        dict(
+            op="place",
+            track="music",
+            clip=dict(id="song", asset="blue", span=dict(start=0, end=24), rate=2),
+        ),
+        dict(
+            op="mix",
+            track="music",
+            duck_by="mic",
+            settings=dict(gain_db=-6, pan=-1, eq=[1, -1, 1], fade_out=5),
+        ),
+        dict(op="mix", settings=dict(limit=True, compress=True)),
+    )
+    path = tmp_path / "mix.mp4"
+    render(p, "main", path, window=FrameRange(start=6, end=18))
+    pcm = array.array("h", ffmpeg("-i", path, "-vn", "-f", "s16le", "-"))
+    assert sum(map(abs, pcm[::2])) > sum(map(abs, pcm[1::2])) > 0

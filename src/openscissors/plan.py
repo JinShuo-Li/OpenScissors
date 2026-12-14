@@ -56,6 +56,8 @@ def plan(seq: Sequence, window: FrameRange | None = None) -> Plan:
     events: dict[int, list[tuple[int, Clip | None]]] = {}
     audio = []
     for layer, track in enumerate(seq.tracks):
+        if track.muted:
+            continue
         for clip in track.clips:
             if not clip.enabled:
                 continue

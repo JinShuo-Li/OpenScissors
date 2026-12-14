@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
 
+from .sound import Mix
 from .timing import Clock, Count, Frame, FrameRange, Rational, Record
 
 Id = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$")]
@@ -50,6 +51,7 @@ class Anchor(Record):
 
 
 class Clip(Record):
+    mix: Mix = Mix()
     rate: Rational = Fraction(1)
     end_rate: Rational | None = None
     interpolation: Literal["nearest", "blend", "flow"] = "nearest"
@@ -105,6 +107,9 @@ class Clip(Record):
 
 
 class Track(Record):
+    mix: Mix = Mix()
+    muted: bool = False
+    duck_by: Id | None = None
     id: Id
     kind: Kind
     locked: StrictBool = False
@@ -129,6 +134,8 @@ def _unique(ids: Iterable[str], kind: str) -> None:
 
 
 class Sequence(Clock):
+    master: Mix = Mix()
+    lufs: float | None = Field(default=None, ge=-70, le=-5)
     id: Id
     width: Count = 1920
     height: Count = 1080
@@ -143,6 +150,10 @@ class Sequence(Clock):
             [m.id for m in self.markers] + [c.id for t in self.tracks for c in t.clips],
             "timeline item",
         )
+        audio = {t.id for t in self.tracks if t.kind == "audio"}
+        for t in self.tracks:
+            if t.duck_by and (t.id not in audio or t.duck_by not in audio - {t.id}):
+                raise ValueError("Sidechain must reference another audio track")
         self.positions()
         return self
 

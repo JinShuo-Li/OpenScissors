@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .model import Asset, MediaInfo, Project
 from .plan import Plan, plan
+from .sound import graph
 from .timing import FrameRange
 
 
@@ -88,7 +89,7 @@ def probe(asset_id: str, path: Path | str) -> Asset:
 def _filters(p: Plan, inputs: dict[str, int]) -> str:
     fps = f"{p.fps.numerator}/{p.fps.denominator}"
     size = f"{p.width}x{p.height}"
-    rate = p.sample_rate
+
     graph = []
     video = []
 
@@ -118,21 +119,6 @@ def _filters(p: Plan, inputs: dict[str, int]) -> str:
         f"{''.join(video)}concat=n={len(video)}:v=1:a=0,settb=expr=1/({fps}),setpts=N[v]"
     )
 
-    # A finite silent bed covers gaps, including sequences without an audio track.
-    graph.append(f"anullsrc=r={rate}:cl=stereo,atrim=end_sample={p.samples}[bed]")
-    audio = ["[bed]"]
-    for i, item in enumerate(p.audio):
-        offset = p.sample_offset(item.span.start)
-        length = p.sample_offset(item.span.end) - offset
-        sample = p.source_sample(item)
-        label = f"[a{i}]"
-        graph.append(
-            f"[{inputs[item.asset]}:a:0]aresample={rate},aformat=channel_layouts=stereo,"
-            f"atrim=start_sample={sample}:end_sample={sample + length},asetpts=PTS-STARTPTS,"
-            f"adelay={offset}S:all=1{label}"
-        )
-        audio.append(label)
-    graph.append(f"{''.join(audio)}amix=inputs={len(audio)}:duration=first:normalize=0[a]")
     return ";".join(graph)
 
 
@@ -154,7 +140,15 @@ def render(
     paths = {a.id: Path(root) / a.path for a in project.assets}
     inputs = {}
     args = ["ffmpeg", "-nostdin", "-n", "-v", "error", "-filter_complex_threads", "1"]
-    for item in (*p.video, *p.audio):
+    seq = project.sequence(sequence)
+    audio = [
+        c
+        for t in seq.tracks
+        if t.kind == "audio" and not t.muted
+        for c in t.clips
+        if c.enabled and c.span.start < p.window.end
+    ]
+    for item in (*p.video, *audio):
         if item.asset not in inputs:
             inputs[item.asset] = len(inputs)
             args.extend(["-i", str(paths[item.asset].resolve(strict=True))])
@@ -162,7 +156,7 @@ def render(
         [
             *args,
             "-filter_complex",
-            _filters(p, inputs),
+            _filters(p, inputs) + ";" + graph(seq, inputs, p.window.start, p.window.end),
             "-map",
             "[v]",
             "-map",
