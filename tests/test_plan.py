@@ -41,3 +41,27 @@ def test_fractional_preview_uses_absolute_sample_phase(project):
         plan(seq, FrameRange(start=40, end=41))
     with pytest.raises(ValueError, match="empty"):
         plan(Sequence(id="empty"))
+
+
+def test_audio_source_samples_remain_contiguous_across_split_and_preview():
+    from openscissors import Asset, Project, Track
+
+    seq = Sequence(
+        id="main",
+        fps="30000/1001",
+        tracks=[
+            Track(
+                id="mic",
+                kind="audio",
+                clips=[{"id": "part", "asset": "sound", "span": {"start": 1, "end": 5}}],
+            )
+        ],
+    )
+    project = Project(
+        assets=[Asset(id="sound", duration=1, streams=["audio"], path="a.wav")], sequences=[seq]
+    )
+    split = apply(project, Split(track="mic", clip_id="part", right_id="tail", at=2))
+    full = plan(split.sequence("main"))
+    preview = plan(seq, FrameRange(start=2, end=4))
+    assert full.source_sample(full.audio[0]) == 0
+    assert full.source_sample(full.audio[1]) == preview.source_sample(preview.audio[0]) == 1601

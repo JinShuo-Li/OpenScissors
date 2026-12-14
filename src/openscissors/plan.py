@@ -23,6 +23,14 @@ class Plan(Clock):
     def sample_offset(self, frame: int) -> int:
         return self.sample_at(self.window.start + frame) - self.sample_at(self.window.start)
 
+    def source_sample(self, item: Read) -> int:
+        """Preserve sample phase when cutting a read or starting a preview mid-clip."""
+        frame = self.window.start + item.span.start
+        # Quantize the fixed offset of the two clocks only once. Rounding each
+        # source start separately can skip or repeat a sample at 30000/1001.
+        offset = round((item.source_in - frame / self.fps) * self.sample_rate)
+        return max(0, self.sample_at(frame) + offset)
+
 
 def plan(seq: Sequence, window: FrameRange | None = None) -> Plan:
     """Resolve opaque video from the highest track and retain all audio layers.

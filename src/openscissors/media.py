@@ -93,7 +93,7 @@ def _filters(p: Plan, inputs: dict[str, int]) -> str:
     for i, item in enumerate(p.audio):
         offset = p.sample_offset(item.span.start)
         length = p.sample_offset(item.span.end) - offset
-        sample = round(item.source_in * rate)
+        sample = p.source_sample(item)
         label = f"[a{i}]"
         graph.append(
             f"[{inputs[item.asset]}:a:0]aresample={rate},aformat=channel_layouts=stereo,"
