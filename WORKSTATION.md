@@ -16,6 +16,7 @@ python examples/fixtures.py demo/charts --seconds 65
 python examples/workflows.py demo/charts --seconds 60
 cd demo/charts
 openscissors -p interview.osc.json plan --range 29s 31s
+openscissors -p interview.osc.json view timeline.html --range 29s 31s
 openscissors -p interview.osc.json inspect sheet cut.png --range 29s 31s
 openscissors -p lecture.osc.json captions export lecture.vtt
 ```
@@ -27,6 +28,11 @@ openscissors -p lecture.osc.json captions export lecture.vtt
 | promo | Adjust scale keys and shot exposure independently. |
 | music | Compare a speed ramp with nearest sampling, frame blending and optical flow. |
 | lecture | Move the inset, change bilingual text or export a subtitle sidecar. |
+
+Open `timeline.html` in a browser beside its generated MP4. Click a clip to
+select its range, step through the edit, loop playback or copy the stable
+IDs and frame boundaries. This offline viewer shows a single revision.
+Regenerate it under a new name after editing.
 
 The fixtures exercise editing mechanics. They provide no evidence about
 aesthetic quality on client footage. The first interview preview fills two

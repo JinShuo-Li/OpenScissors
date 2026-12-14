@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenScissors · __TITLE__</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#13161b;color:#edf1f7;font:14px system-ui}
+main{max-width:1240px;margin:auto;padding:18px 3vw}
+header,nav,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;padding:0 0 15px}
+b{font-size:17px;letter-spacing:-.4px}
+small{color:#a8b6c7;font-size:13px}
+video{display:block;width:100%;height:51vh;background:#090b0e;border-radius:6px}
+nav{padding:15px 0}
+button,input{color:inherit;font:inherit;cursor:pointer;accent-color:#58e0bd}
+button{background:#292f38;padding:7px 12px;border:1px solid #3f4752;border-radius:5px}
+button:hover,button:focus-visible{border-color:#58e0bd}
+output,code{font:13px ui-monospace,monospace;color:#71eaca}
+output{margin-left:auto}
+#rack{position:relative;margin-left:92px}
+#rack>div{position:relative;height:38px;margin:4px 0;background:#1c2129}
+#rack label{position:absolute;left:-92px;width:88px;line-height:38px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#rack button{position:absolute;top:0;bottom:0;overflow:hidden;white-space:nowrap;text-align:left;background:#294c67;padding:0 6px;border-color:#4f7ea0}
+#rack .audio button{background:#265348;border-color:#368770}
+#rack button[aria-pressed=true]{border-color:white;box-shadow:inset 0 0 0 1px white}
+#rack button.off{opacity:.5}
+#rack .marker{height:24px;background:none}
+#rack .marker button{color:#f6c775;background:none;border:none;border-left:2px solid #f6c775}
+#scrub{width:100%;margin:0}
+#head{position:absolute;top:22px;bottom:0;width:2px;background:#f5f7fa;pointer-events:none}
+footer{border-top:1px solid #333b47;margin-top:18px;padding-top:13px}
+code{overflow-wrap:anywhere;flex:1}
+</style>
+<main>
+<header><b>OpenScissors</b><small>__TITLE__</small></header>
+<video id="video" preload="auto" controls src="__VIDEO__"></video>
+<nav><button id="back">← Frame</button><button id="forward">Frame →</button>
+<label><input id="loop" type="checkbox"> Loop selection</label><output id="clock"></output></nav>
+<section id="rack"><input type="range" id="scrub" aria-label="Timeline frame"></section>
+<footer><code id="selection"></code><button id="copy">Copy range</button></footer>
+</main>
+<script>
+const data=__DATA__;
+const get=id=>document.getElementById(id);
+const {start,end,fps}=data, video=get('video'), scrub=get('scrub'), rack=get('rack');
+const percent=n=>100*(n-start)/(end-start)+'%';
+let lo=start,hi=end;
+function seek(n){
+  const target=Math.max(start,Math.min(end-1,n));
+  video.currentTime=(target-start+.1)/fps;
+  update();
+}
+function select(a,b,label){
+  lo=Math.max(start,a);hi=Math.min(end,b);
+  get('selection').textContent=label+'  ['+lo+', '+hi+')';
+  seek(lo);
+}
+function row(id,kind){
+  const r=document.createElement('div'), title=document.createElement('label');
+  title.textContent=id;r.className=kind;r.append(title);rack.append(r);return r;
+}
+if(data.markers.length){
+  const marks=row('Markers','marker');
+  for(const m of data.markers){
+    const b=document.createElement('button');
+    b.style.left=percent(m.at);b.title=m.text;b.textContent=m.id;
+    b.onclick=()=>seek(m.at);marks.append(b);
+  }
+}
+for(const t of data.tracks){
+  const r=row(t.id+(t.locked?' · locked':''),t.kind);
+  for(const c of t.clips){
+    const b=document.createElement('button');
+    b.style.left=percent(Math.max(start,c.start));
+    b.style.width=100*(Math.min(end,c.end)-Math.max(start,c.start))/(end-start)+'%';
+    b.textContent=c.id;b.title=c.asset+' · '+c.source_in+'s';
+    if(!c.enabled)b.className='off';
+    b.onclick=()=>{
+      rack.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed','false'));
+      b.setAttribute('aria-pressed','true');
+      select(c.start,c.end,t.id+' / '+c.id+' · '+c.asset);
+    };
+    r.append(b);
+  }
+}
+const head=document.createElement('span');head.id='head';rack.append(head);
+scrub.min=start;scrub.max=end-1;scrub.oninput=()=>seek(+scrub.value);
+function update(){
+  let f=Math.min(end-1,start+Math.floor(video.currentTime*fps+1e-5));
+  if(get('loop').checked&&!video.paused&&(f>=hi||f<lo)){
+    video.currentTime=(lo-start+.1)/fps;f=lo;
+  }
+  scrub.value=f;head.style.left=percent(f);
+  get('clock').textContent=f+'f / '+end+'f   ·   '+fps.toFixed(3)+' fps';
+}
+function tick(){update();if(!video.paused)requestAnimationFrame(tick)}
+video.onplay=tick;video.onseeked=update;
+video.onended=()=>{if(get('loop').checked){seek(lo);video.play()}};
+const step=n=>{video.pause();seek(+scrub.value+n)};
+get('back').onclick=()=>step(-1);get('forward').onclick=()=>step(1);
+get('copy').onclick=async()=>{
+  const value=get('selection').textContent;
+  try{await navigator.clipboard.writeText(value);get('copy').textContent='Copied'}
+  catch{window.prompt('Copy range',value)}
+  setTimeout(()=>get('copy').textContent='Copy range',1200);
+};
+select(start,end,'Sequence');
+</script>
+</html>

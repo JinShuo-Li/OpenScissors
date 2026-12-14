@@ -112,6 +112,7 @@ H.264/AAC in an MP4 with even dimensions. Use trusted local projects.
 
 ```bash
 openscissors schema
+openscissors view timeline.html
 openscissors inspect sheet cuts.png --range 0 4s
 openscissors inspect listen microphone.wav --solo A1
 openscissors inspect measure

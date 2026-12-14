@@ -81,7 +81,11 @@ def _parser() -> argparse.ArgumentParser:
         "preview", help="Render with proxies and a reusable region cache"
     )
     preview.add_argument("output", type=Path)
-    for cmd in (inspect, export, preview, review):
+    viewer = commands.add_parser(
+        "view", help="Create an offline timeline viewer with a preview MP4"
+    )
+    viewer.add_argument("output", type=Path)
+    for cmd in (inspect, export, preview, review, viewer):
         cmd.add_argument("--sequence", default="main")
         cmd.add_argument(
             "--range",
@@ -168,7 +172,7 @@ def _execute(args: argparse.Namespace) -> dict:
                 args.start,
                 args.end,
             )
-        case "inspect" | "plan" | "render" | "preview":
+        case "view" | "inspect" | "plan" | "render" | "preview":
             project = store.load()
             window = None
             if args.window:
@@ -177,6 +181,10 @@ def _execute(args: argparse.Namespace) -> dict:
                     start=sequence.resolve_time(args.window[0]),
                     end=sequence.resolve_time(args.window[1]),
                 )
+            if args.command == "view":
+                from .viewer import view
+
+                return view(project, args.sequence, args.output, store.path.parent, window)
             if args.command == "inspect":
                 from .inspection import inspect
 
