@@ -210,7 +210,7 @@ def render(
                 "pipe:0",
             ]
         )
-    for item in [*audio, *(p.video if native else ())]:
+    for item in [*audio, *(p.layers if native else ())]:
         if item.asset not in inputs:
             inputs[item.asset] = len(inputs) + int(not native)
             args.extend(["-i", str(paths[item.asset].resolve(strict=True))])
@@ -219,7 +219,7 @@ def render(
         script = Path(tmp) / "filters.txt"
         filters = graph(seq, inputs, p.window.start, p.window.end)
         if native:
-            filters = cuts(p, inputs) + ";" + filters
+            filters = cuts(p, inputs, seq) + ";" + filters
         script.write_text(filters, encoding="utf8")
         args.extend(
             [

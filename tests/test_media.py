@@ -344,3 +344,29 @@ def test_transparent_overlay_and_proxy(cut, tmp_path):
         "-",
     )
     assert 110 < pixel[0] < 150 and 110 < pixel[1] < 150
+
+
+def test_native_inset_keeps_underlay_and_exclusive_end(cut, tmp_path):
+    import av
+
+    from openscissors.native import eligible
+    from openscissors.plan import plan
+
+    p = apply(
+        cut,
+        dict(
+            op="picture",
+            track="top",
+            clip_id="insert",
+            settings=dict(scale=0.5, x=0.75, y=0.75),
+        ),
+    )
+    seq = p.sequence("main")
+    window = FrameRange(start=11, end=25)
+    assert eligible(p, seq, plan(seq, window), tmp_path)
+    render(p, "main", tmp_path / "native.mp4", window=window)
+    with av.open(str(tmp_path / "native.mp4")) as f:
+        pixels = [frame.to_ndarray(format="rgb24") for frame in f.decode(video=0)]
+    assert len(pixels) == 14
+    assert all(im[5, 5, 0] > 210 for im in pixels)
+    assert [i for i, im in enumerate(pixels) if im[36, 48, 2] > 210] == list(range(1, 13))

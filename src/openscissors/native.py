@@ -26,6 +26,20 @@ def _regular(path, stamp, size, fps):
         )
 
 
+def _rectangle(picture: Picture, p: Plan):
+    """Keep exact, chroma-aligned, axis-aligned insets on the native path."""
+    if picture != Picture(x=picture.x, y=picture.y, scale=picture.scale) or picture.scale > 1:
+        return None
+    width, height = p.width * picture.scale, p.height * picture.scale
+    x, y = p.width * picture.x - width / 2, p.height * picture.y - height / 2
+    rect = (x, y, width, height)
+    if x < 0 or y < 0 or x + width > p.width or y + height > p.height or min(width, height) < 2:
+        return None
+    if any(abs(v - round(v)) > 1e-8 or round(v) % 2 for v in rect):
+        return None
+    return tuple(map(round, rect))
+
+
 def eligible(project, seq: Sequence, p: Plan, root: Path) -> bool:
     if (
         seq.background != "#000000"
@@ -33,6 +47,7 @@ def eligible(project, seq: Sequence, p: Plan, root: Path) -> bool:
         or p.window.length < 2
         or not p.video
         or len(p.video) > 128
+        or len(p.layers) > 128
     ):
         return False
     clips = {c.id: c for t in seq.tracks for c in t.clips}
@@ -40,7 +55,7 @@ def eligible(project, seq: Sequence, p: Plan, root: Path) -> bool:
         c = clips[item.clip_id]
         if (
             item.nested
-            or c.picture != Picture()
+            or _rectangle(c.picture, p) is None
             or c.transition
             or c.rate != 1
             or c.end_rate is not None
@@ -62,7 +77,33 @@ def eligible(project, seq: Sequence, p: Plan, root: Path) -> bool:
     return True
 
 
-def cuts(p: Plan, inputs: dict[str, int]) -> str:
+def _composite(p, inputs, clips):
+    fps = f"{p.fps.numerator}/{p.fps.denominator}"
+    graph = [
+        f"color=black:s={p.width}x{p.height}:r={fps},trim=end_frame={p.window.length},setsar=1[base0]"
+    ]
+    for i, item in enumerate(p.layers):
+        x, y, w, h = _rectangle(clips[item.clip_id].picture, p)
+        first = int(item.source_in * p.fps)
+        last = first + item.span.length
+        scale = "" if (w, h) == (p.width, p.height) else f"scale={w}:{h}:flags=bilinear,"
+        start = item.span.start
+        target = "v" if i == len(p.layers) - 1 else f"base{i + 1}"
+        graph.append(
+            f"[{inputs[item.asset]}:v:0]trim=start_frame={first}:end_frame={last},"
+            f"{scale}setsar=1,settb=expr=1/({fps}),setpts=N+{start}[fg{i}]"
+        )
+        graph.append(
+            f"[base{i}][fg{i}]overlay=x={x}:y={y}:eof_action=pass:repeatlast=0:"
+            f"enable='between(n,{start},{item.span.end - 1})'[{target}]"
+        )
+    return ";".join(graph)
+
+
+def cuts(p: Plan, inputs: dict[str, int], seq: Sequence) -> str:
+    clips = {c.id: c for track in seq.tracks for c in track.clips}
+    if any(clips[item.clip_id].picture != Picture() for item in p.layers):
+        return _composite(p, inputs, clips)
     filters = []
     labels = []
     fps = f"{p.fps.numerator}/{p.fps.denominator}"
