@@ -167,3 +167,34 @@ def test_preview_reuses_regions_after_local_edit(cut, tmp_path):
     assert preview(p)[-1] != original[-1]
     assert stats == dict(hits=1, misses=1)
     assert seq.duration_frames == 48
+
+
+def test_real_handles_layer_and_grade(cut, tmp_path):
+    from openscissors.video import frames
+
+    ops = [
+        dict(op="remove", track="top", clip_id="insert"),
+        dict(op="trim", track="bottom", clip_id="base", span=dict(start=0, end=24)),
+        dict(
+            op="place",
+            track="bottom",
+            clip=dict(id="next", asset="blue", span=dict(start=24, end=48)),
+        ),
+    ]
+    fade = dict(op="transition", track="bottom", clip_id="next", value=dict(frames=6))
+    with pytest.raises(ValueError, match="handles"):
+        apply(cut, *ops, fade)
+    p = apply(cut, *ops, dict(op="slip", track="bottom", clip_id="next", seconds="1/2"), fade)
+
+    def rgb(p, start, end):
+        return list(frames(p, p.sequence("main"), FrameRange(start=start, end=end), tmp_path))
+
+    pixels = rgb(p, 21, 27)
+    assert all(a[0] > b[0] and a[2] < b[2] for a, b in zip(pixels, pixels[1:], strict=False))
+    assert rgb(p, 24, 25) == pixels[3:4]
+    pip = dict(
+        scale=0.5, grade=dict(saturation=0), keys=[dict(channel="opacity", frame=0, value=0.5)]
+    )
+    q = apply(cut, dict(op="picture", track="top", clip_id="insert", settings=pip))
+    image = rgb(q, 12, 13)[0]
+    assert image[0] > 200 and 100 < image[(24 * 64 + 32) * 3] < 180

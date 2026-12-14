@@ -1,0 +1,108 @@
+"""Portable, declarative controls. Coordinates are normalized to the canvas."""
+
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, model_validator
+
+from .timing import Count, Record
+
+Unit = Annotated[float, Field(ge=0, le=1)]
+RGB = tuple[float, float, float]
+Point = tuple[Unit, Unit]
+
+
+class Key(Record):
+    channel: Literal[
+        "x", "y", "scale", "rotation", "opacity", "exposure", "saturation", "mask_x", "mask_y"
+    ]
+    frame: int
+    value: float
+    ease: Literal["linear", "hold", "smooth"] = "linear"
+
+
+class Mask(Record):
+    shape: Literal["ellipse", "rectangle"] = "ellipse"
+    x: Unit = 0.5
+    y: Unit = 0.5
+    width: Unit = 0.25
+    height: Unit = 0.25
+    feather: Unit = 0
+    invert: bool = False
+    action: Literal["clip", "blur", "grade"] = "clip"
+    radius: int = Field(default=12, gt=0, le=200)
+
+
+class Grade(Record):
+    exposure: float = Field(default=0, ge=-16, le=16)
+    contrast: float = Field(default=1, ge=0, le=8)
+    saturation: float = Field(default=1, ge=0, le=8)
+    temperature: float = Field(default=0, ge=-1, le=1)
+    lift: RGB = (0, 0, 0)
+    gamma: RGB = (1, 1, 1)
+    gain: RGB = (1, 1, 1)
+    offset: RGB = (0, 0, 0)
+    curve: tuple[Point, ...] = ()
+    lut: str | None = None
+
+    @model_validator(mode="after")
+    def check(self) -> Self:
+        if min(self.gamma) <= 0 or any(
+            a[0] >= b[0] for a, b in zip(self.curve, self.curve[1:], strict=False)
+        ):
+            raise ValueError("Gamma must be positive and curve inputs strictly increasing")
+        return self
+
+
+class Picture(Record):
+    x: float = 0.5
+    y: float = 0.5
+    scale: float = Field(default=1, gt=0, le=64)
+    rotation: float = 0
+    opacity: Unit = 1
+    fit: Literal["contain", "cover", "stretch"] = "contain"
+    blend: Literal["normal", "screen", "multiply", "add"] = "normal"
+    crop: tuple[Unit, Unit, Unit, Unit] = (0, 0, 1, 1)
+    corners: tuple[Point, Point, Point, Point] | None = None
+    chroma: tuple[Unit, Unit, Unit] | None = None
+    tolerance: Unit = 0.2
+    mask: Mask | None = None
+    grade: Grade = Grade()
+    keys: tuple[Key, ...] = ()
+
+    @model_validator(mode="after")
+    def check(self) -> Self:
+        left, t, r, b = self.crop
+        if left >= r or t >= b:
+            raise ValueError("Empty crop")
+        if len({(k.channel, k.frame) for k in self.keys}) != len(self.keys):
+            raise ValueError("Duplicate keyframe")
+        for k in self.keys:
+            if k.channel.startswith("mask_"):
+                if not self.mask or not 0 <= k.value <= 1:
+                    raise ValueError("Mask key requires a mask and normalized value")
+            elif k.channel in ("exposure", "saturation"):
+                Grade(**{k.channel: k.value})
+            else:
+                Picture(**{k.channel: k.value})
+        return self
+
+    def at(self, channel: str, n: int, default: float) -> float:
+        points = sorted((k for k in self.keys if k.channel == channel), key=lambda k: k.frame)
+        if not points:
+            return default
+        if n <= points[0].frame:
+            return points[0].value
+        for a, b in zip(points, points[1:], strict=False):
+            if n < b.frame:
+                t = (n - a.frame) / (b.frame - a.frame)
+                if a.ease == "hold":
+                    t = 0
+                if a.ease == "smooth":
+                    t = t * t * (3 - 2 * t)
+                return a.value + t * (b.value - a.value)
+        return points[-1].value
+
+
+class Transition(Record):
+    kind: Literal["dissolve", "wipe", "luma", "dip", "push"] = "dissolve"
+    frames: Count = 6

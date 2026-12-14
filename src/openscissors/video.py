@@ -13,6 +13,7 @@ import av
 import cv2
 import numpy as np
 
+from .composite import layer, transition
 from .model import Clip, Project, Sequence
 from .timing import FrameRange
 
@@ -77,20 +78,38 @@ def source_frame(reader: Reader, c: Clip, seq: Sequence, n: int):
     return reader.sample(min(left, right), c.interpolation)
 
 
+def region_clips(track, region):
+    selected = {c.id for c in track.clips if c.enabled and c.span.intersect(region)}
+    for a, b in zip(track.clips, track.clips[1:], strict=False):
+        if a.enabled and b.enabled and b.transition:
+            start = b.span.start - b.transition.frames // 2
+            if start < region.end and start + b.transition.frames > region.start:
+                selected.update([a.id, b.id])
+    return [c for c in track.clips if c.id in selected]
+
+
 def compose(seq, n, layers, read, root):
-    for layer in reversed(layers):
-        for c in layer:
-            if c.span.start <= n < c.span.end:
-                image = read(c, n)
-                h, w = image.shape[:2]
-                scale = min(seq.width / w, seq.height / h)
-                w, h = max(1, round(w * scale)), max(1, round(h * scale))
-                resized = cv2.resize(image, (w, h))
-                x, y = (seq.width - w) // 2, (seq.height - h) // 2
-                return cv2.copyMakeBorder(
-                    resized, y, seq.height - y - h, x, seq.width - x - w, cv2.BORDER_CONSTANT
-                )
-    return np.zeros((seq.height, seq.width, 3), np.uint8)
+    canvas = np.zeros((seq.height, seq.width, 3), np.uint8)
+
+    def paint(c):
+        return layer(canvas, read(c, n), c.picture, n - c.span.start, root)
+
+    for clips in layers:
+        for a, b in zip(clips, clips[1:], strict=False):
+            if b.transition and a.span.end == b.span.start:
+                length = b.transition.frames
+                j = n - b.span.start + length // 2
+                if 0 <= j < length:
+                    canvas = transition(
+                        paint(a), paint(b), b.transition.kind, (j + 1) / (length + 1)
+                    )
+                    break
+        else:
+            for c in clips:
+                if c.span.start <= n < c.span.end:
+                    canvas = paint(c)
+                    break
+    return canvas
 
 
 def frames(
@@ -127,19 +146,19 @@ def frames(
                 start=max(start, window.start), end=min(start + step, window.end)
             )
             layers = [
-                [c for c in t.clips if c.enabled and c.span.intersect(region)]
-                for t in seq.tracks
-                if t.kind == "video" and not t.muted
+                region_clips(t, region) for t in seq.tracks if t.kind == "video" and not t.muted
             ]
-            key = ["rgb-v1", seq.width, seq.height, str(seq.fps), region.start, region.end]
-            for layer in layers:
+            key = ["rgb-v2", seq.width, seq.height, str(seq.fps), region.start, region.end]
+            for group in layers:
                 key.append("layer")
-                for c in layer:
+                for c in group:
                     asset = project.asset(c.asset)
                     path = root / asset.path
                     if preview and asset.proxy and (root / asset.proxy).is_file():
                         path = root / asset.proxy
                     paths[c.id] = path
+                    if lut := c.picture.grade.lut:
+                        key.append((root / lut).stat().st_mtime_ns)
                     stat = path.stat()
                     key.extend(
                         (

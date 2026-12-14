@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
 
+from .effects import Picture, Transition
 from .sound import Mix
 from .timing import Clock, Count, Frame, FrameRange, Rational, Record
 
@@ -51,6 +52,8 @@ class Anchor(Record):
 
 
 class Clip(Record):
+    picture: Picture = Picture()
+    transition: Transition | None = None
     mix: Mix = Mix()
     rate: Rational = Fraction(1)
     end_rate: Rational | None = None
@@ -221,7 +224,33 @@ class Project(Record):
         assets = {a.id: a for a in self.assets}
         for seq in self.sequences:
             for track in seq.tracks:
-                for clip in track.clips:
+                last_end = 0
+                for index, clip in enumerate(track.clips):
+                    if clip.transition:
+                        prev = track.clips[index - 1]
+                        cut = clip.span.start
+                        left = clip.transition.frames // 2
+                        right = clip.transition.frames - left
+                        if (
+                            not index
+                            or track.kind != "video"
+                            or prev.span.end != cut
+                            or cut - left < max(last_end, prev.span.start)
+                            or cut + right > clip.span.end
+                        ):
+                            raise ValueError(
+                                "A transition requires adjacent clips and space on both sides"
+                            )
+                        last_end = cut + right
+                        for c, n in ((prev, cut + right), (clip, cut - left)):
+                            if (
+                                c.asset not in assets
+                                or not 0 <= c.map_time(n, seq.fps) <= assets[c.asset].duration
+                                or c.velocity(n)
+                                * c.velocity(c.span.start if c == prev else c.span.end)
+                                < 0
+                            ):
+                                raise ValueError(f"Insufficient transition handles on {c.id}")
                     asset = assets.get(clip.asset)
                     if asset is None:
                         raise ValueError(f"Unknown asset: {clip.asset}")

@@ -5,6 +5,7 @@ from typing import Annotated, Literal, TypeVar
 
 from pydantic import Field, StrictBool, StrictInt, TypeAdapter
 
+from .effects import Picture, Transition
 from .model import Anchor, Asset, Clip, Id, Kind, Marker, Project, Sequence, Track
 from .sound import Mix
 from .timing import Count, Frame, FrameRange, Rational, Record
@@ -92,6 +93,16 @@ class Mark(Record):
 class Bind(OnClip):
     op: Literal["bind"] = "bind"
     anchor: Anchor | None
+
+
+class Visual(OnClip):
+    op: Literal["picture"] = "picture"
+    settings: Picture
+
+
+class Crossfade(OnClip):
+    op: Literal["transition"] = "transition"
+    value: Transition | None
 
 
 class Enable(OnClip):
@@ -182,6 +193,8 @@ Operation = Annotated[
     | Mixdown
     | Mark
     | Bind
+    | Visual
+    | Crossfade
     | Enable
     | Splice
     | Clear
@@ -216,6 +229,11 @@ def _slice(c: Clip, start: int, end: int, fps: Fraction, **fields) -> Clip:
         rate=c.velocity(start),
         end_rate=c.velocity(end) if c.end_rate is not None else None,
         anchor=anchor,
+        picture=_change(
+            c.picture,
+            keys=[_change(k, frame=k.frame + c.span.start - start) for k in c.picture.keys],
+        ),
+        transition=c.transition if start == c.span.start else None,
         **fields,
     )
 
@@ -277,6 +295,14 @@ def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track
         match op:
             case Move():
                 clips.append(_change(_move(clip, op.at), anchor=None))
+            case Visual() | Crossfade():
+                if track.kind != "video":
+                    raise ValueError("Expected a video track")
+                clips.append(
+                    _change(clip, picture=op.settings)
+                    if isinstance(op, Visual)
+                    else _change(clip, transition=op.value)
+                )
             case Enable():
                 clips.append(_change(clip, enabled=op.enabled))
             case Bind():
