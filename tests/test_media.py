@@ -198,3 +198,34 @@ def test_real_handles_layer_and_grade(cut, tmp_path):
     q = apply(cut, dict(op="picture", track="top", clip_id="insert", settings=pip))
     image = rgb(q, 12, 13)[0]
     assert image[0] > 200 and 100 < image[(24 * 64 + 32) * 3] < 180
+
+
+def test_motion_tracking_returns_editable_mask(tmp_path):
+    from openscissors.tracking import track_region
+
+    path = tmp_path / "pan.mkv"
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=black:size=160x100:r=10:d=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=36x36:r=10:d=1",
+        "-filter_complex",
+        "overlay=x=20+3*n:y=30",
+        "-c:v",
+        "ffv1",
+        path,
+    )
+    p = apply(
+        Project(sequences=[Sequence(id="main", fps=10)]),
+        Register(asset=probe("pan", path)),
+        AddTrack(track="v", kind="video"),
+        Place(track="v", clip=dict(id="p", asset="pan", span=dict(start=0, end=10))),
+    )
+    result = track_region(p, tmp_path, "main", "v", "p", (0.125, 0.3, 0.25, 0.4))
+    clip = apply(p, *result["operations"]).sequence("main").tracks[0].clips[0]
+    assert result["lost_at"] is None
+    assert clip.picture.keys[-2].value == pytest.approx(0.42, abs=0.04)
