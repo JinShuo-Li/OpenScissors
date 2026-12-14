@@ -1,12 +1,14 @@
 # OpenScissors
 
-A programmable editing kernel for local video projects. Use the Python API or
-send typed JSON edits from a terminal. Both paths share one timeline model,
-one set of edit operations, and one render planner.
+A local, programmable video editor for people and coding agents. The Python
+SDK, JSON CLI and stdio MCP server share one project format and edit engine.
+Build a cut from typed operations, inspect any range and export without a cloud
+service. A saved edit opens without rerunning a script or model.
 
-**Development snapshot.** This repository contains the foundation for an editor.
-The reference renderer handles opaque cuts and additive stereo mixes. Effects,
-retiming, linked edits, a viewer, MCP, and agent skills are future work.
+**Development build.** See the [workstation guide](WORKSTATION.md) for
+the supported editing surface, five reproducible workflows, architecture
+and current limits. For caption burn-in install an FFmpeg build with libass
+and fonts covering the languages you use.
 
 ## Run a four-second edit
 
@@ -24,7 +26,7 @@ openscissors import camera camera.mkv
 openscissors import insert insert.mkv
 openscissors apply ../examples/cut.json --expected 2
 openscissors plan --range 15 75
-openscissors render preview.mp4 --range 15 75
+openscissors preview preview.mp4 --range 15 75
 openscissors render final.mp4
 ```
 
@@ -100,18 +102,25 @@ Source offsets and asset durations are seconds. Use integers or strings such
 as `"1/2"` or `"30000/1001"` for exact rational values. IDs are explicit.
 Clip IDs are unique within a sequence. Asset IDs are unique within a project.
 
-The planner resolves all video visibility before rendering. It reports clip
-spans relative to the requested window and source offsets relative to media
-start. Audio is aligned to frame boundaries on a sample clock. Missing
-picture becomes black and missing sound becomes silence.
+The planner reports the hard-cut view in `video`, all contributing video
+reads including transition handles in `layers`, and the audio reads in
+`audio`. Read spans are relative to the requested window. Missing picture
+becomes black and missing sound becomes silence. The default export is
+H.264/AAC in an MP4 with even dimensions. Use trusted local projects.
 
-The FFmpeg adapter targets short, constant-frame-rate, square-pixel SDR
-sources with aligned stream starts. It uses the first video and audio streams,
-limits imported duration to their common length, fits frames inside an even
-canvas, and writes a new H.264/AAC MP4. Simultaneous audio is summed without
-normalization and may clip. Large graphs, variable frame rates, color
-management and sample-accurate editing outside frame boundaries are out of
-scope for this adapter. Use trusted local paths and projects.
+## Agent entry points
+
+```bash
+openscissors schema
+openscissors inspect sheet cuts.png --range 0 4s
+openscissors inspect listen microphone.wav --solo A1
+openscissors inspect measure
+openscissors -p project.osc.json mcp
+```
+
+The last command starts a stdio server. Configure it as a local process in
+an MCP client. Start with `discover`, then request the schema for one
+operation. Inspection is optional throughout the workflow.
 
 ## Development
 
@@ -120,5 +129,5 @@ python -m pytest -q
 ```
 
 The media tests synthesize sources and decode the resulting frames and audio.
-They skip if ffmpeg or ffprobe is missing. Timing, editing, storage and
-planning work without either executable.
+The full suite needs FFmpeg, ffprobe, libass and a working font installation.
+Timing, editing, storage and planning work without either executable.
