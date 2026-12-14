@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import os
 import subprocess
+import tempfile
 from fractions import Fraction
 from pathlib import Path
 
@@ -86,42 +88,6 @@ def probe(asset_id: str, path: Path | str) -> Asset:
     )
 
 
-def _filters(p: Plan, inputs: dict[str, int]) -> str:
-    fps = f"{p.fps.numerator}/{p.fps.denominator}"
-    size = f"{p.width}x{p.height}"
-
-    graph = []
-    video = []
-
-    def black(frames: int) -> None:
-        if frames:
-            label = f"[v{len(video)}]"
-            graph.append(
-                f"color=c=black:s={size}:r={fps},trim=end_frame={frames},setsar=1{label}"
-            )
-            video.append(label)
-
-    end = 0
-    for item in p.video:
-        black(item.span.start - end)
-        label = f"[v{len(video)}]"
-        offset = f"({item.source_in.numerator}/{item.source_in.denominator})"
-        graph.append(
-            f"[{inputs[item.asset]}:v:0]setpts=PTS-STARTPTS-{offset}/TB,"
-            f"fps={fps}:start_time=0:round=near,trim=end_frame={item.span.length},"
-            f"scale={p.width}:{p.height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-            f"pad={p.width}:{p.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p{label}"
-        )
-        video.append(label)
-        end = item.span.end
-    black(p.window.length - end)
-    graph.append(
-        f"{''.join(video)}concat=n={len(video)}:v=1:a=0,settb=expr=1/({fps}),setpts=N[v]"
-    )
-
-    return ";".join(graph)
-
-
 def render(
     project: Project,
     sequence: str,
@@ -129,6 +95,8 @@ def render(
     *,
     root: Path | str = ".",
     window: FrameRange | None = None,
+    preview: bool = False,
+    stats: dict | None = None,
 ) -> Plan:
     """Render a snapshot to a new MP4. Resolve relative media paths against root."""
     p = plan(project.sequence(sequence), window)
@@ -148,34 +116,67 @@ def render(
         for c in t.clips
         if c.enabled and c.span.start < p.window.end
     ]
-    for item in (*p.video, *audio):
-        if item.asset not in inputs:
-            inputs[item.asset] = len(inputs)
-            args.extend(["-i", str(paths[item.asset].resolve(strict=True))])
-    _run(
+    from .video import frames
+
+    args.extend(
         [
-            *args,
-            "-filter_complex",
-            _filters(p, inputs) + ";" + graph(seq, inputs, p.window.start, p.window.end),
-            "-map",
-            "[v]",
-            "-map",
-            "[a]",
-            "-c:v",
-            "libx264",
-            "-pix_fmt",
-            "yuv420p",
-            "-r",
-            str(p.fps),
-            "-c:a",
-            "aac",
-            "-ar",
-            str(p.sample_rate),
-            "-movflags",
-            "+faststart",
             "-f",
-            "mp4",
-            str(output),
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{p.width}x{p.height}",
+            "-framerate",
+            str(p.fps),
+            "-i",
+            "pipe:0",
         ]
     )
+    for item in audio:
+        if item.asset not in inputs:
+            inputs[item.asset] = len(inputs) + 1
+            args.extend(["-i", str(paths[item.asset].resolve(strict=True))])
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp, tempfile.TemporaryFile() as log:
+        destination = Path(tmp) / "output.mp4"
+        script = Path(tmp) / "filters.txt"
+        script.write_text(graph(seq, inputs, p.window.start, p.window.end), encoding="utf8")
+        args.extend(
+            [
+                "-filter_complex_script",
+                str(script),
+                "-map",
+                "0:v",
+                "-map",
+                "[a]",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast" if preview else "medium",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-ar",
+                str(p.sample_rate),
+                "-movflags",
+                "+faststart",
+                str(destination),
+            ]
+        )
+        with subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log) as proc:
+            try:
+                with proc.stdin as pipe:
+                    for data in frames(project, seq, p.window, Path(root), preview, stats):
+                        pipe.write(data)
+            except BrokenPipeError:
+                pass
+            except BaseException:
+                proc.kill()
+                raise
+            if proc.wait():
+                log.seek(0)
+                raise ValueError(
+                    "Encoding failed: " + log.read().decode(errors="replace")[-2000:]
+                )
+        os.link(destination, output)
     return p

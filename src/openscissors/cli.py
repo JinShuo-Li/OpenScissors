@@ -52,7 +52,11 @@ def _parser() -> argparse.ArgumentParser:
         "render", help="Render an MP4 without overwriting an existing file"
     )
     export.add_argument("output", type=Path)
-    for cmd in (inspect, export):
+    preview = commands.add_parser(
+        "preview", help="Render with proxies and a reusable region cache"
+    )
+    preview.add_argument("output", type=Path)
+    for cmd in (inspect, export, preview):
         cmd.add_argument("--sequence", default="main")
         cmd.add_argument(
             "--range",
@@ -102,7 +106,7 @@ def _execute(args: argparse.Namespace) -> dict:
             project = store.undo(expected=args.expected)
         case "redo":
             project = store.redo(expected=args.expected)
-        case "plan" | "render":
+        case "plan" | "render" | "preview":
             project = store.load()
             window = (
                 FrameRange(start=args.window[0], end=args.window[1]) if args.window else None
@@ -110,13 +114,21 @@ def _execute(args: argparse.Namespace) -> dict:
             if args.command == "plan":
                 resolved = plan(project.sequence(args.sequence), window)
                 return {"revision": project.revision, "plan": resolved.model_dump(mode="json")}
+            stats = {}
             resolved = render(
-                project, args.sequence, args.output, root=store.path.parent, window=window
+                project,
+                args.sequence,
+                args.output,
+                root=store.path.parent,
+                window=window,
+                preview=args.command == "preview",
+                stats=stats,
             )
             return {
                 "revision": project.revision,
                 "output": str(args.output),
                 "frames": resolved.window.length,
+                "cache": stats,
             }
     return {"revision": project.revision}
 

@@ -141,3 +141,29 @@ def test_audio_bus_duck_tempo_and_master(cut, tmp_path):
     render(p, "main", path, window=FrameRange(start=6, end=18))
     pcm = array.array("h", ffmpeg("-i", path, "-vn", "-f", "s16le", "-"))
     assert sum(map(abs, pcm[::2])) > sum(map(abs, pcm[1::2])) > 0
+
+
+def test_preview_reuses_regions_after_local_edit(cut, tmp_path):
+    from openscissors.video import frames
+
+    seq = cut.sequence("main")
+    p = apply(
+        cut,
+        dict(
+            op="place",
+            track="bottom",
+            clip=dict(id="tail", asset="blue", span=dict(start=48, end=72)),
+        ),
+    )
+    stats = {}
+    window = FrameRange(start=0, end=72)
+
+    def preview(p):
+        return list(frames(p, p.sequence("main"), window, tmp_path, True, stats))
+
+    original = preview(p)
+    assert stats["misses"] == 2
+    p = apply(p, dict(op="replace", clip_id="tail", track="bottom", asset="red", source_in=0))
+    assert preview(p)[-1] != original[-1]
+    assert stats == dict(hits=1, misses=1)
+    assert seq.duration_frames == 48
