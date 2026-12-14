@@ -1,0 +1,58 @@
+import io
+import json
+
+from openscissors.cli import main
+
+
+def test_project_lifecycle_over_json(tmp_path, capsys, monkeypatch):
+    path = tmp_path / "demo.osc.json"
+
+    def call(*args):
+        assert main(["-p", str(path), *args]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    assert "items" in call("schema")
+    assert call("init", "--fps", "24000/1001") == {"revision": 0}
+    monkeypatch.setattr(
+        "sys.stdin",
+        io.StringIO(
+            json.dumps(
+                [
+                    {
+                        "op": "register",
+                        "asset": {
+                            "id": "a",
+                            "path": "a.mp4",
+                            "duration": 2,
+                            "streams": ["video"],
+                        },
+                    },
+                    {"op": "track", "track": "V", "kind": "video"},
+                    {
+                        "op": "place",
+                        "track": "V",
+                        "clip": {"id": "C", "asset": "a", "span": {"start": 0, "end": 20}},
+                    },
+                ]
+            )
+        ),
+    )
+    assert call("apply", "-", "--expected", "0") == {"revision": 1}
+    assert call("plan", "--range", "2", "6")["plan"]["video"][0]["source_in"] == "1001/12000"
+    assert main(["-p", str(path), "undo", "--expected", "0"]) == 1
+    assert json.loads(capsys.readouterr().err)["error"] == "revision_conflict"
+    assert call("undo") == {"revision": 2}
+    assert call("show")["assets"] == []
+    assert call("redo") == {"revision": 3}
+    assert call("show")["assets"][0]["id"] == "a"
+
+
+def test_invalid_batch_reports_error_without_writing(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    path = tmp_path / "project.osc.json"
+    original = path.read_bytes()
+    monkeypatch.setattr("sys.stdin", io.StringIO('[{"op":"unknown"}]'))
+    assert main(["apply", "-"]) == 1
+    assert json.loads(capsys.readouterr().err)["error"] == "command_failed"
+    assert path.read_bytes() == original
