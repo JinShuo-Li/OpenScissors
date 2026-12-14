@@ -12,6 +12,7 @@ and fonts covering the languages you use.
 
 See [Color, type and motion](MOTION.md) for CSS colors, project fonts,
 animation curves and optional React/Remotion authoring.
+See the [M4 implementation proposal](M4.md) for the planned component catalog and Skills.
 
 ## Run a four-second edit
 
