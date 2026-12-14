@@ -41,7 +41,7 @@ class Grade(Record):
     saturation: float = Field(default=1, ge=0, le=8)
     hue: float = Field(default=0, ge=-360, le=360)
     tint: float = Field(default=0, ge=-1, le=1)
-    colorize: Color = "transparent"
+    colorize: Color = "#00000000"
     temperature: float = Field(default=0, ge=-1, le=1)
     lift: RGB = (0, 0, 0)
     gamma: RGB = (1, 1, 1)
@@ -51,8 +51,8 @@ class Grade(Record):
     red_curve: tuple[Point, ...] = ()
     green_curve: tuple[Point, ...] = ()
     blue_curve: tuple[Point, ...] = ()
-    shadows: Color = "transparent"
-    highlights: Color = "transparent"
+    shadows: Color = "#00000000"
+    highlights: Color = "#00000000"
     lut: str | None = None
 
     @model_validator(mode="after")

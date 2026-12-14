@@ -85,3 +85,11 @@ def test_channel_curves_and_split_toning(tmp_path):
     assert tuple(image[0, 1]) == (255, 215, 0)
     with pytest.raises(ValueError, match="increasing"):
         Picture(grade={"blue_curve": [[1, 0], [0.5, 0.5]]})
+
+
+def test_default_grade_has_canonical_transparency_after_reopening():
+    from openscissors.effects import Grade
+
+    neutral = Grade()
+    assert neutral == Grade(colorize="transparent", shadows="#0000", highlights="rgba(0,0,0,0)")
+    assert Grade.model_validate_json(neutral.model_dump_json()) == neutral

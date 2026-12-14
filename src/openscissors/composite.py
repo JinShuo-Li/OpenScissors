@@ -62,13 +62,13 @@ def grade(image, g, root, exposure, saturation):
         hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
         hsv[:, :, 0] = (hsv[:, :, 0].astype(np.int16) + round(g.hue / 2)) % 180
         rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
-    if g.shadows != "transparent" or g.highlights != "transparent":
+    if g.shadows != "#00000000" or g.highlights != "#00000000":
         luminance = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
         for tone, weight in ((g.shadows, (1 - luminance) ** 2), (g.highlights, luminance**2)):
             *color, alpha = rgba(tone)
             if alpha:
                 rgb = _mix(rgb, np.full_like(rgb, color), weight * (alpha / 255))
-    if g.colorize != "transparent":
+    if g.colorize != "#00000000":
         *color, alpha = rgba(g.colorize)
         if alpha:
             table = np.arange(256)[:, None] * (1 - alpha / 255) + np.array(color) * (
