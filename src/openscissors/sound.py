@@ -57,6 +57,8 @@ class Mix(Record):
 
 
 def _tempo(rate: float) -> list[str]:
+    if not 0 < rate < float("inf"):
+        raise ValueError("Invalid audio tempo")
     chain = []
     while rate > 2:
         chain.append("atempo=2")
