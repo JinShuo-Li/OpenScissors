@@ -19,6 +19,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="openscissors")
     parser.add_argument("-p", "--project", type=Path, default=Path("project.osc.json"))
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("mcp", help="Serve this project over MCP stdio")
     init = commands.add_parser("init", help="Create an empty main sequence")
     init.add_argument("--fps", default="30", help="Exact rate such as 30000/1001")
     init.add_argument("--width", type=int, default=1920)
@@ -209,6 +210,11 @@ def _execute(args: argparse.Namespace) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "mcp":
+        from .server import serve
+
+        serve(Store(args.project)).run(transport="stdio")
+        return 0
     try:
         result = _execute(args)
     except (ValueError, OSError) as exc:

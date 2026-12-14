@@ -1,4 +1,4 @@
-"""Small local FFmpeg adapter for hard cuts, letterboxing and stereo mixing."""
+"""Probe local sources and encode a snapshot with a continuous audio graph."""
 
 import hashlib
 import json
@@ -98,6 +98,7 @@ def render(
     window: FrameRange | None = None,
     preview: bool = False,
     stats: dict | None = None,
+    cancelled=None,
 ) -> Plan:
     """Render a snapshot to a new MP4. Resolve relative media paths against root."""
     p = plan(project.sequence(sequence), window)
@@ -175,6 +176,8 @@ def render(
             try:
                 with proc.stdin as pipe:
                     for data in frames(project, seq, p.window, Path(root), preview, stats):
+                        if cancelled and cancelled.is_set():
+                            raise InterruptedError("Render cancelled")
                         pipe.write(data)
             except BrokenPipeError:
                 pass

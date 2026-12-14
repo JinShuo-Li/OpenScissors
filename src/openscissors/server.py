@@ -1,0 +1,204 @@
+"""Project-bound stdio bridge. No shell, script evaluation or network listener."""
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Lock
+from typing import Any, Literal
+from uuid import uuid4
+
+from mcp.server.fastmcp import FastMCP
+
+from .edit import Batch, Register, UpdateAsset, apply
+from .inspection import View
+from .inspection import inspect as review
+from .library import catalog
+from .media import probe
+from .media import render as export
+from .multicam import Multicam, sync
+from .store import Store
+from .timing import FrameRange
+from .tracking import track_region
+
+
+def _schema(operation):
+    schema = Batch.json_schema()
+    if not operation:
+        return sorted(schema["items"]["discriminator"]["mapping"])
+    ref = schema["items"]["discriminator"]["mapping"].get(operation)
+    if not ref:
+        raise ValueError("Unknown operation")
+    defs = {}
+
+    def visit(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                key = node["$ref"].split("/")[-1]
+                if key not in defs:
+                    defs[key] = schema["$defs"][key]
+                    visit(defs[key])
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+
+    visit({"$ref": ref})
+    return {"$ref": ref, "$defs": defs}
+
+
+def serve(store: Store):
+    app = FastMCP("OpenScissors")
+    root = store.path.parent
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="openscissors")
+    tasks = {}
+    guard = Lock()
+
+    def local(name):
+        path = (root / name).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError("Expected a path inside the project directory")
+        return path
+
+    @app.tool()
+    def discover(operation: str | None = None) -> dict[str, Any]:
+        """List edit operations or fetch the schema of one operation."""
+        return {
+            "operations": _schema(operation),
+            "time": "Half-open sequence frames, rational source seconds",
+            "review": ["plan", "peek", "sheet", "scopes", "listen", "measure"],
+        }
+
+    @app.tool()
+    def query(
+        kind: Literal[
+            "project", "catalog", "sequence", "probe", "sync", "track", "multicam"
+        ] = "project",
+        sequence: str = "main",
+        search: str = "",
+        options: dict | None = None,
+    ) -> dict[str, Any]:
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box. Sync accepts master/angles/by. Multicam accepts a switch list."""
+        project = store.load()
+        opts = options or {}
+        if kind == "catalog":
+            data = catalog(project, root, search)
+        elif kind == "sequence":
+            seq = project.sequence(sequence)
+            data = {"sequence": seq.model_dump(mode="json"), "orphans": seq.orphans}
+        elif kind == "probe":
+            op = Register(asset=probe(opts["asset_id"], local(opts["path"])))
+            data = {"operations": [op.model_dump(mode="json")]}
+        elif kind == "sync":
+            data = sync(project, root, **opts)
+        elif kind == "track":
+            data = track_region(project, root, sequence, **opts)
+        elif kind == "multicam":
+            ops = Multicam(sequence=sequence, **opts).edits(project)
+            data = {"operations": [op.model_dump(mode="json") for op in ops]}
+        else:
+            data = project.model_dump(mode="json")
+        return {"revision": project.revision, **data}
+
+    @app.tool()
+    def edit(
+        operations: list[dict] | None = None,
+        expected_revision: int | None = None,
+        action: Literal["apply", "undo", "redo"] = "apply",
+    ) -> dict[str, Any]:
+        """Apply a declarative batch as one revision, undo or redo."""
+        if action != "apply":
+            if operations:
+                raise ValueError("History actions cannot include edits")
+            project = (store.undo if action == "undo" else store.redo)(
+                expected=expected_revision
+            )
+        else:
+            old = store.load()
+            ops = Batch.validate_python(operations)
+            for op in ops:
+                if isinstance(op, (Register, UpdateAsset)):
+                    local(op.asset.path)
+                    if op.asset.proxy:
+                        local(op.asset.proxy)
+            candidate = apply(old, *ops)
+            for seq in candidate.sequences:
+                for track in seq.tracks:
+                    for clip in track.clips:
+                        if lut := clip.picture.grade.lut:
+                            local(lut)
+            project = store.commit(
+                *ops, expected=old.revision if expected_revision is None else expected_revision
+            )
+        return {"revision": project.revision}
+
+    @app.tool()
+    def inspect(
+        kind: View = "plan",
+        output: str | None = None,
+        sequence: str = "main",
+        window: FrameRange | None = None,
+        solo: str | None = None,
+    ) -> dict[str, Any]:
+        """Resolve source reads or generate an optional PNG, WAV or loudness report."""
+        return review(
+            store.load(), root, kind, local(output) if output else None, sequence, window, solo
+        )
+
+    @app.tool()
+    def render(
+        output: str,
+        sequence: str = "main",
+        window: FrameRange | None = None,
+        preview: bool = False,
+    ) -> dict[str, Any]:
+        """Queue an MP4 from the current immutable revision. Poll jobs for completion."""
+        project = store.load()
+        destination = local(output)
+        job = uuid4().hex
+        stop = Event()
+
+        def run():
+            stats = {}
+            result = export(
+                project,
+                sequence,
+                destination,
+                root=root,
+                window=window,
+                preview=preview,
+                stats=stats,
+                cancelled=stop,
+            )
+            return {"output": str(destination), "frames": result.window.length, "cache": stats}
+
+        with guard:
+            tasks[job] = (pool.submit(run), stop, project.revision)
+        return {"id": job, "revision": project.revision}
+
+    @app.tool()
+    def jobs(job_id: str | None = None, cancel: bool = False) -> dict[str, Any]:
+        """List session jobs or request cancellation by ID."""
+        if cancel and not job_id:
+            raise ValueError("Cancellation requires a job ID")
+        with guard:
+            selected = {job_id: tasks[job_id]} if job_id else tasks.copy()
+        result = {}
+        for key, (future, stop, revision) in selected.items():
+            if cancel:
+                stop.set()
+                future.cancel()
+            entry = {"revision": revision}
+            if future.cancelled():
+                entry["status"] = "cancelled"
+            elif not future.done():
+                entry["status"] = "running" if future.running() else "queued"
+            elif error := future.exception():
+                entry.update(
+                    status="cancelled" if isinstance(error, InterruptedError) else "failed",
+                    error=str(error),
+                )
+            else:
+                entry.update(status="done", **future.result())
+            result[key] = entry
+        return result
+
+    return app
