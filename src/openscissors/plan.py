@@ -57,6 +57,8 @@ def plan(seq: Sequence, window: FrameRange | None = None) -> Plan:
     audio = []
     for layer, track in enumerate(seq.tracks):
         for clip in track.clips:
+            if not clip.enabled:
+                continue
             span = window.intersect(clip.span)
             if span is None:
                 continue

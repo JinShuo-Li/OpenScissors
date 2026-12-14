@@ -37,7 +37,31 @@ class Asset(Record):
     streams: tuple[Kind, ...] = Field(min_length=1)
 
 
+class Marker(Record):
+    id: Id
+    kind: Literal["word", "beat", "event"] = "event"
+    at: Frame
+    text: str = ""
+
+
+class Anchor(Record):
+    target: Id
+    offset: int = 0
+
+
 class Clip(Record):
+    rate: Rational = Fraction(1)
+    end_rate: Rational | None = None
+    interpolation: Literal["nearest", "blend", "flow"] = "nearest"
+    anchor: Anchor | None = None
+    enabled: StrictBool = True
+
+    @model_validator(mode="after")
+    def check_rate(self) -> Self:
+        if self.end_rate is not None and self.rate * self.end_rate < 0:
+            raise ValueError("Split at a change of direction")
+        return self
+
     id: Id
     asset: Id
     span: FrameRange
@@ -47,7 +71,37 @@ class Clip(Record):
         """Map an edit boundary, including the exclusive end, to source seconds."""
         if not self.span.start <= frame <= self.span.end:
             raise ValueError(f"Frame {frame} is outside clip {self.id}")
-        return self.source_in + (frame - self.span.start) / fps
+        return self.map_time(frame, fps)
+
+    def velocity(self, frame: int) -> Fraction:
+        if self.end_rate is None:
+            return self.rate
+        return self.rate + (self.end_rate - self.rate) * Fraction(
+            frame - self.span.start, self.span.length
+        )
+
+    def map_time(self, frame: int, fps: Fraction) -> Fraction:
+        """Integrate the linear speed curve, including trim handles."""
+        return self.source_in + (frame - self.span.start) * (
+            self.rate + self.velocity(frame)
+        ) / (2 * fps)
+
+    def timeline_frame(self, seconds: Fraction, fps: Fraction) -> int:
+        """Nearest boundary. A hold resolves to its first frame."""
+        end = self.source_time(self.span.end, fps)
+        if not min(self.source_in, end) <= seconds <= max(self.source_in, end):
+            raise ValueError("Source time outside clip")
+        lo, hi = self.span.start, self.span.end
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if (self.map_time(mid, fps) - seconds) * (1 if end >= self.source_in else -1) < 0:
+                lo = mid + 1
+            else:
+                hi = mid
+        return min(
+            (lo, max(self.span.start, lo - 1)),
+            key=lambda n: abs(self.map_time(n, fps) - seconds),
+        )
 
 
 class Track(Record):
@@ -78,13 +132,53 @@ class Sequence(Clock):
     id: Id
     width: Count = 1920
     height: Count = 1080
+    markers: tuple[Marker, ...] = ()
     tracks: tuple[Track, ...] = ()
 
     @model_validator(mode="after")
     def check_ids(self) -> Self:
         _unique((t.id for t in self.tracks), "track")
         _unique((c.id for t in self.tracks for c in t.clips), "clip")
+        _unique(
+            [m.id for m in self.markers] + [c.id for t in self.tracks for c in t.clips],
+            "timeline item",
+        )
+        self.positions()
         return self
+
+    def positions(self) -> dict[str, int]:
+        starts = {m.id: m.at for m in self.markers}
+        clips = {c.id: c for t in self.tracks for c in t.clips}
+        visiting = set()
+
+        def resolve(key):
+            if key in visiting:
+                raise ValueError(f"Anchor cycle at {key}")
+            if key not in starts:
+                visiting.add(key)
+                c = clips[key]
+                a = c.anchor
+                starts[key] = (
+                    resolve(a.target) + a.offset
+                    if a and (a.target in clips or a.target in starts)
+                    else c.span.start
+                )
+                visiting.remove(key)
+            return starts[key]
+
+        for key in clips:
+            resolve(key)
+        return starts
+
+    @property
+    def orphans(self) -> list[str]:
+        positions = self.positions()
+        return [
+            c.id
+            for t in self.tracks
+            for c in t.clips
+            if c.anchor and c.anchor.target not in positions
+        ]
 
     @property
     def duration_frames(self) -> int:
@@ -122,6 +216,11 @@ class Project(Record):
                         raise ValueError(f"Unknown asset: {clip.asset}")
                     if track.kind not in asset.streams:
                         raise ValueError(f"Asset {asset.id} has no {track.kind} stream")
-                    if clip.source_time(clip.span.end, seq.fps) > asset.duration:
+                    end = clip.source_time(clip.span.end, seq.fps)
+                    if (
+                        min(clip.source_in, end) < 0
+                        or max(clip.source_in, end) > asset.duration
+                        or (clip.source_in == end == asset.duration)
+                    ):
                         raise ValueError(f"Clip {clip.id} exceeds asset {asset.id}")
         return self

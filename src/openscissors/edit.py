@@ -1,11 +1,12 @@
 """Pure edit operations shared by scripts and command-line clients."""
 
+from fractions import Fraction
 from typing import Annotated, Literal, TypeVar
 
-from pydantic import Field, StrictBool, TypeAdapter
+from pydantic import Field, StrictBool, StrictInt, TypeAdapter
 
-from .model import Asset, Clip, Id, Kind, Project, Sequence, Track
-from .timing import Frame, FrameRange, Rational, Record
+from .model import Anchor, Asset, Clip, Id, Kind, Marker, Project, Sequence, Track
+from .timing import Count, Frame, FrameRange, Rational, Record
 
 
 class Register(Record):
@@ -80,6 +81,55 @@ class Remove(OnClip):
     ripple: StrictBool = False
 
 
+class Mark(Record):
+    op: Literal["mark"] = "mark"
+    sequence: Id = "main"
+    marker: Marker
+    remove: bool = False
+
+
+class Bind(OnClip):
+    op: Literal["bind"] = "bind"
+    anchor: Anchor | None
+
+
+class Enable(OnClip):
+    op: Literal["enable"] = "enable"
+    enabled: StrictBool
+
+
+class Splice(OnTrack):
+    op: Literal["insert", "overwrite"]
+    clip: Clip
+
+
+class Clear(OnTrack):
+    op: Literal["lift", "extract"]
+    span: FrameRange
+
+
+class Slip(OnClip):
+    op: Literal["slip"] = "slip"
+    seconds: Rational
+
+
+class Adjust(OnClip):
+    op: Literal["roll", "slide"]
+    frames: StrictInt
+
+
+class Retime(OnClip):
+    """Omit rate to fit the existing source interval to a new duration."""
+
+    op: Literal["retime"] = "retime"
+    duration: Count | None = None
+    rate: Rational | None = None
+    end_rate: Rational | None = None
+    source_in: Rational | None = None
+    ripple: bool = False
+    interpolation: Literal["nearest", "blend", "flow"] = "nearest"
+
+
 Operation = Annotated[
     Register
     | UpdateAsset
@@ -91,6 +141,14 @@ Operation = Annotated[
     | Trim
     | Split
     | Replace
+    | Mark
+    | Bind
+    | Enable
+    | Splice
+    | Clear
+    | Slip
+    | Adjust
+    | Retime
     | Remove,
     Field(discriminator="op"),
 ]
@@ -108,6 +166,59 @@ def _move(clip: Clip, start: int) -> Clip:
     return _change(clip, span=FrameRange(start=start, end=start + clip.span.length))
 
 
+def _slice(c: Clip, start: int, end: int, fps: Fraction, **fields) -> Clip:
+    anchor = c.anchor
+    if anchor:
+        anchor = _change(anchor, offset=anchor.offset + start - c.span.start)
+    return _change(
+        c,
+        span=FrameRange(start=start, end=end),
+        source_in=c.map_time(start, fps),
+        rate=c.velocity(start),
+        end_rate=c.velocity(end) if c.end_rate is not None else None,
+        anchor=anchor,
+        **fields,
+    )
+
+
+def _splice(seq: Sequence, clips: list[Clip], op: Splice | Clear) -> list[Clip]:
+    span = op.clip.span if isinstance(op, Splice) else op.span
+    left = span.start
+    right = left if op.op == "insert" else span.end
+    shift = {"insert": span.length, "extract": -span.length}.get(op.op, 0)
+    result = [op.clip] if isinstance(op, Splice) else []
+    for c in clips:
+        a, b = c.span.start, c.span.end
+        if b <= left:
+            result.append(c)
+        elif a >= right:
+            result.append(_move(c, a + shift))
+        else:
+            if a < left:
+                result.append(_slice(c, a, left, seq.fps))
+            if b > right:
+                name = f"{c.id}.at{right}" if a < left else c.id
+                tail = _slice(c, right, b, seq.fps, id=name)
+                result.append(_move(tail, right + shift))
+    return result
+
+
+def _adjust(clips: list[Clip], i: int, c: Clip, op: Adjust, fps: Fraction):
+    a, b = c.span.start, c.span.end
+    if i >= len(clips) or clips[i].span.start != b:
+        raise ValueError("Expected adjacent right clip")
+    right = clips[i]
+    clips[i] = _slice(right, b + op.frames, right.span.end, fps)
+    if op.op == "roll":
+        clips.append(_slice(c, a, b + op.frames, fps))
+    else:
+        if not i or clips[i - 1].span.end != a:
+            raise ValueError("Expected adjacent left clip")
+        left = clips[i - 1]
+        clips[i - 1] = _slice(left, left.span.start, a + op.frames, fps)
+        clips.append(_move(c, a + op.frames))
+
+
 def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track:
     if isinstance(op, Lock):
         return _change(track, locked=op.locked)
@@ -115,7 +226,9 @@ def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track
         raise ValueError(f"Track {track.id} is locked")
 
     clips = list(track.clips)
-    if isinstance(op, Place):
+    if isinstance(op, (Splice, Clear)):
+        clips = _splice(seq, clips, op)
+    elif isinstance(op, Place):
         clips.append(op.clip)
     else:
         index = next((i for i, c in enumerate(clips) if c.id == op.clip_id), None)
@@ -124,22 +237,42 @@ def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track
         clip = clips.pop(index)
         match op:
             case Move():
-                clips.append(_move(clip, op.at))
-            case Trim():
-                start = clip.source_in + (op.span.start - clip.span.start) / seq.fps
-                clips.append(_change(clip, span=op.span, source_in=start))
-            case Split():
-                if not clip.span.start < op.at < clip.span.end:
-                    raise ValueError("Split must be inside the clip")
-                clips.append(_change(clip, span=FrameRange(start=clip.span.start, end=op.at)))
+                clips.append(_change(_move(clip, op.at), anchor=None))
+            case Enable():
+                clips.append(_change(clip, enabled=op.enabled))
+            case Bind():
+                clips.append(_change(clip, anchor=op.anchor))
+            case Slip():
+                clips.append(_change(clip, source_in=clip.source_in + op.seconds))
+            case Adjust():
+                _adjust(clips, index, clip, op, seq.fps)
+            case Retime():
+                n = op.duration or clip.span.length
+                start = clip.span.start
+                source = clip.source_in if op.source_in is None else op.source_in
+                rate = op.rate
+                if rate is None:
+                    rate = (clip.map_time(clip.span.end, seq.fps) - source) * seq.fps / n
                 clips.append(
                     _change(
                         clip,
-                        id=op.right_id,
-                        span=FrameRange(start=op.at, end=clip.span.end),
-                        source_in=clip.source_time(op.at, seq.fps),
+                        span=FrameRange(start=start, end=start + n),
+                        source_in=source,
+                        rate=rate,
+                        end_rate=op.end_rate,
+                        interpolation=op.interpolation,
                     )
                 )
+                if op.ripple:
+                    for i in range(index, len(clips) - 1):
+                        clips[i] = _move(clips[i], clips[i].span.start + n - clip.span.length)
+            case Trim():
+                clips.append(_slice(clip, op.span.start, op.span.end, seq.fps))
+            case Split():
+                if not clip.span.start < op.at < clip.span.end:
+                    raise ValueError("Split must be inside the clip")
+                clips.append(_slice(clip, clip.span.start, op.at, seq.fps))
+                clips.append(_slice(clip, op.at, clip.span.end, seq.fps, id=op.right_id))
             case Replace():
                 clips.append(_change(clip, asset=op.asset, source_in=op.source_in))
             case Remove():
@@ -164,7 +297,12 @@ def _apply(project: Project, op: Operation) -> Project:
         return _change(project, sequences=(*project.sequences, op.value))
     seq = project.sequence(op.sequence)
     tracks = list(seq.tracks)
-    if isinstance(op, AddTrack):
+    if isinstance(op, Mark):
+        markers = [m for m in seq.markers if m.id != op.marker.id]
+        if not op.remove:
+            markers.append(op.marker)
+        seq = _change(seq, markers=markers)
+    elif isinstance(op, AddTrack):
         tracks.append(Track(id=op.track, kind=op.kind))
     else:
         for i, track in enumerate(tracks):
@@ -174,6 +312,18 @@ def _apply(project: Project, op: Operation) -> Project:
         else:
             raise ValueError(f"Unknown track: {op.track}")
     updated = _change(seq, tracks=tracks)
+    positions = updated.positions()
+    for i, t in enumerate(tracks):
+        if any(positions[c.id] != c.span.start for c in t.clips):
+            if t.locked:
+                raise ValueError(f"Linked track {t.id} is locked")
+            tracks[i] = _change(
+                t,
+                clips=sorted(
+                    (_move(c, positions[c.id]) for c in t.clips), key=lambda c: c.span.start
+                ),
+            )
+    updated = _change(updated, tracks=tracks)
     return _change(
         project, sequences=[updated if s.id == seq.id else s for s in project.sequences]
     )
