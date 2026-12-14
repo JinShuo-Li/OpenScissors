@@ -52,6 +52,23 @@ def _parser() -> argparse.ArgumentParser:
     redo = commands.add_parser("redo", help="Restore one undone batch")
     for cmd in (ingest, apply, undo, redo, scan):
         cmd.add_argument("--expected", type=int, help="Reject stale revisions")
+    sync = commands.add_parser("sync", help="Find camera offsets in seconds")
+    sync.add_argument("master")
+    sync.add_argument("angles", nargs="+")
+    sync.add_argument("--by", choices=["audio", "timecode"], default="audio")
+    mc = commands.add_parser("multicam", help="Commit a camera switch list or monitor grid")
+    mc.add_argument("file", type=Path)
+    track = commands.add_parser("track-region", help="Propose editable mask keys")
+    track.add_argument("track")
+    track.add_argument("clip_id")
+    track.add_argument("box", nargs=4, type=float)
+    track.add_argument("--sequence", default="main")
+    track.add_argument("--start", type=int)
+    track.add_argument("--end", type=int)
+    review = commands.add_parser("inspect")
+    review.add_argument("kind", choices=["peek", "sheet", "scopes", "listen", "measure"])
+    review.add_argument("output", nargs="?", type=Path)
+    review.add_argument("--solo")
     inspect = commands.add_parser(
         "plan", help="Resolve visible clips and audio without rendering"
     )
@@ -63,7 +80,7 @@ def _parser() -> argparse.ArgumentParser:
         "preview", help="Render with proxies and a reusable region cache"
     )
     preview.add_argument("output", type=Path)
-    for cmd in (inspect, export, preview):
+    for cmd in (inspect, export, preview, review):
         cmd.add_argument("--sequence", default="main")
         cmd.add_argument(
             "--range",
@@ -128,11 +145,46 @@ def _execute(args: argparse.Namespace) -> dict:
             project = store.undo(expected=args.expected)
         case "redo":
             project = store.redo(expected=args.expected)
-        case "plan" | "render" | "preview":
+        case "sync":
+            from .multicam import sync
+
+            return sync(store.load(), store.path.parent, args.master, args.angles, args.by)
+        case "multicam":
+            from .multicam import Multicam
+
+            project = store.load()
+            config = Multicam.model_validate_json(args.file.read_bytes())
+            project = store.commit(*config.edits(project), expected=project.revision)
+        case "track-region":
+            from .tracking import track_region
+
+            return track_region(
+                store.load(),
+                store.path.parent,
+                args.sequence,
+                args.track,
+                args.clip_id,
+                args.box,
+                args.start,
+                args.end,
+            )
+        case "inspect" | "plan" | "render" | "preview":
             project = store.load()
             window = (
                 FrameRange(start=args.window[0], end=args.window[1]) if args.window else None
             )
+            if args.command == "inspect":
+                from .inspection import inspect
+
+                return inspect(
+                    project,
+                    store.path.parent,
+                    args.kind,
+                    args.output,
+                    args.sequence,
+                    window,
+                    args.solo,
+                )
             if args.command == "plan":
                 resolved = plan(project.sequence(args.sequence), window)
                 return {"revision": project.revision, "plan": resolved.model_dump(mode="json")}

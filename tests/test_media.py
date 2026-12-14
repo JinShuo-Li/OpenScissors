@@ -229,3 +229,15 @@ def test_motion_tracking_returns_editable_mask(tmp_path):
     clip = apply(p, *result["operations"]).sequence("main").tracks[0].clips[0]
     assert result["lost_at"] is None
     assert clip.picture.keys[-2].value == pytest.approx(0.42, abs=0.04)
+
+
+def test_optional_views_and_stems(cut, tmp_path):
+    from openscissors.inspection import inspect
+
+    window = FrameRange(start=12, end=24)
+    for kind in ("peek", "sheet", "scopes", "listen"):
+        path = tmp_path / (kind + (".wav" if kind == "listen" else ".png"))
+        inspect(cut, tmp_path, kind, path, window=window, solo="mic")
+        assert path.stat().st_size > 50
+    measured = inspect(cut, tmp_path, "measure")
+    assert -40 < float(measured["lufs"]) < -5
