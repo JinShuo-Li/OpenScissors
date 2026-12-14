@@ -84,6 +84,13 @@ def test_window_matches_export(cut, tmp_path):
     result = render(cut, "main", path, window=FrameRange(start=6, end=30))
     assert result.video[0].source_in == Fraction(1, 4)
     assert colors(path) == "R" * 6 + "B" * 12 + "R" * 6
+    import av
+
+    with av.open(str(path)) as file:
+        video = file.streams.video[0]
+        assert video.frames == 24
+        assert video.duration * video.time_base == 1
+        assert video.average_rate == 24
 
 
 def test_fractional_rate_with_picture_gap_and_no_audio(tmp_path):
