@@ -169,6 +169,14 @@ class Sequence(Clock):
         self.positions()
         return self
 
+    def resolve_time(self, label: str) -> int:
+        if label.startswith("@"):
+            positions = self.positions()
+            if label[1:] not in positions:
+                raise ValueError(f"Unknown timeline item: {label}")
+            return positions[label[1:]]
+        return int(label) if label.isdigit() else self.frame_at(label)
+
     def positions(self) -> dict[str, int]:
         starts = {m.id: m.at for m in self.markers}
         clips = {c.id: c for t in self.tracks for c in t.clips}

@@ -70,3 +70,16 @@ def test_binding_locks_cycle_and_deleted_target(project):
     seq = edit(moved, "remove", clip_id="one").sequence("main")
     assert seq.orphans == ["mic"]
     assert seq.tracks[1].clips[0].span.start == 14
+
+
+def test_beat_moves_linked_items_and_resolves_time(project):
+    p = apply(
+        project,
+        dict(op="mark", marker=dict(id="hit", kind="beat", at=18)),
+        dict(op="bind", track="V1", clip_id="one", anchor=dict(target="hit", offset=-3)),
+    )
+    seq = p.sequence("main")
+    assert seq.resolve_time("@one") == seq.resolve_time("0.5s") == 15
+    assert seq.resolve_time("@hit") == seq.resolve_time("18f") == 18
+    p = apply(p, dict(op="mark", marker=dict(id="hit", kind="beat", at=33)))
+    assert video(p)[0].span.start == 30

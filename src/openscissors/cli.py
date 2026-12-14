@@ -86,10 +86,9 @@ def _parser() -> argparse.ArgumentParser:
         cmd.add_argument(
             "--range",
             dest="window",
-            type=int,
             nargs=2,
             metavar=("START", "END"),
-            help="Half-open range in sequence frames",
+            help="Half-open range in frames, seconds, timecode or @marker",
         )
     return parser
 
@@ -171,9 +170,13 @@ def _execute(args: argparse.Namespace) -> dict:
             )
         case "inspect" | "plan" | "render" | "preview":
             project = store.load()
-            window = (
-                FrameRange(start=args.window[0], end=args.window[1]) if args.window else None
-            )
+            window = None
+            if args.window:
+                sequence = project.sequence(args.sequence)
+                window = FrameRange(
+                    start=sequence.resolve_time(args.window[0]),
+                    end=sequence.resolve_time(args.window[1]),
+                )
             if args.command == "inspect":
                 from .inspection import inspect
 
