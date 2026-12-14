@@ -1,0 +1,31 @@
+{
+  "name": "openscissors-motion",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio index.tsx",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "@remotion/shapes": "4.0.549",
+    "@remotion/paths": "4.0.549",
+    "@remotion/transitions": "4.0.549",
+    "@remotion/media-utils": "4.0.549",
+    "@remotion/animation-utils": "4.0.549",
+    "@remotion/motion-blur": "4.0.549",
+    "@remotion/layout-utils": "4.0.549",
+    "@remotion/lottie": "4.0.549",
+    "@remotion/gif": "4.0.549",
+    "@remotion/three": "4.0.549",
+    "@react-three/fiber": "^9.0.0",
+    "three": "^0.180.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/three": "^0.180.0",
+    "typescript": "^5.9.3"
+  }
+}

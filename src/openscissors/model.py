@@ -31,7 +31,16 @@ class MediaInfo(Record):
     fingerprint: str | None = None
 
 
+class MotionSource(Record):
+    directory: str
+    entry: str
+    composition: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+    props_json: str
+    opaque: bool = False
+
+
 class Asset(Record):
+    motion: MotionSource | None = None
     info: MediaInfo = MediaInfo()
     bin: str = ""
     tags: tuple[str, ...] = ()

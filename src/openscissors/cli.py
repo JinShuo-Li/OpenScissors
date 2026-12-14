@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import motion
 from .captions import encode, read_cues
 from .edit import Batch, Captions, Register
 from .library import catalog, ingest, proxy, relink
@@ -19,6 +20,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="openscissors")
     parser.add_argument("-p", "--project", type=Path, default=Path("project.osc.json"))
     commands = parser.add_subparsers(dest="command", required=True)
+    motion.add_commands(commands)
     commands.add_parser("mcp", help="Serve this project over MCP stdio")
     init = commands.add_parser("init", help="Create an empty main sequence")
     init.add_argument("--fps", default="30", help="Exact rate such as 30000/1001")
@@ -102,6 +104,8 @@ def _execute(args: argparse.Namespace) -> dict:
         return Batch.json_schema()
     store = Store(args.project)
     match args.command:
+        case "motion":
+            return motion.execute(store, args)
         case "init":
             seq = Sequence(id="main", fps=args.fps, width=args.width, height=args.height)
             project = store.create(Project(sequences=[seq]))

@@ -65,7 +65,15 @@ def relink(asset: Asset, path: Path, *, replace: bool = False) -> UpdateAsset:
         and new.info.fingerprint != asset.info.fingerprint
     ):
         raise ValueError("Content changed. Use replace to substitute a different source")
-    return UpdateAsset(asset=_change(new, bin=asset.bin, tags=asset.tags, rating=asset.rating))
+    return UpdateAsset(
+        asset=_change(
+            new,
+            bin=asset.bin,
+            tags=asset.tags,
+            rating=asset.rating,
+            motion=None if replace else asset.motion,
+        )
+    )
 
 
 def proxy(asset: Asset, root: Path, height: int = 540) -> UpdateAsset:
