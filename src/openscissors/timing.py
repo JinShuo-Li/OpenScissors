@@ -53,3 +53,49 @@ class Clock(Record):
     def sample_at(self, frame: int) -> int:
         """Round absolute boundaries to avoid accumulating sample drift."""
         return round(frame * self.sample_rate / self.fps)
+
+    def _drop(self) -> int:
+        if self.fps not in (Fraction(30000, 1001), Fraction(60000, 1001)):
+            raise ValueError("Drop-frame requires 30000/1001 or 60000/1001 fps")
+        return round(self.fps) // 15
+
+    def timecode(self, frame: int, *, drop: bool = False) -> str:
+        """SMPTE labels. Hours do not wrap at midnight."""
+        if frame < 0:
+            raise ValueError("Negative frame")
+        rate = max(1, round(self.fps))
+        if drop:
+            skip = self._drop()
+            tens, tail = divmod(frame, rate * 600 - 9 * skip)
+            frame += skip * (9 * tens + max(0, tail - skip) // (rate * 60 - skip))
+        seconds, f = divmod(frame, rate)
+        minutes, s = divmod(seconds, 60)
+        h, m = divmod(minutes, 60)
+        separator = ";" if drop else ":"
+        return f"{h:02}:{m:02}:{s:02}{separator}{f:02}"
+
+    def frame_at(self, label: str) -> int:
+        """Accept 12f, 2.5s, rational seconds or a non-wrapping SMPTE label."""
+        import re
+
+        if re.fullmatch(r"\d+f", label):
+            return int(label[:-1])
+        if label.endswith("s"):
+            seconds = _exact(label[:-1])
+            if seconds >= 0:
+                return round(seconds * self.fps)
+        match = re.fullmatch(r"(\d+):(\d\d):(\d\d)[:;](\d{2,})", label)
+        if not match:
+            raise ValueError(f"Invalid time: {label}")
+        h, m, s, f = map(int, match.groups())
+        nominal = max(1, round(self.fps))
+        if m >= 60 or s >= 60 or f >= nominal:
+            raise ValueError(f"Invalid timecode: {label}")
+        minutes = h * 60 + m
+        result = (minutes * 60 + s) * nominal + f
+        if ";" in label:
+            skip = self._drop()
+            if m % 10 and s == 0 and f < skip:
+                raise ValueError("Nonexistent drop-frame label")
+            result -= skip * (minutes - minutes // 10)
+        return result

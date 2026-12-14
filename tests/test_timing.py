@@ -27,3 +27,14 @@ def test_ranges_are_half_open():
     for start in (10, 11, -1, 2.5, False):
         with pytest.raises(ValueError):
             FrameRange(start=start, end=10)
+
+
+@pytest.mark.parametrize("fps", ["30000/1001", "60000/1001"])
+def test_smpte(fps):
+    clock = Clock(fps=fps)
+    for n in (0, 1799, 1800, 3599, 3600, 17982, 35964, 107892, 5678900):
+        assert clock.frame_at(clock.timecode(n, drop=True)) == n
+    assert clock.frame_at("00:10:00;00") == round(clock.fps * 600)
+    assert clock.frame_at("1/2s") == round(clock.fps / 2)
+    with pytest.raises(ValueError):
+        clock.frame_at("00:01:00;00")
