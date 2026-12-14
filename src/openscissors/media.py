@@ -8,6 +8,7 @@ import tempfile
 from fractions import Fraction
 from pathlib import Path
 
+from .captions import encode
 from .model import Asset, MediaInfo, Project
 from .plan import Plan, plan
 from .sound import graph
@@ -163,7 +164,14 @@ def render(
                 str(destination),
             ]
         )
-        with subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log) as proc:
+        if seq.cues:
+            (Path(tmp) / "text.ass").write_text(encode(seq, "ass"), encoding="utf8")
+            # Preserve absolute cue times for partial exports, including animated ASS layout.
+            args[-1:-1] = [
+                "-vf",
+                f"setpts=PTS+{p.window.start},ass=text.ass,setpts=PTS-STARTPTS",
+            ]
+        with subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log, cwd=tmp) as proc:
             try:
                 with proc.stdin as pipe:
                     for data in frames(project, seq, p.window, Path(root), preview, stats):

@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
 
+from .captions import Cue, Style
 from .effects import Picture, Transition
 from .sound import Mix
 from .timing import Clock, Count, Frame, FrameRange, Rational, Record
@@ -137,6 +138,8 @@ def _unique(ids: Iterable[str], kind: str) -> None:
 
 
 class Sequence(Clock):
+    cues: tuple[Cue, ...] = ()
+    styles: tuple[Style, ...] = (Style(),)
     master: Mix = Mix()
     lufs: float | None = Field(default=None, ge=-70, le=-5)
     id: Id
@@ -157,6 +160,10 @@ class Sequence(Clock):
         for t in self.tracks:
             if t.duck_by and (t.id not in audio or t.duck_by not in audio - {t.id}):
                 raise ValueError("Sidechain must reference another audio track")
+        _unique((s.name for s in self.styles), "caption style")
+        for cue in self.cues:
+            if cue.style not in {s.name for s in self.styles}:
+                raise ValueError(f"Unknown caption style: {cue.style}")
         self.positions()
         return self
 
@@ -196,7 +203,13 @@ class Sequence(Clock):
 
     @property
     def duration_frames(self) -> int:
-        return max((t.clips[-1].span.end for t in self.tracks if t.clips), default=0)
+        return max(
+            [
+                0,
+                *[t.clips[-1].span.end for t in self.tracks if t.clips],
+                *[c.span.end for c in self.cues],
+            ]
+        )
 
 
 class Project(Record):

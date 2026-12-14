@@ -5,7 +5,8 @@ import json
 import sys
 from pathlib import Path
 
-from .edit import Batch, Register
+from .captions import encode, read_cues
+from .edit import Batch, Captions, Register
 from .library import catalog, ingest, proxy, relink
 from .media import probe, render
 from .model import Project, Sequence
@@ -27,6 +28,12 @@ def _parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser("import", help="Probe and register a local asset")
     ingest.add_argument("asset_id")
     ingest.add_argument("path", type=Path)
+    captions = commands.add_parser("captions")
+    captions.add_argument("action", choices=["import", "export"])
+    captions.add_argument("path", type=Path)
+    captions.add_argument("--sequence", default="main")
+    captions.add_argument("--append", action="store_true")
+    captions.add_argument("--style", default="Default")
     scan = commands.add_parser("ingest", help="Recursively register a local folder")
     scan.add_argument("folder", type=Path)
     scan.add_argument("--bin", default="")
@@ -83,6 +90,21 @@ def _execute(args: argparse.Namespace) -> dict:
             asset = probe(args.asset_id, args.path)
             project = store.commit(Register(asset=asset), expected=args.expected)
             return {"revision": project.revision, "asset": asset.model_dump(mode="json")}
+        case "captions":
+            project = store.load()
+            seq = project.sequence(args.sequence)
+            if args.action == "import":
+                op = Captions(
+                    sequence=seq.id,
+                    cues=read_cues(args.path, seq, args.style),
+                    append=args.append,
+                )
+                project = store.commit(op, expected=project.revision)
+            else:
+                data = encode(seq, args.path.suffix[1:].lower())
+                with args.path.open("x", encoding="utf8") as out:
+                    out.write(data)
+            return {"revision": project.revision, "cues": len(project.sequence(seq.id).cues)}
         case "catalog":
             return catalog(store.load(), store.path.parent, args.search)
         case "ingest":

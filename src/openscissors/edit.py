@@ -5,6 +5,7 @@ from typing import Annotated, Literal, TypeVar
 
 from pydantic import Field, StrictBool, StrictInt, TypeAdapter
 
+from .captions import Cue, Style
 from .effects import Picture, Transition
 from .model import Anchor, Asset, Clip, Id, Kind, Marker, Project, Sequence, Track
 from .sound import Mix
@@ -142,6 +143,14 @@ class Retime(OnClip):
     interpolation: Literal["nearest", "blend", "flow"] = "nearest"
 
 
+class Captions(Record):
+    op: Literal["captions"] = "captions"
+    sequence: Id = "main"
+    cues: tuple[Cue, ...]
+    styles: tuple[Style, ...] | None = None
+    append: bool = False
+
+
 class Mixdown(Record):
     op: Literal["mix"] = "mix"
     sequence: Id = "main"
@@ -190,6 +199,7 @@ Operation = Annotated[
     | Trim
     | Split
     | Replace
+    | Captions
     | Mixdown
     | Mark
     | Bind
@@ -362,7 +372,13 @@ def _apply(project: Project, op: Operation) -> Project:
         return _change(project, sequences=(*project.sequences, op.value))
     seq = project.sequence(op.sequence)
     tracks = list(seq.tracks)
-    if isinstance(op, Mixdown):
+    if isinstance(op, Captions):
+        seq = _change(
+            seq,
+            cues=(*seq.cues, *op.cues) if op.append else op.cues,
+            styles=seq.styles if op.styles is None else op.styles,
+        )
+    elif isinstance(op, Mixdown):
         seq = _mix(seq, op)
         tracks = list(seq.tracks)
     elif isinstance(op, Mark):
