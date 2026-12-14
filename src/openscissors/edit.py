@@ -13,6 +13,13 @@ class Register(Record):
     asset: Asset
 
 
+class UpdateAsset(Record):
+    """Relink or organize an asset while preserving all clip references."""
+
+    op: Literal["update_asset"] = "update_asset"
+    asset: Asset
+
+
 class CreateSequence(Record):
     op: Literal["sequence"] = "sequence"
     value: Sequence
@@ -75,6 +82,7 @@ class Remove(OnClip):
 
 Operation = Annotated[
     Register
+    | UpdateAsset
     | CreateSequence
     | AddTrack
     | Lock
@@ -146,6 +154,12 @@ def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track
 def _apply(project: Project, op: Operation) -> Project:
     if isinstance(op, Register):
         return _change(project, assets=(*project.assets, op.asset))
+    if isinstance(op, UpdateAsset):
+        if not any(a.id == op.asset.id for a in project.assets):
+            raise ValueError(f"Unknown asset: {op.asset.id}")
+        return _change(
+            project, assets=[op.asset if a.id == op.asset.id else a for a in project.assets]
+        )
     if isinstance(op, CreateSequence):
         return _change(project, sequences=(*project.sequences, op.value))
     seq = project.sequence(op.sequence)

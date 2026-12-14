@@ -1,11 +1,12 @@
 """Small local FFmpeg adapter for hard cuts, letterboxing and stereo mixing."""
 
+import hashlib
 import json
 import subprocess
 from fractions import Fraction
 from pathlib import Path
 
-from .model import Asset, Project
+from .model import Asset, MediaInfo, Project
 from .plan import Plan, plan
 from .timing import FrameRange
 
@@ -35,6 +36,7 @@ def probe(asset_id: str, path: Path | str) -> Asset:
         )
     )
     durations = {}
+    selected = {}
     for stream in info["streams"]:
         kind = stream["codec_type"]
         if kind not in {"video", "audio"} or kind in durations:
@@ -47,10 +49,39 @@ def probe(asset_id: str, path: Path | str) -> Asset:
                 raise ValueError(f"No finite {kind} duration for {path}")
             duration = Fraction(raw)
         durations[kind] = duration
+        selected[kind] = stream
     if not durations:
         raise ValueError(f"No playable streams in {path}")
+    video = selected.get("video", {})
+    audio = selected.get("audio", {})
+    fps = video.get("avg_frame_rate")
+    tags = {
+        k.lower(): v
+        for stream in (info.get("format", {}), video)
+        for k, v in stream.get("tags", {}).items()
+    }
+    with path.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
     return Asset(
-        id=asset_id, path=str(path), duration=min(durations.values()), streams=tuple(durations)
+        info=MediaInfo(
+            fps=fps if fps and fps not in ("0/0", "0/1") else None,
+            width=video.get("width"),
+            height=video.get("height"),
+            rotation=next(
+                (s["rotation"] for s in video.get("side_data_list", []) if "rotation" in s),
+                int(tags.get("rotate", 0)),
+            ),
+            aspect=video.get("sample_aspect_ratio"),
+            color=video.get("color_space"),
+            transfer=video.get("color_transfer"),
+            layout=audio.get("channel_layout"),
+            timecode=tags.get("timecode"),
+            fingerprint=digest,
+        ),
+        id=asset_id,
+        path=str(path),
+        duration=min(durations.values()),
+        streams=tuple(durations),
     )
 
 

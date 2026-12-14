@@ -12,7 +12,25 @@ Id = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$")]
 Kind = Literal["video", "audio"]
 
 
+class MediaInfo(Record):
+    fps: Rational | None = None
+    width: int | None = None
+    height: int | None = None
+    rotation: int = 0
+    aspect: str | None = None
+    color: str | None = None
+    transfer: str | None = None
+    layout: str | None = None
+    timecode: str | None = None
+    fingerprint: str | None = None
+
+
 class Asset(Record):
+    info: MediaInfo = MediaInfo()
+    bin: str = ""
+    tags: tuple[str, ...] = ()
+    rating: int = Field(default=0, ge=0, le=5)
+    proxy: str | None = None
     id: Id
     path: str = Field(min_length=1)
     duration: Rational = Field(gt=0)
@@ -78,6 +96,12 @@ class Project(Record):
     revision: Frame = 0
     assets: tuple[Asset, ...] = ()
     sequences: tuple[Sequence, ...] = ()
+
+    def asset(self, name: str) -> Asset:
+        for asset in self.assets:
+            if asset.id == name:
+                return asset
+        raise ValueError(f"Unknown asset: {name}")
 
     def sequence(self, name: str) -> Sequence:
         for seq in self.sequences:

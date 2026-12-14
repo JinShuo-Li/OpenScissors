@@ -103,3 +103,18 @@ def test_fractional_rate_with_picture_gap_and_no_audio(tmp_path):
     assert colors(path) == "_" * 5 + "R" * 15
     pcm = ffmpeg("-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-")
     assert pcm and not any(pcm)
+
+
+def test_catalog_relink_and_proxy(cut, tmp_path):
+    from openscissors.library import catalog, ingest, proxy, relink
+
+    a = cut.asset("red")
+    assert a.info.fps == 24
+    shutil.copyfile(a.path, tmp_path / "copy.mkv")
+    edits = ingest(tmp_path, tags=("rush",))
+    assert len(catalog(apply(Project(), *edits), tmp_path, "rush")["duplicates"]) == 1
+    with pytest.raises(ValueError, match="Content changed"):
+        relink(a, cut.asset("blue").path)
+    link = relink(a, tmp_path / "copy.mkv")
+    update = proxy(link.asset, tmp_path, height=24)
+    assert probe("test", tmp_path / update.asset.proxy).info.height == 24

@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from .edit import Batch, Register
+from .library import catalog, ingest, proxy, relink
 from .media import probe, render
 from .model import Project, Sequence
 from .plan import plan
@@ -26,11 +27,23 @@ def _parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser("import", help="Probe and register a local asset")
     ingest.add_argument("asset_id")
     ingest.add_argument("path", type=Path)
+    scan = commands.add_parser("ingest", help="Recursively register a local folder")
+    scan.add_argument("folder", type=Path)
+    scan.add_argument("--bin", default="")
+    scan.add_argument("--tag", action="append", default=[])
+    commands.add_parser("catalog").add_argument("search", nargs="?", default="")
+    link = commands.add_parser("relink")
+    link.add_argument("asset_id")
+    link.add_argument("path", type=Path)
+    link.add_argument("--replace", action="store_true")
+    make = commands.add_parser("proxy")
+    make.add_argument("asset_id")
+    make.add_argument("--height", type=int, default=540)
     apply = commands.add_parser("apply", help="Commit an ordered JSON array as one edit")
     apply.add_argument("file", help="Batch path or - for stdin")
     undo = commands.add_parser("undo", help="Revert one batch")
     redo = commands.add_parser("redo", help="Restore one undone batch")
-    for cmd in (ingest, apply, undo, redo):
+    for cmd in (ingest, apply, undo, redo, scan):
         cmd.add_argument("--expected", type=int, help="Reject stale revisions")
     inspect = commands.add_parser(
         "plan", help="Resolve visible clips and audio without rendering"
@@ -66,6 +79,22 @@ def _execute(args: argparse.Namespace) -> dict:
             asset = probe(args.asset_id, args.path)
             project = store.commit(Register(asset=asset), expected=args.expected)
             return {"revision": project.revision, "asset": asset.model_dump(mode="json")}
+        case "catalog":
+            return catalog(store.load(), store.path.parent, args.search)
+        case "ingest":
+            edits = ingest(args.folder, bin=args.bin, tags=tuple(args.tag))
+            project = store.commit(*edits, expected=args.expected)
+            return {"revision": project.revision, "ids": [e.asset.id for e in edits]}
+        case "relink" | "proxy":
+            old = store.load()
+            asset = old.asset(args.asset_id)
+            edit = (
+                proxy(asset, store.path.parent, args.height)
+                if args.command == "proxy"
+                else relink(asset, args.path, replace=args.replace)
+            )
+            project = store.commit(edit, expected=old.revision)
+            return {"revision": project.revision, "asset": edit.asset.model_dump(mode="json")}
         case "apply":
             data = sys.stdin.read() if args.file == "-" else Path(args.file).read_bytes()
             project = store.commit(*Batch.validate_json(data), expected=args.expected)
