@@ -71,6 +71,12 @@ class Split(OnClip):
     right_id: Id
 
 
+class Join(OnClip):
+    """Rejoin matching adjacent pieces of one continuous source."""
+
+    op: Literal["join"] = "join"
+
+
 class Replace(OnClip):
     """Keep the timeline slot. Supply a new source offset in seconds."""
 
@@ -198,6 +204,7 @@ Operation = Annotated[
     | Move
     | Trim
     | Split
+    | Join
     | Replace
     | Captions
     | Mixdown
@@ -286,7 +293,9 @@ def _adjust(clips: list[Clip], i: int, c: Clip, op: Adjust, fps: Fraction):
         clips.append(_move(c, a + op.frames))
 
 
-def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track:
+def _edit_track(
+    seq: Sequence, track: Track, op: Lock | Place | Splice | Clear | OnClip
+) -> Track:
     if isinstance(op, Lock):
         return _change(track, locked=op.locked)
     if track.locked:
@@ -326,8 +335,14 @@ def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track
                 start = clip.span.start
                 source = clip.source_in if op.source_in is None else op.source_in
                 rate = op.rate
+                old_end = clip.map_time(clip.span.end, seq.fps)
                 if rate is None:
-                    rate = (clip.map_time(clip.span.end, seq.fps) - source) * seq.fps / n
+                    mean = (old_end - source) * seq.fps / n
+                    rate = mean if op.end_rate is None else 2 * mean - op.end_rate
+                elif (
+                    op.source_in is None and (rate or op.end_rate or 0) * (old_end - source) < 0
+                ):
+                    source = old_end
                 clips.append(
                     _change(
                         clip,
@@ -348,6 +363,16 @@ def _edit_track(seq: Sequence, track: Track, op: Lock | Place | OnClip) -> Track
                     raise ValueError("Split must be inside the clip")
                 clips.append(_slice(clip, clip.span.start, op.at, seq.fps))
                 clips.append(_slice(clip, op.at, clip.span.end, seq.fps, id=op.right_id))
+            case Join():
+                if index >= len(clips):
+                    raise ValueError("Missing right piece")
+                right = clips.pop(index)
+                expected = _slice(clip, clip.span.end, right.span.end, seq.fps, id=right.id)
+                if expected != right:
+                    raise ValueError(
+                        "Join requires adjacent pieces with continuous source and settings"
+                    )
+                clips.append(_slice(clip, clip.span.start, right.span.end, seq.fps))
             case Replace():
                 clips.append(_change(clip, asset=op.asset, source_in=op.source_in))
             case Remove():

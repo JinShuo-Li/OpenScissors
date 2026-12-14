@@ -32,7 +32,7 @@ def test_speed_split_and_inverse(project):
         assert (a if f < 24 else b).source_time(f, 30) == c.source_time(f, 30)
     assert video(edit(project, "retime", clip_id="one", duration=15))[0].rate == 2
     with pytest.raises(ValueError):
-        edit(project, "retime", clip_id="one", rate=-2)
+        edit(project, "retime", clip_id="one", rate=-3)
 
 
 def test_adjacent_edits(project):
@@ -83,3 +83,14 @@ def test_beat_moves_linked_items_and_resolves_time(project):
     assert seq.resolve_time("@hit") == seq.resolve_time("18f") == 18
     p = apply(p, dict(op="mark", marker=dict(id="hit", kind="beat", at=33)))
     assert video(p)[0].span.start == 30
+
+
+def test_reverse_and_join_preserve_source_interval(project):
+    p = edit(project, "retime", clip_id="one", rate=-1)
+    c = video(p)[0]
+    assert c.source_in == 2 and c.source_time(40, 30) == 1
+    p = edit(p, "split", clip_id="one", right_id="tail", at=25)
+    assert video(edit(p, "join", clip_id="one")) == (c,)
+    p = edit(p, "slip", clip_id="tail", seconds="1/2")
+    with pytest.raises(ValueError, match="continuous"):
+        edit(p, "join", clip_id="one")
