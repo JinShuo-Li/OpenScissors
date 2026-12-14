@@ -23,6 +23,17 @@ def _run(args: list[str]) -> str:
     return result.stdout
 
 
+def _has_alpha(pixel_format):
+    import av
+
+    if not pixel_format:
+        return False
+    try:
+        return any(component.is_alpha for component in av.VideoFormat(pixel_format).components)
+    except ValueError:
+        return pixel_format.startswith(("yuva", "gbrap", "rgba", "bgra"))
+
+
 def probe(asset_id: str, path: Path | str) -> Asset:
     """Index the first video and audio streams over their common playable duration."""
     path = Path(path).resolve(strict=True)
@@ -69,6 +80,7 @@ def probe(asset_id: str, path: Path | str) -> Asset:
         digest = hashlib.file_digest(file, "sha256").hexdigest()
     return Asset(
         info=MediaInfo(
+            alpha=_has_alpha(video.get("pix_fmt")),
             fps=fps if fps and fps not in ("0/0", "0/1") else None,
             width=video.get("width"),
             height=video.get("height"),

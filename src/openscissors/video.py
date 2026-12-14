@@ -35,7 +35,8 @@ class Reader:
 
     def _pixels(self, frame):
         if frame is not self.last:
-            self.buffer = self.reformat.reformat(frame, format="rgb24").to_ndarray()
+            fmt = "rgba" if any(c.is_alpha for c in frame.format.components) else "rgb24"
+            self.buffer = self.reformat.reformat(frame, format=fmt).to_ndarray()
             self.last = frame
         return self.buffer
 
@@ -166,7 +167,7 @@ def frames(
                 del readers[name]
                 del paths[name]
             key = [
-                "rgb-v3",
+                "rgb-v4",
                 seq.background,
                 seq.width,
                 seq.height,

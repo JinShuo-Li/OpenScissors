@@ -111,13 +111,18 @@ def _inset(base, image, matrix, opacity):
 def layer(base, src, p, n, root):
     h, w = base.shape[:2]
     sh, sw = src.shape[:2]
-    if p == _DEFAULT and (sh, sw) == (h, w):
+    has_alpha = src.shape[2] == 4
+    if not has_alpha and p == _DEFAULT and (sh, sw) == (h, w):
         return src
     left, t, r, b = p.crop
     src = src[int(t * sh) : int(b * sh), int(left * sw) : int(r * sw)]
     if not src.size:
         raise ValueError("Crop is smaller than a pixel")
     sh, sw = src.shape[:2]
+
+    if has_alpha:
+        matte_channel = src[:, :, 3]
+        src = cv2.cvtColor(src, cv2.COLOR_RGBA2RGB)
 
     def value(k):
         return p.at(k, n, getattr(p, k))
@@ -135,11 +140,18 @@ def layer(base, src, p, n, root):
     opacity = value("opacity")
     if not opacity:
         return base
-    if not (p.chroma or p.mask or p.corners or value("rotation")) and p.blend == "normal":
+    if (
+        not (has_alpha or p.chroma or p.mask or p.corners or value("rotation"))
+        and p.blend == "normal"
+    ):
         patch = _inset(base, image, matrix, opacity)
         if patch is not None:
             return patch
-    alpha = np.full((sh, sw), opacity, np.float32)
+    alpha = (
+        matte_channel.astype(np.float32) * (opacity / 255)
+        if has_alpha
+        else np.full((sh, sw), opacity, np.float32)
+    )
     if p.chroma:
         key = (
             np.float32(rgba(p.chroma)[:3]) / 255
@@ -172,8 +184,22 @@ def layer(base, src, p, n, root):
             np.float32(p.corners) * np.float32([w, h]),
         )
     transform = cv2.warpPerspective if p.corners else cv2.warpAffine
-    image = transform(image, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
-    alpha = transform(alpha, matrix, (w, h))
+    if (
+        has_alpha
+        and not p.corners
+        and np.array_equal(matrix, [[1, 0, 0], [0, 1, 0]])
+        and (sh, sw) == (h, w)
+    ):
+        pass
+    elif has_alpha:
+        # Interpolate premultiplied RGB to avoid dark fringes around transparent artwork.
+        premult = image.astype(np.float32) * alpha[:, :, None]
+        alpha = transform(alpha, matrix, (w, h))
+        rgb = transform(premult, matrix, (w, h))
+        image = np.uint8(np.clip(rgb / np.maximum(alpha[:, :, None], 1e-6) + 0.5, 0, 255))
+    else:
+        image = transform(image, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        alpha = transform(alpha, matrix, (w, h))
     if p.blend == "multiply":
         image = cv2.multiply(base, image, scale=1 / 255)
     elif p.blend == "screen":

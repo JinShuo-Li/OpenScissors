@@ -297,3 +297,50 @@ def test_native_cut_graph_is_reserved_for_aligned_cfr(cut, tmp_path):
     p = apply(cut, dict(op="retime", clip_id="insert", track="top", rate=0))
     seq = p.sequence("main")
     assert not eligible(p, seq, plan(seq), tmp_path)
+
+
+def test_transparent_overlay_and_proxy(cut, tmp_path):
+    from openscissors.library import proxy
+    from openscissors.video import frames
+
+    path = tmp_path / "title.mov"
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=lime@0.5:s=64x48:r=24:d=1,format=yuva444p10le",
+        "-c:v",
+        "prores_ks",
+        "-profile:v",
+        "4444",
+        path,
+    )
+    title = probe("title", path)
+    assert title.info.alpha
+    p = apply(
+        cut,
+        Register(asset=title),
+        dict(op="replace", track="top", clip_id="insert", asset="title", source_in=0),
+        proxy(title, tmp_path, 48),
+    )
+    for cached in (False, True):
+        rgb = next(
+            frames(p, p.sequence("main"), FrameRange(start=12, end=13), tmp_path, cached)
+        )
+        assert 115 < rgb[0] < 140 and 115 < rgb[1] < 140 and rgb[2] < 10
+    out = tmp_path / "mixed.mp4"
+    render(p, "main", out, window=FrameRange(start=12, end=16))
+    pixel = ffmpeg(
+        "-i",
+        out,
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=1:1",
+        "-pix_fmt",
+        "rgb24",
+        "-f",
+        "rawvideo",
+        "-",
+    )
+    assert 110 < pixel[0] < 150 and 110 < pixel[1] < 150

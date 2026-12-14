@@ -95,10 +95,11 @@ def proxy(asset: Asset, root: Path, height: int = 540) -> UpdateAsset:
                     f"scale=-2:min(ih\\,{height})",
                     "-fps_mode",
                     "passthrough",
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "veryfast",
+                    *(
+                        ["-c:v", "ffv1", "-pix_fmt", "bgra"]
+                        if asset.info.alpha
+                        else ["-c:v", "libx264", "-preset", "veryfast"]
+                    ),
                     "-g",
                     "12",
                     "-c:a",

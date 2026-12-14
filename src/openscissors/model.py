@@ -18,6 +18,7 @@ Kind = Literal["video", "audio"]
 
 
 class MediaInfo(Record):
+    alpha: bool = False
     fps: Rational | None = None
     width: int | None = None
     height: int | None = None
