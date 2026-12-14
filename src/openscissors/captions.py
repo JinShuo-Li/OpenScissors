@@ -46,7 +46,7 @@ def read_cues(path: Path, clock: Clock, style: str = "Default") -> tuple[Cue, ..
     return tuple(cues)
 
 
-def encode(seq, fmt: str) -> str:
+def encode(seq, fmt: str, *, burn_start: int | None = None) -> str:
     if fmt not in ("ass", "srt", "vtt"):
         raise ValueError("Choose an ASS, SRT or VTT path")
     data = subs.SSAFile()
@@ -63,10 +63,19 @@ def encode(seq, fmt: str) -> str:
             outline=style.outline,
             shadow=0,
         )
+
+    def timestamp(n):
+        if burn_start is None:
+            return round(n * 1000 / seq.fps)
+        # ASS has centisecond resolution. Never round past the first intended frame.
+        return max(0, (n - burn_start) * 100 // seq.fps) * 10
+
     for cue in seq.cues:
+        if burn_start is not None and cue.span.end <= burn_start:
+            continue
         line = subs.SSAEvent(
-            start=round(cue.span.start * 1000 / seq.fps),
-            end=round(cue.span.end * 1000 / seq.fps),
+            start=timestamp(cue.span.start),
+            end=timestamp(cue.span.end),
             style=cue.style,
             name=cue.speaker,
         )

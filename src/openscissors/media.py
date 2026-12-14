@@ -236,12 +236,10 @@ def render(
                 str(destination),
             ]
         if seq.cues:
-            (Path(tmp) / "text.ass").write_text(encode(seq, "ass"), encoding="utf8")
-            # Preserve absolute cue times for partial exports, including animated ASS layout.
-            args[-1:-1] = [
-                "-vf",
-                f"setpts=PTS+{p.window.start},ass=text.ass,setpts=PTS-STARTPTS",
-            ]
+            (Path(tmp) / "text.ass").write_text(
+                encode(seq, "ass", burn_start=p.window.start), encoding="utf8"
+            )
+            args[-1:-1] = ["-vf", "ass=text.ass"]
         with subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log, cwd=tmp) as proc:
             try:
                 with proc.stdin as pipe:

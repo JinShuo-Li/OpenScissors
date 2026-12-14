@@ -32,6 +32,8 @@ def test_title_partial_export(tmp_path):
     render(p, "main", output, window=FrameRange(start=29, end=32))
     with av.open(str(output)) as f:
         frames = list(f.decode(video=0))
+        video = f.streams.video[0]
+        assert video.duration * video.time_base == 3 / p.sequence("main").fps
         assert len(frames) == 3
         assert frames[0].to_ndarray(format="rgb24").max() < 20
         assert frames[1].to_ndarray(format="rgb24").max() > 150
