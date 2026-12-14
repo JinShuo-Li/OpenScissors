@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from fractions import Fraction
+from graphlib import TopologicalSorter
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
@@ -53,6 +54,7 @@ class Anchor(Record):
 
 
 class Clip(Record):
+    nested: StrictBool = False
     picture: Picture = Picture()
     transition: Transition | None = None
     mix: Mix = Mix()
@@ -235,6 +237,22 @@ class Project(Record):
         _unique((a.id for a in self.assets), "asset")
         _unique((s.id for s in self.sequences), "sequence")
         assets = {a.id: a for a in self.assets}
+        children = {
+            seq.id: {c.asset for t in seq.tracks for c in t.clips if c.nested}
+            for seq in self.sequences
+        }
+        # CycleError is a ValueError, so bad documents fail at the same boundary as edits.
+        TopologicalSorter(children).prepare()
+
+        def duration(clip):
+            if clip.nested:
+                child = self.sequence(clip.asset)
+                return child.duration_frames / child.fps
+            asset = assets.get(clip.asset)
+            if asset is None:
+                raise ValueError(f"Unknown asset: {clip.asset}")
+            return asset.duration
+
         for seq in self.sequences:
             for track in seq.tracks:
                 last_end = 0
@@ -257,23 +275,20 @@ class Project(Record):
                         last_end = cut + right
                         for c, n in ((prev, cut + right), (clip, cut - left)):
                             if (
-                                c.asset not in assets
-                                or not 0 <= c.map_time(n, seq.fps) <= assets[c.asset].duration
+                                not 0 <= c.map_time(n, seq.fps) <= duration(c)
                                 or c.velocity(n)
                                 * c.velocity(c.span.start if c == prev else c.span.end)
                                 < 0
                             ):
                                 raise ValueError(f"Insufficient transition handles on {c.id}")
-                    asset = assets.get(clip.asset)
-                    if asset is None:
-                        raise ValueError(f"Unknown asset: {clip.asset}")
-                    if track.kind not in asset.streams:
-                        raise ValueError(f"Asset {asset.id} has no {track.kind} stream")
+                    length = duration(clip)
+                    if not clip.nested and track.kind not in assets[clip.asset].streams:
+                        raise ValueError(f"Asset {clip.asset} has no {track.kind} stream")
                     end = clip.source_time(clip.span.end, seq.fps)
                     if (
                         min(clip.source_in, end) < 0
-                        or max(clip.source_in, end) > asset.duration
-                        or (clip.source_in == end == asset.duration)
+                        or max(clip.source_in, end) > length
+                        or (clip.source_in == end == length)
                     ):
-                        raise ValueError(f"Clip {clip.id} exceeds asset {asset.id}")
+                        raise ValueError(f"Clip {clip.id} exceeds asset {clip.asset}")
         return self

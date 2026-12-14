@@ -9,6 +9,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .captions import encode
+from .edit import _change
 from .model import Asset, MediaInfo, Project
 from .plan import Plan, plan
 from .sound import graph
@@ -89,6 +90,61 @@ def probe(asset_id: str, path: Path | str) -> Asset:
     )
 
 
+def resolve_nested(project, seq, root, cancelled=None):
+    """Bake referenced sequences to reusable lossless intermediates, bottom up."""
+    children = {c.asset for t in seq.tracks for c in t.clips if c.nested}
+    if not children:
+        return project, seq
+    assets = list(project.assets)
+    mapping = {}
+    cache = root / ".osc" / "nested"
+    cache.mkdir(parents=True, exist_ok=True)
+    for name in sorted(children):
+        child = project.sequence(name)
+        resolved, flat = resolve_nested(project, child, root, cancelled)
+        key = ["nest-v1", flat.model_dump_json()]
+        for track in flat.tracks:
+            for clip in track.clips:
+                asset = resolved.asset(clip.asset)
+                key.append(asset.model_dump_json())
+                for path in (asset.path, clip.picture.grade.lut):
+                    if path:
+                        file = (root / path).resolve(strict=True)
+                        key.extend([str(file), file.stat().st_size, file.stat().st_mtime_ns])
+        digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+        path = cache / f"{digest}.mkv"
+        if not path.is_file():
+            try:
+                render(resolved, name, path, root=root, cancelled=cancelled, _intermediate=True)
+            except FileExistsError:
+                if not path.is_file():
+                    raise
+        id_ = f"nested_{digest}"
+        while any(a.id == id_ for a in assets):
+            id_ += "_"
+        mapping[name] = id_
+        assets.append(
+            Asset(
+                id=id_,
+                path=str(path.resolve()),
+                duration=child.duration_frames / child.fps,
+                streams=["video", "audio"],
+            )
+        )
+    tracks = [
+        _change(
+            t,
+            clips=[
+                _change(c, asset=mapping[c.asset], nested=False) if c.nested else c
+                for c in t.clips
+            ],
+        )
+        for t in seq.tracks
+    ]
+    flat = _change(seq, tracks=tracks)
+    return Project(assets=assets, sequences=[flat], revision=project.revision), flat
+
+
 def render(
     project: Project,
     sequence: str,
@@ -99,6 +155,7 @@ def render(
     preview: bool = False,
     stats: dict | None = None,
     cancelled=None,
+    _intermediate: bool = False,
 ) -> Plan:
     """Render a snapshot to a new MP4. Resolve relative media paths against root."""
     p = plan(project.sequence(sequence), window)
@@ -107,10 +164,10 @@ def render(
     output = Path(output).resolve()
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
+    project, seq = resolve_nested(project, project.sequence(sequence), Path(root), cancelled)
     paths = {a.id: Path(root) / a.path for a in project.assets}
     inputs = {}
     args = ["ffmpeg", "-nostdin", "-n", "-v", "error", "-filter_complex_threads", "1"]
-    seq = project.sequence(sequence)
     audio = [
         c
         for t in seq.tracks
@@ -165,6 +222,19 @@ def render(
                 str(destination),
             ]
         )
+        if _intermediate:
+            destination = Path(tmp) / "intermediate.mkv"
+            args[args.index("-c:v") :] = [
+                "-c:v",
+                "ffv1",
+                "-pix_fmt",
+                "bgr0",
+                "-c:a",
+                "pcm_f32le",
+                "-ar",
+                str(p.sample_rate),
+                str(destination),
+            ]
         if seq.cues:
             (Path(tmp) / "text.ass").write_text(encode(seq, "ass"), encoding="utf8")
             # Preserve absolute cue times for partial exports, including animated ASS layout.

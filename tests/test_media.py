@@ -241,3 +241,41 @@ def test_optional_views_and_stems(cut, tmp_path):
         assert path.stat().st_size > 50
     measured = inspect(cut, tmp_path, "measure")
     assert -40 < float(measured["lufs"]) < -5
+
+
+def test_nested_sequence_cache_and_cycles(cut, tmp_path):
+    p = apply(
+        cut,
+        dict(
+            op="sequence",
+            value=dict(
+                id="parent",
+                fps=24,
+                width=64,
+                height=48,
+                tracks=[
+                    dict(
+                        id="v",
+                        kind="video",
+                        clips=[
+                            dict(
+                                id="nest", asset="main", nested=True, span=dict(start=0, end=24)
+                            )
+                        ],
+                    )
+                ],
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="cycle"):
+        apply(
+            p,
+            dict(
+                op="place",
+                track="top",
+                clip=dict(id="loop", asset="parent", nested=True, span=dict(start=25, end=26)),
+            ),
+        )
+    render(p, "parent", tmp_path / "nest.mp4", root=tmp_path)
+    assert colors(tmp_path / "nest.mp4") == "R" * 12 + "B" * 12
+    assert len(list((tmp_path / ".osc" / "nested").glob("*.mkv"))) == 1

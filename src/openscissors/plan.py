@@ -21,6 +21,7 @@ def region_reads(track: Track, window: FrameRange):
 
 
 class Read(Record):
+    nested: bool
     track: Id
     source_out: Rational
     rate: Rational
@@ -70,6 +71,7 @@ def plan(seq: Sequence, window: FrameRange | None = None) -> Plan:
     def read(clip: Clip, start: int, end: int) -> Read:
         return Read(
             clip_id=clip.id,
+            nested=clip.nested,
             track=owners[clip.id],
             source_out=clip.map_time(end, seq.fps),
             rate=clip.velocity(start),

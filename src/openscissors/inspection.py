@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from typing import Literal
 
-from .media import _run, render
+from .media import _run, render, resolve_nested
 from .model import Project
 from .plan import plan
 from .sound import graph
@@ -16,6 +16,7 @@ View = Literal["plan", "peek", "sheet", "scopes", "listen", "measure"]
 
 
 def _audio(project, seq, root, window, out, solo):
+    project, seq = resolve_nested(project, seq, root)
     inputs = {}
     args = ["ffmpeg", "-nostdin", "-n", "-v", "error"]
     for t in seq.tracks:
