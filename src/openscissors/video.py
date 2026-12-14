@@ -15,6 +15,7 @@ import numpy as np
 
 from .composite import layer, transition
 from .model import Clip, Project, Sequence
+from .plan import region_reads
 from .timing import FrameRange
 
 
@@ -78,16 +79,6 @@ def source_frame(reader: Reader, c: Clip, seq: Sequence, n: int):
     return reader.sample(min(left, right), c.interpolation)
 
 
-def region_clips(track, region):
-    selected = {c.id for c in track.clips if c.enabled and c.span.intersect(region)}
-    for a, b in zip(track.clips, track.clips[1:], strict=False):
-        if a.enabled and b.enabled and b.transition:
-            start = b.span.start - b.transition.frames // 2
-            if start < region.end and start + b.transition.frames > region.start:
-                selected.update([a.id, b.id])
-    return [c for c in track.clips if c.id in selected]
-
-
 def compose(seq, n, layers, read, root):
     canvas = np.zeros((seq.height, seq.width, 3), np.uint8)
 
@@ -129,12 +120,14 @@ def frames(
     step = max(1, round(seq.fps * 2))
     with ExitStack() as stack:
         readers = {}
+        resources = {}
         paths = {}
 
         def read(c, n):
             path = paths[c.id]
             if c.id not in readers:
-                readers[c.id] = Reader(stack, path)
+                resources[c.id] = stack.enter_context(ExitStack())
+                readers[c.id] = Reader(resources[c.id], path)
             image = source_frame(readers[c.id], c, seq, n)
             info = project.asset(c.asset).info
             if info.rotation and path == root / project.asset(c.asset).path:
@@ -146,8 +139,16 @@ def frames(
                 start=max(start, window.start), end=min(start + step, window.end)
             )
             layers = [
-                region_clips(t, region) for t in seq.tracks if t.kind == "video" and not t.muted
+                [c for c, _, _ in region_reads(t, region)]
+                for t in seq.tracks
+                if t.kind == "video" and not t.muted
             ]
+            # Drop inactive decoders and frame buffers at region boundaries.
+            active = {c.id for group in layers for c in group}
+            for name in readers.keys() - active:
+                resources.pop(name).close()
+                del readers[name]
+                del paths[name]
             key = ["rgb-v2", seq.width, seq.height, str(seq.fps), region.start, region.end]
             for group in layers:
                 key.append("layer")

@@ -1,10 +1,30 @@
 """Resolve a timeline window into source reads, independently of any media backend."""
 
-from .model import Clip, Id, Sequence
+from .model import Clip, Id, Sequence, Track
 from .timing import Clock, Count, Frame, FrameRange, Rational, Record
 
 
+def region_reads(track: Track, window: FrameRange):
+    """Include both real media handles even if a window stops before the cut."""
+    for i, c in enumerate(track.clips):
+        if not c.enabled or track.muted:
+            continue
+        start, end = c.span.start, c.span.end
+        if i and c.transition and track.clips[i - 1].enabled:
+            start -= c.transition.frames // 2
+        if i + 1 < len(track.clips):
+            other = track.clips[i + 1]
+            if other.enabled and other.transition:
+                end += (other.transition.frames + 1) // 2
+        if start < window.end and end > window.start:
+            yield c, max(start, window.start), min(end, window.end)
+
+
 class Read(Record):
+    track: Id
+    source_out: Rational
+    rate: Rational
+    end_rate: Rational
     clip_id: Id
     asset: Id
     source_in: Rational
@@ -17,6 +37,7 @@ class Plan(Clock):
     height: Count
     window: FrameRange
     video: tuple[Read, ...]
+    layers: tuple[Read, ...]
     audio: tuple[Read, ...]
     samples: Frame
 
@@ -44,11 +65,17 @@ def plan(seq: Sequence, window: FrameRange | None = None) -> Plan:
     if window.end > seq.duration_frames:
         raise ValueError("Window exceeds sequence duration")
 
+    owners = {c.id: t.id for t in seq.tracks for c in t.clips}
+
     def read(clip: Clip, start: int, end: int) -> Read:
         return Read(
             clip_id=clip.id,
+            track=owners[clip.id],
+            source_out=clip.map_time(end, seq.fps),
+            rate=clip.velocity(start),
+            end_rate=clip.velocity(end),
             asset=clip.asset,
-            source_in=clip.source_time(start, seq.fps),
+            source_in=clip.map_time(start, seq.fps),
             span=FrameRange(start=start - window.start, end=end - window.start),
         )
 
@@ -93,6 +120,12 @@ def plan(seq: Sequence, window: FrameRange | None = None) -> Plan:
         height=seq.height,
         window=window,
         video=video,
+        layers=[
+            read(c, a, b)
+            for t in seq.tracks
+            if t.kind == "video"
+            for c, a, b in region_reads(t, window)
+        ],
         audio=audio,
         samples=seq.sample_at(window.end) - seq.sample_at(window.start),
     )
