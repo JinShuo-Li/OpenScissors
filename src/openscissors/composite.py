@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageFilter
 
+from .colors import rgba
 from .effects import Grade, Picture
 
 
@@ -34,7 +35,10 @@ def grade(image, g, root, exposure, saturation):
         return image
     ramp = np.arange(256, dtype=np.float32)[:, None] / 255
     values = (ramp + (1 - ramp) * g.lift) * g.gain * 2**exposure
-    values = values * [1 + g.temperature * 0.25, 1, 1 - g.temperature * 0.25] + g.offset
+    values = (
+        values * [1 + g.temperature * 0.25, 1 - g.tint * 0.25, 1 - g.temperature * 0.25]
+        + g.offset
+    )
     values = (values.clip(0) ** (1 / np.array(g.gamma)) - 0.5) * g.contrast + 0.5
     if g.curve:
         values = np.interp(values, *zip(*g.curve, strict=True))
@@ -42,6 +46,15 @@ def grade(image, g, root, exposure, saturation):
     if saturation != 1:
         mono = cv2.cvtColor(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
         rgb = cv2.addWeighted(mono, 1 - saturation, rgb, saturation, 0)
+    if g.hue:
+        hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+        hsv[:, :, 0] = (hsv[:, :, 0].astype(np.int16) + round(g.hue / 2)) % 180
+        rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+    if g.colorize != "transparent":
+        r, green, b, alpha = rgba(g.colorize)
+        rgb = cv2.addWeighted(
+            rgb, 1 - alpha / 255, np.full_like(rgb, (r, green, b)), alpha / 255, 0
+        )
     if g.lut:
         path = root / g.lut
         rgb = np.asarray(Image.fromarray(rgb).filter(_lut(path, path.stat().st_mtime_ns)))
@@ -74,7 +87,12 @@ def layer(base, src, p, n, root):
     )
     alpha = np.full((sh, sw), value("opacity"), np.float32)
     if p.chroma:
-        dist = np.linalg.norm(src.astype(np.float32) / 255 - np.float32(p.chroma), axis=2)
+        key = (
+            np.float32(rgba(p.chroma)[:3]) / 255
+            if isinstance(p.chroma, str)
+            else np.float32(p.chroma)
+        )
+        dist = np.linalg.norm(src.astype(np.float32) / 255 - key, axis=2)
         alpha *= np.clip((dist - p.tolerance) * 12, 0, 1)
     if m := p.mask:
         matte = np.zeros_like(alpha)
@@ -117,9 +135,9 @@ def layer(base, src, p, n, root):
     return _mix(base, image, alpha)
 
 
-def transition(a, b, kind, t):
+def transition(a, b, kind, t, color="#000000"):
     if kind == "dip":
-        return cv2.convertScaleAbs(a if t < 0.5 else b, alpha=abs(2 * t - 1))
+        return _mix(np.full_like(a, rgba(color)[:3]), a if t < 0.5 else b, abs(2 * t - 1))
     if kind == "luma":
         mask = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
         return _mix(a, b, np.clip((mask + 1.2 * t - 1) * 5, 0, 1))

@@ -4,6 +4,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
+from .colors import Color, Opaque
 from .timing import Count, Record
 
 Unit = Annotated[float, Field(ge=0, le=1)]
@@ -36,6 +37,9 @@ class Grade(Record):
     exposure: float = Field(default=0, ge=-16, le=16)
     contrast: float = Field(default=1, ge=0, le=8)
     saturation: float = Field(default=1, ge=0, le=8)
+    hue: float = Field(default=0, ge=-360, le=360)
+    tint: float = Field(default=0, ge=-1, le=1)
+    colorize: Color = "transparent"
     temperature: float = Field(default=0, ge=-1, le=1)
     lift: RGB = (0, 0, 0)
     gamma: RGB = (1, 1, 1)
@@ -63,7 +67,7 @@ class Picture(Record):
     blend: Literal["normal", "screen", "multiply", "add"] = "normal"
     crop: tuple[Unit, Unit, Unit, Unit] = (0, 0, 1, 1)
     corners: tuple[Point, Point, Point, Point] | None = None
-    chroma: tuple[Unit, Unit, Unit] | None = None
+    chroma: tuple[Unit, Unit, Unit] | Opaque | None = None
     tolerance: Unit = 0.2
     mask: Mask | None = None
     grade: Grade = Grade()
@@ -106,3 +110,4 @@ class Picture(Record):
 class Transition(Record):
     kind: Literal["dissolve", "wipe", "luma", "dip", "push"] = "dissolve"
     frames: Count = 6
+    color: Opaque = "#000000"

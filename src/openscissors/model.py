@@ -8,6 +8,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, StrictBool, model_validator
 
 from .captions import Cue, Style
+from .colors import Opaque
 from .effects import Picture, Transition
 from .sound import Mix
 from .timing import Clock, Count, Frame, FrameRange, Rational, Record
@@ -140,6 +141,7 @@ def _unique(ids: Iterable[str], kind: str) -> None:
 
 
 class Sequence(Clock):
+    background: Opaque = "#000000"
     cues: tuple[Cue, ...] = ()
     styles: tuple[Style, ...] = (Style(),)
     master: Mix = Mix()

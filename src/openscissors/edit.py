@@ -6,6 +6,7 @@ from typing import Annotated, Literal, TypeVar
 from pydantic import Field, StrictBool, StrictInt, TypeAdapter
 
 from .captions import Cue, Style
+from .colors import Opaque
 from .effects import Picture, Transition
 from .model import Anchor, Asset, Clip, Id, Kind, Marker, Project, Sequence, Track
 from .sound import Mix
@@ -88,6 +89,12 @@ class Replace(OnClip):
 class Remove(OnClip):
     op: Literal["remove"] = "remove"
     ripple: StrictBool = False
+
+
+class Background(Record):
+    op: Literal["background"] = "background"
+    sequence: Id = "main"
+    color: Opaque
 
 
 class Mark(Record):
@@ -208,6 +215,7 @@ Operation = Annotated[
     | Replace
     | Captions
     | Mixdown
+    | Background
     | Mark
     | Bind
     | Visual
@@ -397,7 +405,9 @@ def _apply(project: Project, op: Operation) -> Project:
         return _change(project, sequences=(*project.sequences, op.value))
     seq = project.sequence(op.sequence)
     tracks = list(seq.tracks)
-    if isinstance(op, Captions):
+    if isinstance(op, Background):
+        seq = _change(seq, background=op.color)
+    elif isinstance(op, Captions):
         seq = _change(
             seq,
             cues=(*seq.cues, *op.cues) if op.append else op.cues,

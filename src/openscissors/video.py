@@ -13,6 +13,7 @@ import av
 import cv2
 import numpy as np
 
+from .colors import rgba
 from .composite import layer, transition
 from .model import Clip, Project, Sequence
 from .plan import region_reads
@@ -82,6 +83,9 @@ def source_frame(reader: Reader, c: Clip, seq: Sequence, n: int):
 def compose(seq, n, layers, read, root):
     canvas = np.zeros((seq.height, seq.width, 3), np.uint8)
 
+    if seq.background != "#000000":
+        canvas[:] = rgba(seq.background)[:3]
+
     def paint(c):
         return layer(canvas, read(c, n), c.picture, n - c.span.start, root)
 
@@ -92,7 +96,11 @@ def compose(seq, n, layers, read, root):
                 j = n - b.span.start + length // 2
                 if 0 <= j < length:
                     canvas = transition(
-                        paint(a), paint(b), b.transition.kind, (j + 1) / (length + 1)
+                        paint(a),
+                        paint(b),
+                        b.transition.kind,
+                        (j + 1) / (length + 1),
+                        b.transition.color,
                     )
                     break
         else:
@@ -149,7 +157,15 @@ def frames(
                 resources.pop(name).close()
                 del readers[name]
                 del paths[name]
-            key = ["rgb-v2", seq.width, seq.height, str(seq.fps), region.start, region.end]
+            key = [
+                "rgb-v3",
+                seq.background,
+                seq.width,
+                seq.height,
+                str(seq.fps),
+                region.start,
+                region.end,
+            ]
             for group in layers:
                 key.append("layer")
                 for c in group:

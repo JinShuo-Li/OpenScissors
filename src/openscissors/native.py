@@ -27,7 +27,13 @@ def _regular(path, stamp, size, fps):
 
 
 def eligible(project, seq: Sequence, p: Plan, root: Path) -> bool:
-    if seq.cues or p.window.length < 2 or not p.video or len(p.video) > 128:
+    if (
+        seq.background != "#000000"
+        or seq.cues
+        or p.window.length < 2
+        or not p.video
+        or len(p.video) > 128
+    ):
         return False
     clips = {c.id: c for t in seq.tracks for c in t.clips}
     for item in p.layers:
