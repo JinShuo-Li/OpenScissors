@@ -1,0 +1,105 @@
+import array
+import shutil
+import subprocess
+from fractions import Fraction
+
+import pytest
+
+from openscissors import FrameRange, Project, Sequence
+from openscissors.edit import AddTrack, Place, Register, apply
+from openscissors.media import probe, render
+
+pytestmark = pytest.mark.skipif(
+    not all(shutil.which(t) for t in ("ffmpeg", "ffprobe")), reason="FFmpeg tools required"
+)
+
+
+def ffmpeg(*args):
+    return subprocess.check_output(["ffmpeg", "-nostdin", "-v", "error", *map(str, args)])
+
+
+@pytest.fixture
+def cut(tmp_path):
+    p = Project(sequences=[Sequence(id="main", width=64, height=48, fps=24)])
+    for name, hz in [("red", 440), ("blue", 880)]:
+        path = tmp_path / f"{name} source.mkv"
+        ffmpeg(
+            "-f",
+            "lavfi",
+            "-i",
+            f"color={name}:s=64x48:r=24:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency={hz}:sample_rate=48000:duration=2",
+            "-c:v",
+            "ffv1",
+            "-c:a",
+            "pcm_s16le",
+            path,
+        )
+        p = apply(p, Register(asset=probe(name, path)))
+    return apply(
+        p,
+        AddTrack(track="bottom", kind="video"),
+        AddTrack(track="top", kind="video"),
+        AddTrack(track="mic", kind="audio"),
+        Place(
+            track="bottom", clip={"id": "base", "asset": "red", "span": {"start": 0, "end": 48}}
+        ),
+        Place(
+            track="top",
+            clip={"id": "insert", "asset": "blue", "span": {"start": 12, "end": 24}},
+        ),
+        Place(
+            track="mic", clip={"id": "main", "asset": "red", "span": {"start": 0, "end": 48}}
+        ),
+    )
+
+
+def colors(path):
+    pixels = ffmpeg("-i", path, "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+    return "".join(
+        "R" if r > 180 else "B" if b > 180 else "_"
+        for r, g, b in zip(*[iter(pixels)] * 3, strict=True)
+    )
+
+
+def test_opaque_insert_keeps_main_mic_and_exact_frame_count(cut, tmp_path):
+    path = tmp_path / "cut.mp4"
+    render(cut, "main", path)
+    assert colors(path) == "R" * 12 + "B" * 12 + "R" * 24
+    pcm = array.array(
+        "h", ffmpeg("-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-")
+    )
+    for i in (4800, 28800, 62400):
+        crossings = sum(pcm[j] <= 0 < pcm[j + 1] for j in range(i, i + 9600))
+        assert crossings == pytest.approx(88, abs=2)
+    with pytest.raises(FileExistsError):
+        render(cut, "main", path)
+
+
+def test_window_matches_export(cut, tmp_path):
+    path = tmp_path / "preview.mp4"
+    result = render(cut, "main", path, window=FrameRange(start=6, end=30))
+    assert result.video[0].source_in == Fraction(1, 4)
+    assert colors(path) == "R" * 6 + "B" * 12 + "R" * 6
+
+
+def test_fractional_rate_with_picture_gap_and_no_audio(tmp_path):
+    source = tmp_path / "gap.mkv"
+    ffmpeg("-f", "lavfi", "-i", "color=red:s=64x48:r=30:d=2", "-c:v", "ffv1", source)
+    seq = Sequence(id="main", fps="30000/1001", width=64, height=48)
+    p = apply(
+        Project(sequences=[seq]),
+        Register(asset=probe("source", source)),
+        AddTrack(track="V", kind="video"),
+        Place(
+            track="V", clip={"id": "clip", "asset": "source", "span": {"start": 5, "end": 20}}
+        ),
+    )
+    path = tmp_path / "gap.mp4"
+    render(p, "main", path)
+    assert colors(path) == "_" * 5 + "R" * 15
+    pcm = ffmpeg("-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-")
+    assert pcm and not any(pcm)
