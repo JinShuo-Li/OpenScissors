@@ -1,0 +1,16 @@
+[
+  {"op": "track", "track": "V1", "kind": "video"},
+  {"op": "track", "track": "V2", "kind": "video"},
+  {"op": "track", "track": "A1", "kind": "audio"},
+  {"op": "place", "track": "V1", "clip": {
+    "id": "wide", "asset": "camera", "span": {"start": 0, "end": 120}
+  }},
+  {"op": "place", "track": "A1", "clip": {
+    "id": "mic", "asset": "camera", "span": {"start": 0, "end": 120}
+  }},
+  {"op": "place", "track": "V2", "clip": {
+    "id": "detail", "asset": "insert", "span": {"start": 30, "end": 60},
+    "source_in": "1/2"
+  }},
+  {"op": "lock", "track": "A1", "locked": true}
+]
