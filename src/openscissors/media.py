@@ -175,36 +175,42 @@ def render(
         for c in t.clips
         if c.enabled and c.span.start < p.window.end
     ]
+    from .native import cuts, eligible
     from .video import frames
 
-    args.extend(
-        [
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-s",
-            f"{p.width}x{p.height}",
-            "-framerate",
-            str(p.fps),
-            "-i",
-            "pipe:0",
-        ]
-    )
-    for item in audio:
+    native = not preview and not _intermediate and eligible(project, seq, p, Path(root))
+    if not native:
+        args.extend(
+            [
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-s",
+                f"{p.width}x{p.height}",
+                "-framerate",
+                str(p.fps),
+                "-i",
+                "pipe:0",
+            ]
+        )
+    for item in [*audio, *(p.video if native else ())]:
         if item.asset not in inputs:
-            inputs[item.asset] = len(inputs) + 1
+            inputs[item.asset] = len(inputs) + int(not native)
             args.extend(["-i", str(paths[item.asset].resolve(strict=True))])
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp, tempfile.TemporaryFile() as log:
         destination = Path(tmp) / "output.mp4"
         script = Path(tmp) / "filters.txt"
-        script.write_text(graph(seq, inputs, p.window.start, p.window.end), encoding="utf8")
+        filters = graph(seq, inputs, p.window.start, p.window.end)
+        if native:
+            filters = cuts(p, inputs) + ";" + filters
+        script.write_text(filters, encoding="utf8")
         args.extend(
             [
                 "-filter_complex_script",
                 str(script),
                 "-map",
-                "0:v",
+                "[v]" if native else "0:v",
                 "-map",
                 "[a]",
                 "-c:v",
@@ -222,6 +228,8 @@ def render(
                 str(destination),
             ]
         )
+        if native:
+            args[-1:-1] = ["-r", str(p.fps)]
         if _intermediate:
             destination = Path(tmp) / "intermediate.mkv"
             args[args.index("-c:v") :] = [
@@ -243,7 +251,20 @@ def render(
         with subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log, cwd=tmp) as proc:
             try:
                 with proc.stdin as pipe:
-                    for data in frames(project, seq, p.window, Path(root), preview, stats):
+                    if native:
+                        while proc.poll() is None:
+                            if cancelled and cancelled.is_set():
+                                raise InterruptedError("Render cancelled")
+                            try:
+                                proc.wait(timeout=0.25)
+                            except subprocess.TimeoutExpired:
+                                continue
+                    stream = (
+                        ()
+                        if native
+                        else frames(project, seq, p.window, Path(root), preview, stats)
+                    )
+                    for data in stream:
                         if cancelled and cancelled.is_set():
                             raise InterruptedError("Render cancelled")
                         pipe.write(data)

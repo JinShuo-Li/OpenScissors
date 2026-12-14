@@ -279,3 +279,14 @@ def test_nested_sequence_cache_and_cycles(cut, tmp_path):
     render(p, "parent", tmp_path / "nest.mp4", root=tmp_path)
     assert colors(tmp_path / "nest.mp4") == "R" * 12 + "B" * 12
     assert len(list((tmp_path / ".osc" / "nested").glob("*.mkv"))) == 1
+
+
+def test_native_cut_graph_is_reserved_for_aligned_cfr(cut, tmp_path):
+    from openscissors.native import eligible
+    from openscissors.plan import plan
+
+    seq = cut.sequence("main")
+    assert eligible(cut, seq, plan(seq), tmp_path)
+    p = apply(cut, dict(op="retime", clip_id="insert", track="top", rate=0))
+    seq = p.sequence("main")
+    assert not eligible(p, seq, plan(seq), tmp_path)
