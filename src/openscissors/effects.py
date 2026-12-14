@@ -48,12 +48,19 @@ class Grade(Record):
     gain: RGB = (1, 1, 1)
     offset: RGB = (0, 0, 0)
     curve: tuple[Point, ...] = ()
+    red_curve: tuple[Point, ...] = ()
+    green_curve: tuple[Point, ...] = ()
+    blue_curve: tuple[Point, ...] = ()
+    shadows: Color = "transparent"
+    highlights: Color = "transparent"
     lut: str | None = None
 
     @model_validator(mode="after")
     def check(self) -> Self:
         if min(self.gamma) <= 0 or any(
-            a[0] >= b[0] for a, b in zip(self.curve, self.curve[1:], strict=False)
+            a[0] >= b[0]
+            for curve in (self.curve, self.red_curve, self.green_curve, self.blue_curve)
+            for a, b in zip(curve, curve[1:], strict=False)
         ):
             raise ValueError("Gamma must be positive and curve inputs strictly increasing")
         return self

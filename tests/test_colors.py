@@ -72,3 +72,16 @@ def test_inset_matches_full_affine_grid(tmp_path, x, y, scale, opacity):
     expected = cv2.blendLinear(base, patch, 1 - alpha, alpha)
     np.testing.assert_allclose(out, expected, atol=1)
     assert np.all(base == 73)
+
+
+def test_channel_curves_and_split_toning(tmp_path):
+    src = np.zeros((2, 2, 3), np.uint8)
+    src[:, 1] = 255
+    p = Picture(grade={"red_curve": [[0, 0.25], [1, 1]]})
+    assert tuple(layer(src, src, p, 0, tmp_path)[0, 0]) == (63, 0, 0)
+    p = Picture(grade={"shadows": "navy", "highlights": "gold"})
+    image = layer(src, src, p, 0, tmp_path)
+    assert tuple(image[0, 0]) == (0, 0, 128)
+    assert tuple(image[0, 1]) == (255, 215, 0)
+    with pytest.raises(ValueError, match="increasing"):
+        Picture(grade={"blue_curve": [[1, 0], [0.5, 0.5]]})

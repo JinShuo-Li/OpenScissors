@@ -45,6 +45,9 @@ def _table(g, exposure):
     values = (values.clip(0) ** (1 / np.array(g.gamma)) - 0.5) * g.contrast + 0.5
     if g.curve:
         values = np.interp(values, *zip(*g.curve, strict=True))
+    for i, curve in enumerate((g.red_curve, g.green_curve, g.blue_curve)):
+        if curve:
+            values[:, i] = np.interp(values[:, i], *zip(*curve, strict=True))
     return np.uint8(values.clip(0, 1) * 255).reshape(256, 1, 3)
 
 
@@ -59,11 +62,19 @@ def grade(image, g, root, exposure, saturation):
         hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
         hsv[:, :, 0] = (hsv[:, :, 0].astype(np.int16) + round(g.hue / 2)) % 180
         rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+    if g.shadows != "transparent" or g.highlights != "transparent":
+        luminance = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
+        for tone, weight in ((g.shadows, (1 - luminance) ** 2), (g.highlights, luminance**2)):
+            *color, alpha = rgba(tone)
+            if alpha:
+                rgb = _mix(rgb, np.full_like(rgb, color), weight * (alpha / 255))
     if g.colorize != "transparent":
-        r, green, b, alpha = rgba(g.colorize)
-        rgb = cv2.addWeighted(
-            rgb, 1 - alpha / 255, np.full_like(rgb, (r, green, b)), alpha / 255, 0
-        )
+        *color, alpha = rgba(g.colorize)
+        if alpha:
+            table = np.arange(256)[:, None] * (1 - alpha / 255) + np.array(color) * (
+                alpha / 255
+            )
+            rgb = cv2.LUT(rgb, np.uint8(table + 0.5).reshape(256, 1, 3))
     if g.lut:
         path = root / g.lut
         rgb = np.asarray(Image.fromarray(rgb).filter(_lut(path, path.stat().st_mtime_ns)))
