@@ -10,6 +10,9 @@ the supported editing surface, five reproducible workflows, architecture
 and current limits. For caption burn-in install an FFmpeg build with libass
 and fonts covering the languages you use.
 
+See [Color, type and motion](MOTION.md) for CSS colors, project fonts,
+animation curves and optional React/Remotion authoring.
+
 ## Run a four-second edit
 
 Use Python 3.11+ and FFmpeg with ffprobe, libx264 and AAC on PATH. From the

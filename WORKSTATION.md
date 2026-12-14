@@ -125,11 +125,14 @@ flow and forward/backward consistency. It does not infer scale or identity.
 
 ## Finishing
 
+See [Color, type and motion](MOTION.md) for working edits and optional
+Remotion project setup.
+
 - `picture` supplies the complete shot settings. Use normalized canvas centers,
   contain/cover/stretch fit, crop edges, scale, rotation, perspective corners,
   opacity, screen/multiply/add, a chroma key or an elliptical/rectangular
   feathered mask. Mask actions clip, blur or restrict the grade. Keys use
-  clip-local frames with linear, smooth or hold interpolation.
+  clip-local frames with linear, smooth, hold, cubic and spring easing.
 - `grade` inside a picture supports temperature, exposure, contrast, saturation,
   RGB lift/gamma/gain/offset, a piecewise curve and a normalized RGB 3D
   `.cube` LUT. `inspect scopes scopes.png --range 12 13` produces a luma
@@ -150,7 +153,7 @@ flow and forward/backward consistency. It does not infer scale or identity.
   tags are discarded. The `captions` edit accepts named styles, speaker
   names, multiline text and overlapping cues. ASS output preserves the
   supported project styles. SRT/VTT are text delivery formats. Captions
-  burn into picture automatically using installed fonts and libass.
+  burn into picture automatically using installed or project fonts and libass.
 
 ## MCP
 
