@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
+from .animation import Ease, ease
 from .colors import Color, Opaque
 from .timing import Count, Record
 
@@ -19,7 +20,7 @@ class Key(Record):
     ]
     frame: int
     value: float
-    ease: Literal["linear", "hold", "smooth"] = "linear"
+    ease: Ease = "linear"
 
 
 class Mask(Record):
@@ -102,11 +103,19 @@ class Picture(Record):
         for a, b in zip(points, points[1:], strict=False):
             if n < b.frame:
                 t = (n - a.frame) / (b.frame - a.frame)
-                if a.ease == "hold":
-                    t = 0
-                if a.ease == "smooth":
-                    t = t * t * (3 - 2 * t)
-                return a.value + t * (b.value - a.value)
+                value = a.value + ease(t, a.ease) * (b.value - a.value)
+                bounds = {
+                    "opacity": (0, 1),
+                    "mask_x": (0, 1),
+                    "mask_y": (0, 1),
+                    "scale": (0.0001, 64),
+                    "exposure": (-16, 16),
+                    "saturation": (0, 8),
+                }
+                if channel in bounds:
+                    low, high = bounds[channel]
+                    value = max(low, min(high, value))
+                return value
         return points[-1].value
 
 
