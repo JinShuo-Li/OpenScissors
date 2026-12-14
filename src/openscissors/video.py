@@ -25,11 +25,19 @@ class Reader:
         self.file = stack.enter_context(av.open(str(path)))
         self.stream = self.file.streams.video[0]
         self.origin = self.stream.start_time or 0
+        self.reformat = av.video.reformatter.VideoReformatter()
+        self.last = None
         self.frames = None
         self.left = self.right = None
 
     def _next(self):
         return next((f for f in self.frames if f.pts is not None), None)
+
+    def _pixels(self, frame):
+        if frame is not self.last:
+            self.buffer = self.reformat.reformat(frame, format="rgb24").to_ndarray()
+            self.last = frame
+        return self.buffer
 
     def sample(self, seconds: Fraction, mode: str = "nearest"):
         pts = self.origin + seconds / self.stream.time_base
@@ -49,11 +57,11 @@ class Reader:
             self.left, self.right = self.right, self._next()
         a, b = self.left, self.right
         if b is None or pts <= a.pts:
-            return a.to_ndarray(format="rgb24")
+            return self._pixels(a)
         weight = float((pts - a.pts) / (b.pts - a.pts))
         if mode == "nearest":
-            return (a if weight <= 0.5 else b).to_ndarray(format="rgb24")
-        x, y = (f.to_ndarray(format="rgb24") for f in (a, b))
+            return self._pixels(a if weight <= 0.5 else b)
+        x, y = (self._pixels(f) for f in (a, b))
         if mode == "flow":
             x, y = _warp_pair(x, y, weight)
         return cv2.addWeighted(x, 1 - weight, y, weight, 0)

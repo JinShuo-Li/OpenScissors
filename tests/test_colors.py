@@ -47,3 +47,28 @@ def test_color_pipeline(tmp_path):
         next(frames(project, seq, FrameRange(start=0, end=1), tmp_path))
         == bytes([0, 0, 128]) * 4
     )
+
+
+@pytest.mark.parametrize(
+    "x,y,scale,opacity",
+    [
+        (0.75, 0.75, 0.25, 1),
+        (0.125, 0.125, 0.5, 0.4),
+        (0.5, 0.5, 1, 0.8),
+        (0.5, 0.5, 1, 1),
+        (0.5, 0.5, 0.25, 0.5),
+    ],
+)
+def test_inset_matches_full_affine_grid(tmp_path, x, y, scale, opacity):
+    import cv2
+
+    src = np.random.default_rng(2).integers(0, 256, (64, 96, 3), dtype=np.uint8)
+    base = np.full_like(src, 73)
+    p = Picture(scale=scale, x=x, y=y, opacity=opacity)
+    out = layer(base, src, p, 0, tmp_path)
+    m = np.array([[scale, 0, 96 * (x - scale / 2)], [0, scale, 64 * (y - scale / 2)]])
+    patch = cv2.warpAffine(src, m, (96, 64))
+    alpha = cv2.warpAffine(np.full((64, 96), opacity, np.float32), m, (96, 64))
+    expected = cv2.blendLinear(base, patch, 1 - alpha, alpha)
+    np.testing.assert_allclose(out, expected, atol=1)
+    assert np.all(base == 73)

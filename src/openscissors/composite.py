@@ -30,9 +30,12 @@ def _lut(path, stamp):
     return ImageFilter.Color3DLUT(size, values)
 
 
-def grade(image, g, root, exposure, saturation):
-    if g == Grade() and exposure == 0 and saturation == 1:
-        return image
+_NEUTRAL = Grade()
+_DEFAULT = Picture()
+
+
+@lru_cache(maxsize=256)
+def _table(g, exposure):
     ramp = np.arange(256, dtype=np.float32)[:, None] / 255
     values = (ramp + (1 - ramp) * g.lift) * g.gain * 2**exposure
     values = (
@@ -42,7 +45,13 @@ def grade(image, g, root, exposure, saturation):
     values = (values.clip(0) ** (1 / np.array(g.gamma)) - 0.5) * g.contrast + 0.5
     if g.curve:
         values = np.interp(values, *zip(*g.curve, strict=True))
-    rgb = cv2.LUT(image, np.uint8(values.clip(0, 1) * 255).reshape(256, 1, 3))
+    return np.uint8(values.clip(0, 1) * 255).reshape(256, 1, 3)
+
+
+def grade(image, g, root, exposure, saturation):
+    if g == _NEUTRAL and exposure == 0 and saturation == 1:
+        return image
+    rgb = cv2.LUT(image, _table(g, exposure))
     if saturation != 1:
         mono = cv2.cvtColor(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
         rgb = cv2.addWeighted(mono, 1 - saturation, rgb, saturation, 0)
@@ -67,10 +76,42 @@ def _mix(a, b, alpha):
     return cv2.blendLinear(a, b, 1 - alpha, alpha)
 
 
+def _inset(base, image, matrix, opacity):
+    """Downscale onto an integer-aligned rectangle with the same affine sampling grid."""
+    h, w = base.shape[:2]
+    sh, sw = image.shape[:2]
+    sx, sy = matrix[0, 0], matrix[1, 1]
+    if sx > 1 or sy > 1:
+        return None
+    rect = matrix[0, 2], matrix[1, 2], sx * sw, sy * sh
+    x, y, dw, dh = map(round, rect)
+    if any(abs(v - round(v)) > 1e-8 for v in rect) or not dw or not dh:
+        return None
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(w, x + dw), min(h, y + dh)
+    if x0 >= x1 or y0 >= y1:
+        return base
+    if sx == sy == 1:
+        patch = image[y0 - y : y1 - y, x0 - x : x1 - x]
+    else:
+        local = matrix.copy()
+        local[:, 2] -= [x0, y0]
+        patch = cv2.warpAffine(
+            image, local, (x1 - x0, y1 - y0), borderMode=cv2.BORDER_REPLICATE
+        )
+    if opacity != 1:
+        patch = _mix(base[y0:y1, x0:x1], patch, opacity)
+    if (x0, y0, x1, y1) == (0, 0, w, h):
+        return patch
+    result = base.copy()
+    result[y0:y1, x0:x1] = patch
+    return result
+
+
 def layer(base, src, p, n, root):
     h, w = base.shape[:2]
     sh, sw = src.shape[:2]
-    if p == Picture() and (sh, sw) == (h, w):
+    if p == _DEFAULT and (sh, sw) == (h, w):
         return src
     left, t, r, b = p.crop
     src = src[int(t * sh) : int(b * sh), int(left * sw) : int(r * sw)]
@@ -85,7 +126,20 @@ def layer(base, src, p, n, root):
     image = grade(
         src, g, root, p.at("exposure", n, g.exposure), p.at("saturation", n, g.saturation)
     )
-    alpha = np.full((sh, sw), value("opacity"), np.float32)
+    sx, sy = w / sw, h / sh
+    if p.fit != "stretch":
+        sx = sy = (min if p.fit == "contain" else max)(sx, sy)
+    matrix = cv2.getRotationMatrix2D((0, 0), value("rotation"), value("scale"))
+    matrix[:, :2] *= [sx, sy]
+    matrix[:, 2] = [w * value("x"), h * value("y")] - matrix[:, :2] @ [sw / 2, sh / 2]
+    opacity = value("opacity")
+    if not opacity:
+        return base
+    if not (p.chroma or p.mask or p.corners or value("rotation")) and p.blend == "normal":
+        patch = _inset(base, image, matrix, opacity)
+        if patch is not None:
+            return patch
+    alpha = np.full((sh, sw), opacity, np.float32)
     if p.chroma:
         key = (
             np.float32(rgba(p.chroma)[:3]) / 255
@@ -112,12 +166,6 @@ def layer(base, src, p, n, root):
             image = _mix(image, cv2.GaussianBlur(image, (0, 0), m.radius), matte)
         else:
             image = _mix(src, image, matte)
-    sx, sy = w / sw, h / sh
-    if p.fit != "stretch":
-        sx = sy = (min if p.fit == "contain" else max)(sx, sy)
-    matrix = cv2.getRotationMatrix2D((0, 0), value("rotation"), value("scale"))
-    matrix[:, :2] *= [sx, sy]
-    matrix[:, 2] = [w * value("x"), h * value("y")] - matrix[:, :2] @ [sw / 2, sh / 2]
     if p.corners:
         matrix = cv2.getPerspectiveTransform(
             np.float32([[0, 0], [sw, 0], [sw, sh], [0, sh]]),

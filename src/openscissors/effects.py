@@ -1,5 +1,6 @@
 """Portable, declarative controls. Coordinates are normalized to the canvas."""
 
+from functools import lru_cache
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
@@ -91,7 +92,9 @@ class Picture(Record):
         return self
 
     def at(self, channel: str, n: int, default: float) -> float:
-        points = sorted((k for k in self.keys if k.channel == channel), key=lambda k: k.frame)
+        if not self.keys:
+            return default
+        points = _channels(self.keys).get(channel)
         if not points:
             return default
         if n <= points[0].frame:
@@ -111,3 +114,11 @@ class Transition(Record):
     kind: Literal["dissolve", "wipe", "luma", "dip", "push"] = "dissolve"
     frames: Count = 6
     color: Opaque = "#000000"
+
+
+@lru_cache(maxsize=128)
+def _channels(keys):
+    groups = {}
+    for k in sorted(keys, key=lambda k: k.frame):
+        groups.setdefault(k.channel, []).append(k)
+    return groups
