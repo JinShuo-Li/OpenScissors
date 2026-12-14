@@ -8,7 +8,7 @@ version = "0.1.0.dev0"
 description = "A programmable, non-destructive video editing kernel"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["filelock>=3.14,<5", "pydantic>=2.10,<3", "av>=14", "numpy>=1.26", "opencv-python-headless>=4.10", "pillow>=10", "pysubs2>=1.7,<2", "mcp>=1.13,<2"]
+dependencies = ["filelock>=3.14,<5", "pydantic>=2.10,<3", "av>=14", "numpy>=1.26", "opencv-python-headless>=4.10", "pillow>=10", "pysubs2>=1.7,<2", "fonttools>=4.55", "mcp>=1.13,<2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.11"]

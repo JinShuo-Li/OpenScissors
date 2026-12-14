@@ -122,7 +122,7 @@ def _execute(args: argparse.Namespace) -> dict:
                 )
                 project = store.commit(op, expected=project.revision)
             else:
-                data = encode(seq, args.path.suffix[1:].lower())
+                data = encode(seq, args.path.suffix[1:].lower(), root=store.path.parent)
                 with args.path.open("x", encoding="utf8") as out:
                     out.write(data)
             return {"revision": project.revision, "cues": len(project.sequence(seq.id).cues)}

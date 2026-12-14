@@ -165,9 +165,11 @@ class Sequence(Clock):
             if t.duck_by and (t.id not in audio or t.duck_by not in audio - {t.id}):
                 raise ValueError("Sidechain must reference another audio track")
         _unique((s.name for s in self.styles), "caption style")
+        names = {s.name for s in self.styles}
         for cue in self.cues:
-            if cue.style not in {s.name for s in self.styles}:
-                raise ValueError(f"Unknown caption style: {cue.style}")
+            for name in [cue.style, *(part.style for part in cue.emphasis)]:
+                if name not in names:
+                    raise ValueError(f"Unknown caption style: {name}")
         self.positions()
         return self
 

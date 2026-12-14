@@ -121,6 +121,9 @@ def serve(store: Store):
                         local(op.asset.proxy)
             candidate = apply(old, *ops)
             for seq in candidate.sequences:
+                for style in seq.styles:
+                    if style.font_file:
+                        local(style.font_file)
                 for track in seq.tracks:
                     for clip in track.clips:
                         if lut := clip.picture.grade.lut:

@@ -8,7 +8,7 @@ import tempfile
 from fractions import Fraction
 from pathlib import Path
 
-from .captions import encode
+from .captions import encode, stage_fonts
 from .edit import _change
 from .model import Asset, MediaInfo, Project
 from .plan import Plan, plan
@@ -102,7 +102,11 @@ def resolve_nested(project, seq, root, cancelled=None):
     for name in sorted(children):
         child = project.sequence(name)
         resolved, flat = resolve_nested(project, child, root, cancelled)
-        key = ["nest-v1", flat.model_dump_json()]
+        key = ["nest-v2", flat.model_dump_json()]
+        for style in flat.styles:
+            if style.font_file:
+                font = (root / style.font_file).resolve(strict=True)
+                key.extend([str(font), font.stat().st_size, font.stat().st_mtime_ns])
         for track in flat.tracks:
             for clip in track.clips:
                 asset = resolved.asset(clip.asset)
@@ -245,9 +249,10 @@ def render(
             ]
         if seq.cues:
             (Path(tmp) / "text.ass").write_text(
-                encode(seq, "ass", burn_start=p.window.start), encoding="utf8"
+                encode(seq, "ass", root=Path(root), burn_start=p.window.start), encoding="utf8"
             )
-            args[-1:-1] = ["-vf", "ass=text.ass"]
+            stage_fonts(seq, Path(root), Path(tmp) / "fonts")
+            args[-1:-1] = ["-vf", "ass=text.ass:fontsdir=fonts"]
         with subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log, cwd=tmp) as proc:
             try:
                 with proc.stdin as pipe:
