@@ -197,6 +197,30 @@ def build(source, font):
     shot("pair", 24, 28, 2209)
     shot("single", 28, 32, 2318)
     shot("last-light", 32, 36, 2764)
+    # Cover the baked-in vertical caption with moving foliage from the same shot.
+    # Keep the original framing and fade the patch once the source text clears.
+    add(
+        "Right",
+        "foliage",
+        "aerial",
+        32,
+        35,
+        2764,
+        picture=dict(
+            grade=grade,
+            x=0.5 + 83 / 1706,
+            y=0.5 + 14 / 720,
+            mask=dict(
+                shape="rectangle",
+                x=1573 / 1706,
+                y=552 / 720,
+                width=86 / 1706,
+                height=310 / 720,
+                feather=0.034,
+            ),
+            keys=keys("opacity", (0, 1), (57, 1), (71, 0)),
+        ),
+    )
     shot("dusk", 36, 40, 3097, keys=keys("opacity", (0, 1), (20, 0.62), (74, 0.45), (95, 0)))
 
     # Hold the type against bright clouds without darkening the whole frame.
