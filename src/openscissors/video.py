@@ -144,6 +144,7 @@ def compose(seq, n, layers, read, root):
                 gt.transition.color,
                 feather=gt.transition.feather,
                 blend=gt.transition.blend,
+                direction=gt.transition.direction,
             )
     canvas = _blank(seq)
 
@@ -164,6 +165,7 @@ def compose(seq, n, layers, read, root):
                         b.transition.color,
                         feather=b.transition.feather,
                         blend=b.transition.blend,
+                        direction=b.transition.direction,
                     )
                     break
         else:

@@ -116,6 +116,28 @@ class Picture(Record):
         description="Layer Gaussian blur sigma as a fraction of the canvas's shorter side",
     )
     drop_shadow: Shadow | None = None
+    grain: float = Field(
+        default=0,
+        ge=0,
+        le=0.5,
+        description="Deterministic monochrome film grain amplitude as a fraction of full scale",
+    )
+    grain_seed: int = Field(default=0, ge=0, le=2147483647)
+    halation: float = Field(
+        default=0,
+        ge=0,
+        le=1,
+        description="Red-orange highlight bloom strength",
+    )
+    halation_threshold: Unit = 0.75
+    halation_radius: float = Field(default=0.012, gt=0, le=0.25)
+    diffusion: float = Field(
+        default=0,
+        ge=0,
+        le=1,
+        description="Soft highlight diffusion blend toward a blurred copy",
+    )
+    diffusion_radius: float = Field(default=0.015, gt=0, le=0.25)
     grade: Grade = Grade()
     keys: tuple[Key, ...] = ()
 
@@ -210,6 +232,9 @@ class Transition(Record):
     color: Opaque = "#000000"
     ease: Ease = "linear"
     blend: Literal["display", "linear"] = "display"
+    direction: Literal[
+        "left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"
+    ] = "left-to-right"
     feather: float = Field(
         default=0,
         ge=0,

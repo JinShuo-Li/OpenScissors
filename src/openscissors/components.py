@@ -1186,6 +1186,15 @@ def _style_referenced(doc: dict, object_path: str) -> bool:
     return False
 
 
+def _asset_referenced(doc: dict, asset_id: str) -> bool:
+    for sequence in doc.get("sequences", []):
+        for track in sequence.get("tracks", []):
+            for clip in track.get("clips", []):
+                if clip.get("asset") == asset_id:
+                    return True
+    return False
+
+
 def _clip_referenced(doc: dict, clip_id: str) -> bool:
     for sequence in doc.get("sequences", []):
         for track in sequence.get("tracks", []):
@@ -1222,6 +1231,8 @@ def _cleanup_dropped_created(
             continue
         kind = object_path.split("/")[-2]
         if kind == "styles" and _style_referenced(doc, object_path):
+            continue
+        if kind == "assets" and _asset_referenced(doc, object_path.split("/")[-1]):
             continue
         if kind == "clips" and _clip_referenced(doc, object_path.split("/")[-1]):
             continue
@@ -1286,6 +1297,9 @@ def _delete_plan(
             continue
         kind = object_path.split("/")[-2]
         if kind == "styles" and _style_referenced(doc, object_path):
+            preserved.append({"object": object_path, "reason": "referenced"})
+            continue
+        if kind == "assets" and _asset_referenced(doc, object_path.split("/")[-1]):
             preserved.append({"object": object_path, "reason": "referenced"})
             continue
         if kind == "clips" and _clip_referenced(doc, object_path.split("/")[-1]):

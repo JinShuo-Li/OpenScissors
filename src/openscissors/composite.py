@@ -164,6 +164,41 @@ def _inset(base, image, matrix, opacity):
     return result
 
 
+def _optical(image, p, n):
+    if p.halation:
+        height, width = image.shape[:2]
+        luma = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
+        span = max(1e-6, 1 - p.halation_threshold)
+        mask = np.clip((luma - p.halation_threshold) / span, 0, 1) ** 2
+        bright = image.astype(np.float32) * mask[:, :, None]
+        sigma = max(0.5, p.halation_radius * min(height, width))
+        glow = cv2.GaussianBlur(bright, (0, 0), sigma)
+        glow = np.clip(
+            glow * np.float32([1.0, 0.35, 0.15]) * np.float32(p.halation), 0, 255
+        )
+        image = np.uint8(
+            np.clip(
+                255 - (255 - image.astype(np.float32)) * (255 - glow) / 255 + 0.5,
+                0,
+                255,
+            )
+        )
+    if p.diffusion:
+        height, width = image.shape[:2]
+        sigma = max(0.1, p.diffusion_radius * min(height, width))
+        image = _mix(image, cv2.GaussianBlur(image, (0, 0), sigma), p.diffusion)
+    if p.grain:
+        height, width = image.shape[:2]
+        seed = (int(p.grain_seed) * 1000003 + int(n) * 7919) & 0xFFFFFFFF
+        noise = np.random.default_rng(seed).normal(
+            0.0, p.grain * 255.0, (height, width)
+        )
+        image = np.uint8(
+            np.clip(image.astype(np.float32) + noise[:, :, None] + 0.5, 0, 255)
+        )
+    return image
+
+
 def layer(base, src, p, n, root):
     h, w = base.shape[:2]
     sh, sw = src.shape[:2]
@@ -187,6 +222,7 @@ def layer(base, src, p, n, root):
     image = grade(
         src, g, root, p.at("exposure", n, g.exposure), p.at("saturation", n, g.saturation)
     )
+    image = _optical(image, p, n)
     sx, sy = w / sw, h / sh
     if p.fit != "stretch":
         sx = sy = (min if p.fit == "contain" else max)(sx, sy)
@@ -206,6 +242,9 @@ def layer(base, src, p, n, root):
             or p.corner_radius
             or p.blur
             or p.drop_shadow
+            or p.grain
+            or p.halation
+            or p.diffusion
         )
         and p.blend == "normal"
     ):
@@ -304,7 +343,52 @@ def layer(base, src, p, n, root):
     return _mix(base, image, alpha)
 
 
-def transition(a, b, kind, t, color="#000000", *, feather=0.0, blend="display"):
+def _axis_transition(a, b, kind, t, feather, mix, vertical=False):
+    height, width = a.shape[:2]
+    if vertical:
+        a = np.transpose(a, (1, 0, 2)).copy()
+        b = np.transpose(b, (1, 0, 2)).copy()
+    height, width = a.shape[:2]
+    cut = round(t * width)
+    if not feather:
+        if kind == "push":
+            result = np.concatenate((a[:, cut:], b[:, :cut]), axis=1)
+        else:
+            result = np.concatenate((b[:, :cut], a[:, cut:]), axis=1)
+    elif cut <= 0:
+        result = a.copy()
+    elif cut >= width:
+        result = b.copy()
+    else:
+        soft = feather * min(height, width)
+        x = np.arange(width, dtype=np.float32)[None, :]
+        if kind == "wipe":
+            mask = np.clip((cut - x) / soft + 0.5, 0, 1)
+            mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
+            result = mix(a, b, mask)
+        else:
+            seam = width - cut
+            shifted_a = np.roll(a, -cut, axis=1)
+            shifted_b = np.roll(b, seam, axis=1)
+            mask = np.clip((x - seam) / soft + 0.5, 0, 1)
+            mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
+            result = mix(shifted_a, shifted_b, mask)
+    if vertical:
+        return np.transpose(result, (1, 0, 2)).copy()
+    return result
+
+
+def transition(
+    a,
+    b,
+    kind,
+    t,
+    color="#000000",
+    *,
+    feather=0.0,
+    blend="display",
+    direction="left-to-right",
+):
     mix = _mix_linear if blend == "linear" else _mix
     if kind == "dip":
         return mix(np.full_like(a, rgba(color)[:3]), a if t < 0.5 else b, abs(2 * t - 1))
@@ -312,26 +396,24 @@ def transition(a, b, kind, t, color="#000000", *, feather=0.0, blend="display"):
         mask = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
         return mix(a, b, np.clip((mask + 1.2 * t - 1) * 5, 0, 1))
     if kind in ("wipe", "push"):
-        height, width = a.shape[:2]
-        cut = round(t * width)
-        if not feather:
-            if kind == "push":
-                return np.concatenate((a[:, cut:], b[:, :cut]), axis=1)
-            return np.concatenate((b[:, :cut], a[:, cut:]), axis=1)
-        if cut <= 0:
-            return a.copy()
-        if cut >= width:
-            return b.copy()
-        soft = feather * min(height, width)
-        x = np.arange(width, dtype=np.float32)[None, :]
-        if kind == "wipe":
-            mask = np.clip((cut - x) / soft + 0.5, 0, 1)
-            mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
-            return mix(a, b, mask)
-        seam = width - cut
-        shifted_a = np.roll(a, -cut, axis=1)
-        shifted_b = np.roll(b, seam, axis=1)
-        mask = np.clip((x - seam) / soft + 0.5, 0, 1)
-        mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
-        return mix(shifted_a, shifted_b, mask)
+        if direction not in (
+            "left-to-right",
+            "right-to-left",
+            "top-to-bottom",
+            "bottom-to-top",
+        ):
+            raise ValueError(f"Unsupported transition direction: {direction}")
+        reverse = direction in ("right-to-left", "bottom-to-top")
+        vertical = direction in ("top-to-bottom", "bottom-to-top")
+        source_a, source_b = a, b
+        if reverse:
+            axis = 0 if vertical else 1
+            source_a = np.flip(a, axis=axis).copy()
+            source_b = np.flip(b, axis=axis).copy()
+        result = _axis_transition(
+            source_a, source_b, kind, t, feather, mix, vertical=vertical
+        )
+        if reverse:
+            result = np.flip(result, axis=0 if vertical else 1).copy()
+        return result
     return mix(a, b, t)

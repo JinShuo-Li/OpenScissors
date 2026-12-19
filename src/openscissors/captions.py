@@ -52,6 +52,7 @@ class Style(Record):
     box: bool = False
     alignment: int = Field(default=2, ge=1, le=9)
     margin: int = Field(default=28, ge=0)
+    margin_x: Frame = 0
     outline: float = Field(default=2, ge=0, le=30)
 
 
@@ -182,6 +183,8 @@ def encode(seq, fmt: str, *, root: Path = Path("."), burn_start: int | None = No
             bold=style.bold,
             alignment=subs.Alignment(style.alignment),
             marginv=style.margin,
+            marginl=style.margin_x,
+            marginr=style.margin_x,
             outline=style.outline,
             shadow=style.shadow,
         )
