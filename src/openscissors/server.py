@@ -106,7 +106,7 @@ def serve(store: Store):
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations."""
         project = store.load()
         opts = options or {}
         if kind == "branches":

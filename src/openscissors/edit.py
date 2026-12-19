@@ -18,6 +18,7 @@ from .model import (
     Marker,
     Observation,
     Project,
+    ProtectedRange,
     SavedSelection,
     Sequence,
     Track,
@@ -191,6 +192,37 @@ class GroupTransitionEdit(Record):
     remove: bool = False
 
 
+class Protect(Record):
+    """Create, update or remove a protected timeline range."""
+
+    op: Literal["protect"] = "protect"
+    sequence: Id = "main"
+    protection: ProtectedRange
+    remove: bool = False
+
+
+class RangeEdit(Record):
+    """Remove spans across tracks atomically, rippling in extract mode."""
+
+    op: Literal["range"] = "range"
+    sequence: Id = "main"
+    spans: tuple[FrameRange, ...] = Field(min_length=1)
+    tracks: tuple[Id, ...] = ()
+    mode: Literal["extract", "lift"] = "extract"
+
+    @model_validator(mode="after")
+    def check_spans(self) -> Self:
+        if len(set(self.tracks)) != len(self.tracks):
+            raise ValueError("Range edit tracks must be unique")
+        ordered = sorted(self.spans, key=lambda span: span.start)
+        for left, right in zip(ordered, ordered[1:], strict=False):
+            if left.end > right.start:
+                raise ValueError("Range edit spans must be sorted and disjoint")
+        if tuple(ordered) != self.spans:
+            raise ValueError("Range edit spans must be sorted and disjoint")
+        return self
+
+
 class ObservationEdit(Record):
     """Add, replace or remove one source observation by ID."""
 
@@ -286,6 +318,8 @@ Operation = Annotated[
     | Mark
     | Select
     | GroupTransitionEdit
+    | Protect
+    | RangeEdit
     | ObservationEdit
     | AnalysisEdit
     | Bind
@@ -372,6 +406,110 @@ def _adjust(clips: list[Clip], i: int, c: Clip, op: Adjust, fps: Fraction):
         clips.append(_move(c, a + op.frames))
 
 
+def _protections_for(seq: Sequence, track_id: str) -> list[ProtectedRange]:
+    return [p for p in seq.protected if not p.tracks or track_id in p.tracks]
+
+
+def _guard_protected_overlap(seq: Sequence, track_id: str, span: FrameRange, action: str):
+    for protection in _protections_for(seq, track_id):
+        if protection.span.intersect(span) is not None:
+            raise ValueError(
+                f"Protected range {protection.id} overlaps {action} on track {track_id}"
+            )
+
+
+def _coverage(track: Track, span: FrameRange, fps: Fraction) -> tuple[str, ...]:
+    pieces = []
+    for clip in track.clips:
+        lo = max(clip.span.start, span.start)
+        hi = min(clip.span.end, span.end)
+        if lo < hi:
+            pieces.append(_slice(clip, lo, hi, fps).model_dump_json())
+    return tuple(pieces)
+
+
+def _protected_snapshot(seq: Sequence) -> dict[tuple[str, str], tuple[str, ...]]:
+    return {
+        (track.id, protection.id): _coverage(track, protection.span, seq.fps)
+        for track in seq.tracks
+        for protection in _protections_for(seq, track.id)
+    }
+
+
+def _verify_protected(before_seq: Sequence, updated: Sequence):
+    before = _protected_snapshot(before_seq)
+    after = _protected_snapshot(updated)
+    for key, value in before.items():
+        track_id, protection_id = key
+        if key not in after or after[key] != value:
+            raise ValueError(
+                f"Protected range {protection_id} prevents editing protected frames on track {track_id}"
+            )
+    for track_id, protection_id in after.keys() - before.keys():
+        raise ValueError(
+            f"Protected range {protection_id} prevents changing protected tracks for {track_id}"
+        )
+
+
+def _piece_id(base: str, used: set[str]) -> str:
+    candidate = base
+    suffix = 2
+    while candidate in used:
+        candidate = f"{base}.{suffix}"
+        suffix += 1
+    return candidate
+
+
+def _removed_before(spans: tuple[FrameRange, ...], position: int) -> int:
+    return sum(span.length for span in spans if span.end <= position)
+
+
+def _range_track(seq: Sequence, track: Track, op: RangeEdit) -> Track:
+    spans = op.spans
+    used = {clip.id for item in seq.tracks for clip in item.clips}
+    result = []
+    for clip in track.clips:
+        pieces = []
+        cursor = clip.span.start
+        for span in spans:
+            if span.end <= clip.span.start:
+                continue
+            if span.start >= clip.span.end:
+                break
+            if span.start > cursor:
+                pieces.append((cursor, min(span.start, clip.span.end)))
+            cursor = max(cursor, span.end)
+            if cursor >= clip.span.end:
+                break
+        if cursor < clip.span.end:
+            pieces.append((cursor, clip.span.end))
+        if not pieces:
+            continue
+        intersects = any(span.intersect(clip.span) is not None for span in spans)
+        if not intersects:
+            if op.mode == "lift":
+                result.append(clip)
+            else:
+                shift = _removed_before(spans, clip.span.start)
+                result.append(_move(clip, clip.span.start - shift) if shift else clip)
+            continue
+        first = True
+        for a, b in pieces:
+            if first:
+                name = clip.id
+                first = False
+            else:
+                name = _piece_id(f"{clip.id}.at{a}", used)
+                used.add(name)
+            piece = _slice(clip, a, b, seq.fps, id=name)
+            if op.mode == "extract":
+                shift = _removed_before(spans, a)
+                if shift:
+                    piece = _move(piece, a - shift)
+            result.append(piece)
+    return _change(track, clips=sorted(result, key=lambda clip: clip.span.start))
+
+
 def _edit_track(
     seq: Sequence, track: Track, op: Lock | Place | Splice | Clear | OnClip
 ) -> Track:
@@ -382,6 +520,8 @@ def _edit_track(
 
     clips = list(track.clips)
     if isinstance(op, (Splice, Clear)):
+        span = op.clip.span if isinstance(op, Splice) else op.span
+        _guard_protected_overlap(seq, track.id, span, op.op)
         clips = _splice(seq, clips, op)
     elif isinstance(op, Place):
         clips.append(op.clip)
@@ -511,6 +651,20 @@ def _apply(project: Project, op: Operation) -> Project:
         return _change(project, observations=(*kept, *added))
     seq = project.sequence(op.sequence)
     tracks = list(seq.tracks)
+    protected_op = not isinstance(
+        op,
+        (
+            Background,
+            Captions,
+            Mixdown,
+            Mark,
+            Select,
+            GroupTransitionEdit,
+            Protect,
+            AddTrack,
+            Lock,
+        ),
+    )
     if isinstance(op, Background):
         seq = _change(seq, background=op.color)
     elif isinstance(op, Captions):
@@ -537,6 +691,27 @@ def _apply(project: Project, op: Operation) -> Project:
         if not op.remove:
             transitions.append(op.transition)
         seq = _change(seq, transitions=transitions)
+    elif isinstance(op, Protect):
+        protections = [p for p in seq.protected if p.id != op.protection.id]
+        if not op.remove:
+            protections.append(op.protection)
+        seq = _change(seq, protected=protections)
+    elif isinstance(op, RangeEdit):
+        known = {t.id for t in seq.tracks}
+        selected = list(op.tracks) if op.tracks else [t.id for t in seq.tracks]
+        for name in selected:
+            if name not in known:
+                raise ValueError(f"Unknown track: {name}")
+        for name in selected:
+            track = next(t for t in tracks if t.id == name)
+            if track.locked:
+                raise ValueError(f"Track {track.id} is locked")
+        for name in selected:
+            for span in op.spans:
+                _guard_protected_overlap(seq, name, span, "range edit")
+        for name in selected:
+            index = next(i for i, t in enumerate(tracks) if t.id == name)
+            tracks[index] = _range_track(seq, tracks[index], op)
     elif isinstance(op, AddTrack):
         tracks.append(Track(id=op.track, kind=op.kind))
     else:
@@ -559,6 +734,8 @@ def _apply(project: Project, op: Operation) -> Project:
                 ),
             )
     updated = _change(updated, tracks=tracks)
+    if protected_op:
+        _verify_protected(seq, updated)
     return _change(
         project, sequences=[updated if s.id == seq.id else s for s in project.sequences]
     )

@@ -174,6 +174,26 @@ def _parser() -> argparse.ArgumentParser:
     track.add_argument("--sequence", default="main")
     track.add_argument("--start", type=int)
     track.add_argument("--end", type=int)
+    track.add_argument("--step", type=int, default=3)
+    track.add_argument(
+        "--weighting",
+        choices=("uniform", "center", "histogram"),
+        default="uniform",
+        help="Feature displacement weighting policy",
+    )
+    track.add_argument(
+        "--scale",
+        action="store_true",
+        help="Estimate scale and emit editable mask_w/mask_h keys",
+    )
+    track.add_argument(
+        "--resume-at",
+        dest="resume_at",
+        nargs="+",
+        action="append",
+        metavar="FRAME",
+        help="Resume anchor FRAME [X Y W H]; repeat for multiple anchors",
+    )
     review = commands.add_parser("inspect")
     review.add_argument("kind", choices=["peek", "sheet", "scopes", "listen", "measure"])
     review.add_argument("output", nargs="?", type=Path)
@@ -492,6 +512,10 @@ def _execute(args: argparse.Namespace) -> dict:
                 args.box,
                 args.start,
                 args.end,
+                args.step,
+                weighting=args.weighting,
+                scale=args.scale,
+                resume_at=args.resume_at,
             )
         case "view" | "inspect" | "plan" | "render" | "preview":
             project = store.load()

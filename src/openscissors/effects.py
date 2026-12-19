@@ -16,7 +16,17 @@ Point = tuple[Unit, Unit]
 
 class Key(Record):
     channel: Literal[
-        "x", "y", "scale", "rotation", "opacity", "exposure", "saturation", "mask_x", "mask_y"
+        "x",
+        "y",
+        "scale",
+        "rotation",
+        "opacity",
+        "exposure",
+        "saturation",
+        "mask_x",
+        "mask_y",
+        "mask_w",
+        "mask_h",
     ]
     frame: int
     value: float
@@ -118,7 +128,14 @@ class Picture(Record):
             raise ValueError("Duplicate keyframe")
         for k in self.keys:
             if k.channel.startswith("mask_"):
-                if not self.mask or not 0 <= k.value <= 1:
+                if not self.mask:
+                    raise ValueError("Mask key requires a mask and normalized value")
+                if k.channel in ("mask_w", "mask_h"):
+                    if not 0 < k.value <= 1:
+                        raise ValueError(
+                            "Mask size key requires a normalized positive value up to 1"
+                        )
+                elif not 0 <= k.value <= 1:
                     raise ValueError("Mask key requires a mask and normalized value")
             elif k.channel in ("exposure", "saturation"):
                 Grade(**{k.channel: k.value})
@@ -142,6 +159,8 @@ class Picture(Record):
                     "opacity": (0, 1),
                     "mask_x": (0, 1),
                     "mask_y": (0, 1),
+                    "mask_w": (0.0001, 1),
+                    "mask_h": (0.0001, 1),
                     "scale": (0.0001, 64),
                     "exposure": (-16, 16),
                     "saturation": (0, 8),

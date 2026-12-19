@@ -117,11 +117,29 @@ every requested source is available. All times refer to the master clock.
 ```
 
 `track-region V1 wide 0.2 0.3 0.25 0.15 --start 12 --end 90` uses
-normalized source x, y, width and height. The result includes `lost_at` and
-an `operations` array. Review or change the keys and pass that array to
-`apply`. Resume from a corrected box after occlusion. The default mask blurs
-the tracked region. The tracker estimates translation from sparse optical
-flow and forward/backward consistency. It does not infer scale or identity.
+normalized source x, y, width and height. The result includes `lost_at`,
+`segments` and an `operations` array. Review or change the keys and pass that
+array to `apply`. The default mask blurs the tracked region. The tracker
+estimates translation from sparse optical flow with forward/backward
+consistency and a 15-pixel window.
+
+Add `--weighting center` or `--weighting histogram` when the box overlaps
+background texture: center applies a strong Gaussian around the box center
+and histogram backprojects an HSV model from the central target patch onto
+the features before taking the weighted displacement median. `--scale` fits a
+robust similarity transform (`cv2.estimateAffinePartial2D`) to good
+correspondences and emits editable `mask_w` and `mask_h` keys alongside
+`mask_x` and `mask_y`; the compositor animates the mask dimensions. Tracking
+replaces all existing `mask_` channel keys inside the requested range.
+
+Occlusion stops a segment with an unresolved `lost_at`. Supply one or more
+repeatable anchors with `--resume-at FRAME [X Y W H]` (timeline frames and an
+optional normalized box) to skip the gap and restart with a corrected box.
+Without a box the last tracked box is reused. `segments` records each
+segment's start, tracked end, requested end, loss and anchor box; `resumed`
+lists restart frames; top-level `lost_at` is the final unresolved loss, or
+null when the last segment completes. The same options are available through
+MCP `query` kind `track`.
 
 ## Finishing
 
@@ -144,16 +162,48 @@ Remotion project setup.
 - `mix` targets a clip, an audio track, or the master when the track is omitted.
   Supply complete settings for gain, stereo balance, high-pass, three EQ
   bands, noise reduction, de-essing, compression, limiting and fades.
-  Track `duck_by` takes a post-fader, pre-duck key from another track. Set
-  master `lufs` for single-pass normalization. Export a track as 24-bit PCM
-  with `inspect listen stem.wav --solo music`. Use `inspect measure` for
-  integrated loudness, range and true peak.
+  `gain_keys` adds editable piecewise-linear dB automation in timeline seconds
+  (`[{"at": 0.9, "gain_db": 0}, ...]`); keys quantize to absolute samples and
+  multiply the signal in the continuous graph without replacing manual
+  `gain_db`. `sound.duck_envelope` builds ducking keys from speech regions
+  with lead/attack/hold/release timing, strongest-reduction overlap merging
+  and media-edge clamping. Track `duck_by` takes a post-fader, pre-duck key
+  from another track. Set master `lufs` for single-pass normalization. Export
+  a track as 24-bit PCM with `inspect listen stem.wav --solo music`. Use
+  `inspect measure` for integrated loudness, range and true peak.
 - `captions import file.srt` replaces cues unless `--append` is passed.
   SRT, VTT and ASS share plain text and timing. Source styling and override
   tags are discarded. The `captions` edit accepts named styles, speaker
   names, multiline text and overlapping cues. ASS output preserves the
   supported project styles. SRT/VTT are text delivery formats. Captions
   burn into picture automatically using installed or project fonts and libass.
+
+## Observations and protected ranges
+
+`observe import words.json --asset interview --kind word` accepts JSON, SRT or
+VTT timing (words, speech regions, beats or shots). JSON entries may use
+`observations`, `items`, `words` or `cues` and aliases such as `at`/`time` for
+source start, `source_end` for end and `word` for text. Pass `--append` to keep
+existing observations from the same provider/settings. `analyze ASSET --kind
+speech|beats|onsets|shots` runs local VAD, spectral-flux onsets, a beat grid or
+PyAV shot detection, caches results by asset fingerprint/provider/version/
+settings under `.osc/analysis`, preserves manual corrections, and commits one
+`analysis` edit unless `--dry-run`. `observe query [--timeline] [--range START
+END] [--clip ID]` lists source facts or maps them through repeated, reversed
+and rate-mapped clip occurrences; ambiguity requires `--clip` or an occurrence
+index. Replacing an asset invalidates only observations with a stale
+fingerprint.
+
+`protect` creates, updates or removes a `ProtectedRange` (`span`, optional
+label and optional `tracks`; empty tracks cover every track). Protected
+frames reject destructive clip edits, direct overlap by clear/splice/range
+edits, and ripple or linked movements that would change protected coverage.
+`range` applies one atomic set of sorted disjoint spans with `mode: "extract"`
+(ripple selected tracks left) or `mode: "lift"` (leave gaps); clip source
+mapping is preserved exactly, the first surviving piece keeps the clip ID and
+later pieces receive deterministic `.at<frame>` IDs. Omit `tracks` to edit all
+tracks; locked tracks are rejected. Both operations use the regular JSON batch
+surface shared by CLI `apply` and MCP `edit`.
 
 ## MCP
 

@@ -81,7 +81,26 @@ This log records what each working session completed and what comes next.
   layers from clips at `at-1` and `at`, so moving from a four-up grid to a
   full-screen next shot does not duplicate footage or move unrelated layers.
 
+### Session 2026-12-19 — Slice D completion
+- Source observations, JSON/SRT/VTT import, local speech/beat/onset/shot
+  analysis, staleness and manual-correction handling, exact source-to-timeline
+  mapping, CLI `observe`/`analyze` and MCP query/edit integration
+  (`tests/test_observations.py`, commit `9e00b9b`).
+- Sample-timed gain envelopes: `Mix.gain_keys` on clip, track and master layers
+  with exact sample boundaries rendered through `aevalsrc`/`amultiply`, manual
+  gain kept separate, and `duck_envelope` shape/overlap/edge-clamp builder
+  (`tests/test_gain_envelope.py`).
+- Protected ranges and linked `range` edits (`extract`/`lift`) with exact
+  piece slicing, stable IDs and coverage-safe guards for destructive edits,
+  ripple and linked movement (`tests/test_protected_ranges.py`).
+- Tracking robustness: center/histogram weighting, scale estimation emitting
+  animated `mask_w`/`mask_h`, multiple resume anchors with segment metadata,
+  mask-key replacement and CLI/MCP options (`tests/test_tracking_robustness.py`).
+- Full suite: 165 passed.
+
 ### Next actions
-- Slice D: observations (words, speech, beats, shots), JSON/SRT/VTT import and
-  local onset/cut/VAD analysis, sample-timed editable gain envelopes,
-  protected ranges with linked range edits, and resumable scale-aware tracking.
+- Slice E: typed component registry and package format, selection resolution,
+  field ownership/reapply preserving manual edits, brand/style tokens, CLI and
+  MCP surfaces, and the six reference components with presets and Skills.
+- Then Slice F full 48-component catalog and the motion, scoring, tuning and
+  Slice G tracks in dependency order.

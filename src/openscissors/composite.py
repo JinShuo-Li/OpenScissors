@@ -201,7 +201,9 @@ def layer(base, src, p, n, root):
     if m := p.mask:
         matte = np.zeros_like(alpha)
         x, y = round(p.at("mask_x", n, m.x) * sw), round(p.at("mask_y", n, m.y) * sh)
-        a, b = round(sw * m.width / 2), round(sh * m.height / 2)
+        mask_width = p.at("mask_w", n, m.width)
+        mask_height = p.at("mask_h", n, m.height)
+        a, b = max(0, round(sw * mask_width / 2)), max(0, round(sh * mask_height / 2))
         if m.shape == "ellipse":
             cv2.ellipse(matte, (x, y), (a, b), 0, 0, 360, 1, -1)
         else:
