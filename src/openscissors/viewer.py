@@ -8,14 +8,24 @@ from urllib.parse import quote
 from .media import render
 
 
-def view(project, sequence, output: Path, root: Path, window=None):
+def view(project, sequence, output: Path, root: Path, window=None, *, overwrite=False):
     if output.suffix.lower() != ".html":
         raise ValueError("Choose an HTML output file")
-    if output.exists():
+    if output.exists() and not overwrite:
         raise FileExistsError(output)
+    if output.exists() and output.is_dir():
+        raise IsADirectoryError(f"Output is a directory: {output}")
     seq = project.sequence(sequence)
     video = output.with_suffix(".mp4")
-    p = render(project, sequence, video, root=root, preview=True, window=window)
+    p = render(
+        project,
+        sequence,
+        video,
+        root=root,
+        preview=True,
+        window=window,
+        overwrite=overwrite,
+    )
     meta = dict(
         start=p.window.start,
         end=p.window.end,
@@ -48,6 +58,6 @@ def view(project, sequence, output: Path, root: Path, window=None):
         .replace("__TITLE__", escape(f"{seq.id} / revision {project.revision}"))
         .replace("__DATA__", json.dumps(meta).replace("<", "\\u003c"))
     )
-    with output.open("x", encoding="utf8") as page:
+    with output.open("w" if overwrite else "x", encoding="utf8") as page:
         page.write(html)
     return {"output": str(output), "preview": str(video), "revision": project.revision}

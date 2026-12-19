@@ -88,6 +88,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     viewer.add_argument("output", type=Path)
     for cmd in (inspect, export, preview, review, viewer):
+        cmd.add_argument(
+            "--overwrite",
+            action="store_true",
+            help="Replace an existing output file atomically",
+        )
         cmd.add_argument("--sequence", default="main")
         cmd.add_argument(
             "--range",
@@ -188,7 +193,14 @@ def _execute(args: argparse.Namespace) -> dict:
             if args.command == "view":
                 from .viewer import view
 
-                return view(project, args.sequence, args.output, store.path.parent, window)
+                return view(
+                    project,
+                    args.sequence,
+                    args.output,
+                    store.path.parent,
+                    window,
+                    overwrite=args.overwrite,
+                )
             if args.command == "inspect":
                 from .inspection import inspect
 
@@ -200,6 +212,7 @@ def _execute(args: argparse.Namespace) -> dict:
                     args.sequence,
                     window,
                     args.solo,
+                    overwrite=args.overwrite,
                 )
             if args.command == "plan":
                 resolved = plan(project.sequence(args.sequence), window)
@@ -213,6 +226,7 @@ def _execute(args: argparse.Namespace) -> dict:
                 window=window,
                 preview=args.command == "preview",
                 stats=stats,
+                overwrite=args.overwrite,
             )
             return {
                 "revision": project.revision,

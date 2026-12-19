@@ -15,10 +15,10 @@ from .timing import FrameRange
 View = Literal["plan", "peek", "sheet", "scopes", "listen", "measure"]
 
 
-def _audio(project, seq, root, window, out, solo):
+def _audio(project, seq, root, window, out, solo, overwrite=False):
     project, seq = resolve_nested(project, seq, root)
     inputs = {}
-    args = ["ffmpeg", "-nostdin", "-n", "-v", "error"]
+    args = ["ffmpeg", "-nostdin", "-y" if overwrite else "-n", "-v", "error"]
     for t in seq.tracks:
         if t.kind != "audio" or t.muted:
             continue
@@ -54,6 +54,7 @@ def inspect(
     sequence: str = "main",
     window: FrameRange | None = None,
     solo: str | None = None,
+    overwrite: bool = False,
 ):
     seq = project.sequence(sequence)
     resolved = plan(seq, window)
@@ -68,12 +69,14 @@ def inspect(
     if kind != "measure":
         if not output:
             raise ValueError("Provide an output path")
-        if output.exists():
+        if output.exists() and not overwrite:
             raise FileExistsError(output)
+        if output.exists() and output.is_dir():
+            raise IsADirectoryError(f"Output is a directory: {output}")
     with tempfile.TemporaryDirectory() as tmp:
         if kind in ("listen", "measure"):
             wav = Path(tmp) / "mix.wav" if kind == "measure" else output
-            _audio(project, seq, root, window, wav, solo)
+            _audio(project, seq, root, window, wav, solo, overwrite)
             if kind == "measure":
                 proc = subprocess.run(
                     [
@@ -106,7 +109,15 @@ def inspect(
             if kind != "sheet":
                 window = FrameRange(start=window.start, end=window.start + 1)
             render(project, sequence, source, root=root, window=window)
-            args = ["ffmpeg", "-nostdin", "-v", "error", "-n", "-i", str(source)]
+            args = [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-y" if overwrite else "-n",
+                "-i",
+                str(source),
+            ]
             if kind == "sheet":
                 stride = max(1, (window.length + 11) // 12)
                 args += [

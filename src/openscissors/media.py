@@ -171,15 +171,20 @@ def render(
     preview: bool = False,
     stats: dict | None = None,
     cancelled=None,
+    overwrite: bool = False,
     _intermediate: bool = False,
 ) -> Plan:
-    """Render a snapshot to a new MP4. Resolve relative media paths against root."""
+    """Render a snapshot to an MP4. Resolve relative media paths against root."""
     p = plan(project.sequence(sequence), window)
     if p.width % 2 or p.height % 2:
         raise ValueError("H.264 4:2:0 output needs even dimensions")
     output = Path(output).resolve()
-    if output.exists():
+    if output.exists() and not overwrite:
         raise FileExistsError(f"Output already exists: {output}")
+    if output.exists() and output.is_dir():
+        raise IsADirectoryError(f"Output is a directory: {output}")
+    if not output.parent.is_dir():
+        raise ValueError(f"Output directory does not exist: {output.parent}")
     project, seq = resolve_nested(project, project.sequence(sequence), Path(root), cancelled)
     paths = {a.id: Path(root) / a.path for a in project.assets}
     inputs = {}
@@ -295,5 +300,8 @@ def render(
                 raise ValueError(
                     "Encoding failed: " + log.read().decode(errors="replace")[-2000:]
                 )
-        os.link(destination, output)
+        if overwrite and output.exists():
+            os.replace(destination, output)
+        else:
+            os.link(destination, output)
     return p

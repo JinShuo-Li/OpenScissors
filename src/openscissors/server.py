@@ -140,10 +140,18 @@ def serve(store: Store):
         sequence: str = "main",
         window: FrameRange | None = None,
         solo: str | None = None,
+        overwrite: bool = False,
     ) -> dict[str, Any]:
         """Resolve source reads or generate an optional PNG, WAV or loudness report."""
         return review(
-            store.load(), root, kind, local(output) if output else None, sequence, window, solo
+            store.load(),
+            root,
+            kind,
+            local(output) if output else None,
+            sequence,
+            window,
+            solo,
+            overwrite=overwrite,
         )
 
     @app.tool()
@@ -152,6 +160,7 @@ def serve(store: Store):
         sequence: str = "main",
         window: FrameRange | None = None,
         preview: bool = False,
+        overwrite: bool = False,
     ) -> dict[str, Any]:
         """Queue an MP4 from the current immutable revision. Poll jobs for completion."""
         project = store.load()
@@ -170,6 +179,7 @@ def serve(store: Store):
                 preview=preview,
                 stats=stats,
                 cancelled=stop,
+                overwrite=overwrite,
             )
             return {"output": str(destination), "frames": result.window.length, "cache": stats}
 
