@@ -209,3 +209,21 @@ This log records what each working session completed and what comes next.
 - Integrate the remaining catalog families (transitions, color, audio,
   captions, graphics, multiview), then workflow Skills/brand packs, tuning,
   motion/scoring tracks and Slice G.
+
+### Session 2026-12-19 — Tuning workbench
+- Added `src/openscissors/tune.py` and CLI `tune case/sweep/compare/record/
+  report/promote` with reproducible case snapshots and source fingerprints,
+  deduplicated isolated candidate sweeps rendered only in the affected window
+  plus context, blind synchronized comparisons with waveform/source-time/scope/
+  subtitle-bound overlays, decision records with editable winning projects,
+  grouped uncertainty/regression reports and versioned preset promotion with
+  rollback history (`TUNING.md`, `tests/test_tune.py`).
+- Extended `compare` with a root override and post-render extra overlay data;
+  updated `compare.html` with tuning waveform, source-time, scope and subtitle
+  bound panels while preserving existing A/B behavior.
+- Targeted tests: `tests/test_tune.py`, `tests/test_compare.py`,
+  `tests/test_cli.py` passed; ruff clean on changed files.
+
+### Next actions
+- Integrate completed catalog families as their agents finish, then workflow
+  Skills/brand packs, motion/scoring tracks and Slice G.

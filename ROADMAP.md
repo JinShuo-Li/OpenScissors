@@ -273,21 +273,19 @@ not count toward the 48-component target.
 | Dialogue catalog family | Done | Bundled packages `dialogue.pause_compress`, `dialogue.alternate_take`, `dialogue.j_cut`, `dialogue.l_cut` and `dialogue.room_tone_bridge` with typed params, presets, examples and Skills; shared ownership/audio/overlay helpers in `src/openscissors/component_support.py`; push transition `motion_blur` in `src/openscissors/effects.py` and `src/openscissors/composite.py`; tests cover examples, preset schemas, ownership restore/override/reset, handle/protected/marker fallbacks, explicit failures and quietest source-window decoding (`tests/test_catalog_dialogue.py`, `tests/test_catalog_core.py`). |
 | Rhythm catalog family | Done | Bundled packages `rhythm.action_match`, `rhythm.beat_montage`, `rhythm.subject_follow`, `rhythm.stabilize_crop` and `rhythm.still_push_pull` with typed params, presets, examples and Skills; shared track-point parsing/smoothing and auto-tracking helpers plus clip-field ownership refinement in `src/openscissors/component_support.py`; track cleanup guards preserve manually edited clips in `src/openscissors/components.py`; tests cover example metadata, preset schemas, ownership update/delete/restore, protected/locked/handle/low-motion fallbacks, beat observations, referenced/auto tracking and validation failures (`tests/test_catalog_rhythm.py`). |
 
+### Tuning workbench (complete, 2026-12-19)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Reproducible tuning cases, sweeps, comparisons, recordings, reports and promotion | Done | `src/openscissors/tune.py` implements case snapshots with source fingerprints/reference/intent/protected objects, isolated deduplicated sweeps rendering changed windows plus context, overlay-rich blind comparisons reusing the synchronized viewer (waveforms, source-time plots, scopes, subtitle bounds), A/B/tie/reject recordings preserving editable winning projects, grouped correction-time/discard/preview-cost/uncertainty reports, and versioned preset promotion with units, use conditions, fallback, examples, change summary, history rollback and manifest validation; CLI `tune case/sweep/compare/record/report/promote`; `TUNING.md`; `tests/test_tune.py`. |
+
 ### Workflow Skills, brand packs and catalog packages (pending)
 
 The remaining 48-component catalog families, bundled workflow Skills, brand
 packs and reproducible example projects will be listed here as they land.
 
-### Motion, scoring, tuning and Slice G (pending)
+### Motion, scoring and Slice G (pending)
 
 Remotion compatibility coverage and native scene work, the scoring/music
-representation and instrument ecosystem, the `tune` workbench commands, and
-Slice G workstation delivery items remain pending and will be tracked in
-dependency order.
-
-### Motion, scoring, tuning and Slice G (pending)
-
-Remotion compatibility coverage and native scene work, the scoring/music
-representation and instrument ecosystem, the `tune` workbench commands, and
-Slice G workstation delivery items remain pending and will be tracked in
-dependency order.
+representation and instrument ecosystem, and Slice G workstation delivery
+items remain pending and will be tracked in dependency order.

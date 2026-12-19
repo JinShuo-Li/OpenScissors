@@ -68,6 +68,25 @@ label{display:inline-flex;gap:5px;align-items:center}
   <label><input type="checkbox" id="match" __MATCH_CHECKED__> Gain-match monitor</label>
   <span class="meta" id="levels"></span>
 </div>
+<section id="tune-overlays" class="hidden" style="margin-top:12px">
+  <div class="row">
+    <b>Tuning overlays</b>
+    <small class="meta">Waveforms, source-time plots, scopes and subtitle bounds for this window</small>
+  </div>
+  <canvas id="wave-canvas" width="960" height="110" style="width:100%;background:#090b0e;border-radius:6px;margin-top:8px"></canvas>
+  <div class="row" style="margin-top:8px;align-items:flex-start">
+    <figure style="flex:1;margin:0;min-width:220px">
+      <img id="scope-a" alt="Scopes for the first displayed variant" style="width:100%;border-radius:6px;background:#090b0e">
+      <figcaption id="scope-a-label" class="meta"></figcaption>
+    </figure>
+    <figure style="flex:1;margin:0;min-width:220px">
+      <img id="scope-b" alt="Scopes for the second displayed variant" style="width:100%;border-radius:6px;background:#090b0e">
+      <figcaption id="scope-b-label" class="meta"></figcaption>
+    </figure>
+  </div>
+  <canvas id="source-canvas" width="960" height="150" style="width:100%;background:#090b0e;border-radius:6px;margin-top:8px"></canvas>
+  <div id="subtitle-overlays" class="meta" style="margin-top:8px"></div>
+</section>
 <footer>
   <div class="row">
     <span id="vote-label"></span>
@@ -243,6 +262,71 @@ get('copyd').onclick=async()=>{
   try{await navigator.clipboard.writeText(text);get('status').textContent='Decision JSON copied';}
   catch(err){window.prompt('Decision JSON',text);}
 };
-refreshLabels();applyAudio();showLevels();update();seek(start);
+function drawSeries(canvas,seriesA,seriesB){
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const series=[seriesA||[],seriesB||[]];
+  const points=series.flatMap(item=>item.points||[]);
+  if(!points.length)return;
+  const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const spanY=Math.max(0.001,maxY-minY);
+  const pad=18;
+  const sx=x=>pad+(x-minX)/Math.max(1,maxX-minX)*(canvas.width-2*pad);
+  const sy=y=>canvas.height-pad-(y-minY)/spanY*(canvas.height-2*pad);
+  ctx.strokeStyle='#333b47';ctx.lineWidth=1;ctx.strokeRect(pad,pad,canvas.width-2*pad,canvas.height-2*pad);
+  ctx.font='11px ui-monospace,monospace';
+  const colors=['#58e0bd','#ffb86c'],dashes=[[], [5,4]];
+  series.forEach((rows,slot)=>{
+    ctx.strokeStyle=colors[slot];ctx.fillStyle=colors[slot];ctx.setLineDash(dashes[slot]);ctx.lineWidth=2;
+    (rows||[]).forEach((row,index)=>{
+      const pts=row.points||[];
+      if(!pts.length)return;
+      ctx.beginPath();pts.forEach((point,i)=>{const x=sx(point[0]),y=sy(point[1]);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();
+      const last=pts[pts.length-1];ctx.fillText(row.track+'/'+row.clip,sx(last[0])-30,sy(last[1])-5-index*11);
+    });
+  });
+  ctx.setLineDash([]);ctx.fillStyle='#a8b6c7';
+  ctx.fillText('frame '+minX,maxX===minX?pad:canvas.width-130,canvas.height-4);
+  ctx.fillText('source s',4,12);
+}
+function drawWave(canvas,waveA,waveB){
+  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
+  const draw=(wave,color,offset)=>{
+    if(!wave||!wave.bins||!wave.bins.length)return;
+    ctx.strokeStyle=color;ctx.lineWidth=1.4;ctx.beginPath();
+    const n=wave.bins.length,step=canvas.width/n;
+    wave.bins.forEach((db,i)=>{
+      const t=Math.max(0,Math.min(1,(db+120)/120));
+      const x=i*step+step/2;
+      ctx.moveTo(x,canvas.height-(canvas.height-16)*t*0.5-offset);
+      ctx.lineTo(x,canvas.height-(canvas.height-16)*t*0.5-offset+2);
+    });
+    ctx.stroke();
+  };
+  draw(waveA,'#58e0bd',0);draw(waveB,'#ffb86c',4);
+}
+function renderTuneOverlays(){
+  const ov=data.extra&&data.extra.overlays;
+  if(!ov)return;
+  get('tune-overlays').classList.remove('hidden');
+  const actual=order.map(item=>item.key);
+  const firstKey=actual[0],secondKey=actual[1];
+  drawWave(get('wave-canvas'),(ov.waveforms||{})[firstKey],(ov.waveforms||{})[secondKey]);
+  if(ov.scopes){
+    const firstScope=(ov.scopes[firstKey]||{}).file;
+    const secondScope=(ov.scopes[secondKey]||{}).file;
+    if(firstScope){get('scope-a').src=firstScope;get('scope-a-label').textContent=labelFor(0)+' scopes';}
+    if(secondScope){get('scope-b').src=secondScope;get('scope-b-label').textContent=labelFor(1)+' scopes';}
+  }
+  drawSeries(get('source-canvas'),(ov.source_time||{})[firstKey]||[],(ov.source_time||{})[secondKey]||[]);
+  const bounds=[['1',firstKey],['2',secondKey]].flatMap(([slot,key])=>
+    ((ov.subtitle_bounds||{})[key]||[]).map(cue=>
+      'Variant '+slot+' cue '+(cue.cue||'')+' ['+cue.box.map(v=>v.toFixed(3)).join(', ')+'] '+cue.text
+    )
+  );
+  get('subtitle-overlays').textContent=bounds.length?bounds.join(' | '):'No captions in this window.';
+}
+refreshLabels();applyAudio();showLevels();update();seek(start);renderTuneOverlays();
 </script>
 </html>

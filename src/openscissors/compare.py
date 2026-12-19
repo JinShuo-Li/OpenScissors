@@ -78,6 +78,8 @@ def compare(
     wipe: bool = False,
     overwrite: bool = False,
     names: tuple[str, str] | None = None,
+    root: Path | str | None = None,
+    extra=None,
 ) -> dict:
     """Render two variants and write a synchronized A/B HTML page."""
     output = Path(output)
@@ -87,7 +89,7 @@ def compare(
         raise FileExistsError(f"Output already exists: {output}")
     if output.exists() and output.is_dir():
         raise IsADirectoryError(f"Output is a directory: {output}")
-    root = store.path.parent
+    root = Path(root).resolve() if root is not None else store.path.parent
     project_a, name_a = resolve_variant(store, a)
     project_b, name_b = resolve_variant(store, b)
     if names:
@@ -114,6 +116,12 @@ def compare(
             preview=True,
             overwrite=overwrite,
         )
+    if callable(extra):
+        extra = extra(previews)
+    if extra is not None:
+        if not isinstance(extra, dict):
+            raise ValueError("extra compare data must be a JSON object")
+        json.dumps(extra, ensure_ascii=False, allow_nan=False)
     lufs = {
         "a": _lufs(project_a, root, sequence, resolved),
         "b": _lufs(project_b, root, sequence, resolved),
@@ -150,6 +158,8 @@ def compare(
         "gain_match": gain_match,
         "sequence": sequence,
     }
+    if extra is not None:
+        data["extra"] = extra
     template = Path(__file__).with_name("compare.html").read_text(encoding="utf8")
     page = (
         template.replace("__TITLE__", escape(title))
@@ -174,4 +184,6 @@ def compare(
         "gain_db": gains,
         "revision": {"a": project_a.revision, "b": project_b.revision},
     }
+    if extra is not None:
+        sidecar["extra"] = extra
     return sidecar
