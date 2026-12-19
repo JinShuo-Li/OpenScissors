@@ -293,8 +293,14 @@ progress and are tracked below.
 | Brand packs and STUDIO.md precedence | Done | `src/openscissors/brands.py` + four bundled packs (editorial, broadcast, cinematic, academic) with palette/type/safe/layout/audio tokens, local `.osc/brands` overrides, `brand.pack` layer precedence between presets and explicit STUDIO tokens, CLI `brands list/show`, MCP `discover(brand=...)`, `tests/test_skills_brands.py`, `SKILLS.md`. |
 | Reproducible four-workflow example projects | Done | `examples/deliver_briefs.py`, `tests/test_workflow_examples.py`, `WORKFLOWS.md`: all four synthetic briefs (interview/editorial, promo/cinematic, lecture/academic, research/broadcast) author observations, apply the real component stacks through `Store.commit_component`, resolve brand tokens from `STUDIO.md`, exercise override/update/reapply/reset evidence, record fallbacks and render selected-range software previews; reports are deterministic and labelled synthetic. 6 tests passed with `tests/test_briefs.py`. |
 
-### Motion, scoring and Slice G (pending)
+### Slice G — Workstation delivery (in progress)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Opt-in live preview, local collaboration and managed color | Done | `src/openscissors/live.py` (loopback-only stdlib HTTP/SSE server over the existing planner/renderer with revision hot reload, range previews, frames/thumbnails, stale-preview invalidation, cache stats and security guards), `src/openscissors/collab.py` (single-host serialized session with durable JSONL replay, presence, optimistic submission, rebase/conflict/proposal resolution, advisory locks composing with protected ranges, owner-coordinated undo/redo and branch preservation), `src/openscissors/color_management.py` (explicit managed input/working/display transforms compiled to deterministic legal `.cube` LUTs through the existing `grade.lut` renderer stage, metadata inspection without auto-transform, clipping/warning diagnostics and verification helpers), CLI `live` wired in `src/openscissors/cli.py`; `LIVE.md`; `tests/test_live.py`, `tests/test_collab.py`, `tests/test_color_management.py` (33 passed, plus full CLI dispatch test). |
+
+### Motion, scoring and remaining Slice G (pending)
 
 Remotion compatibility coverage and native scene work, the scoring/music
-representation and instrument ecosystem, and Slice G workstation delivery
-items remain pending and will be tracked in dependency order.
+representation and instrument ecosystem, and remaining Slice G workstation
+delivery items remain pending and will be tracked in dependency order.

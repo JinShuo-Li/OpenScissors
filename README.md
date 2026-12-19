@@ -20,7 +20,10 @@ bundled brand packs and `STUDIO.md` precedence, and
 reports and preset promotion. See [Optional local analysis providers](PROVIDERS.md)
 for ASR adapters, speaker attribution and visual/transcript search, and
 [Reproducible brief workflows](WORKFLOWS.md) for the four end-to-end synthetic
-example projects and their verification scope.
+example projects and their verification scope. See
+[Live preview, collaboration and managed color](LIVE.md) for the opt-in
+loopback preview server, local multi-client editing protocol and explicit
+input/working/display color transforms compiled to `.cube` LUTs.
 
 ## Run a four-second edit
 

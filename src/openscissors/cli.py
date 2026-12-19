@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import motion, tune
+from . import live, motion, tune
 from .brands import describe_brand, list_brands
 from .captions import encode, read_cues
 from .components import (
@@ -216,6 +216,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="openscissors")
     parser.add_argument("-p", "--project", type=Path, default=Path("project.osc.json"))
     commands = parser.add_subparsers(dest="command", required=True)
+    live.add_commands(commands)
     motion.add_commands(commands)
     tune.add_commands(commands)
     commands.add_parser("mcp", help="Serve this project over MCP stdio")
@@ -561,6 +562,8 @@ def _execute(args: argparse.Namespace) -> dict:
     match args.command:
         case "motion":
             return motion.execute(store, args)
+        case "live":
+            return live.execute(store, args)
         case "tune":
             return tune.execute(store, args)
         case "init":

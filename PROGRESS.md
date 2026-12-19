@@ -268,3 +268,18 @@ This log records what each working session completed and what comes next.
   + Remotion coverage, scoring/music engine, delivery/interchange/player/
   workers/packaging, live/collab/color), then wire CLI/MCP surfaces and update
   decision-record measurements and status tables.
+
+### Session 2026-12-19 — Live preview, collaboration and managed color
+- Integrated `src/openscissors/live.py` (loopback-only opt-in HTTP/SSE server
+  using the existing planner/renderer with revision hot reload, range/frame/
+  thumbnail artifacts, stale-preview invalidation and security guards),
+  `src/openscissors/collab.py` (local serialized collaboration with durable
+  JSONL replay, presence, optimistic edits, rebase/conflict/proposal handling,
+  advisory locks with protected-range enforcement, undo/redo ownership and
+  branch preservation) and `src/openscissors/color_management.py` (explicit
+  managed transforms compiled to deterministic legal `.cube` LUTs through the
+  existing `grade.lut` stage; metadata inspection never auto-transforms).
+- Wired the `live` CLI command in `src/openscissors/cli.py` and added a full
+  parser/dispatch test; documented `LIVE.md`; targeted tests
+  `tests/test_live.py`, `tests/test_collab.py`,
+  `tests/test_color_management.py`, `tests/test_cli.py`: 36 passed; ruff clean.
