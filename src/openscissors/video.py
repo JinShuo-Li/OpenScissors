@@ -120,6 +120,54 @@ def compose(seq, n, layers, read, root):
     return canvas
 
 
+def region_spec(
+    project: Project,
+    seq: Sequence,
+    region: FrameRange,
+    root: Path,
+    preview: bool = False,
+):
+    """Return layer clips, media paths and the content-addressed cache digest."""
+    root = Path(root)
+    layers = [
+        [c for c, _, _ in region_reads(t, region)]
+        for t in seq.tracks
+        if t.kind == "video" and not t.muted
+    ]
+    paths = {}
+    key = [
+        "rgb-v4",
+        seq.background,
+        seq.width,
+        seq.height,
+        str(seq.fps),
+        region.start,
+        region.end,
+    ]
+    for group in layers:
+        key.append("layer")
+        for c in group:
+            asset = project.asset(c.asset)
+            path = root / asset.path
+            if preview and asset.proxy and (root / asset.proxy).is_file():
+                path = root / asset.proxy
+            paths[c.id] = path
+            if lut := c.picture.grade.lut:
+                key.append((root / lut).stat().st_mtime_ns)
+            stat = path.stat()
+            key.extend(
+                (
+                    c.model_dump_json(),
+                    str(path.resolve()),
+                    stat.st_size,
+                    stat.st_mtime_ns,
+                    asset.info.rotation,
+                )
+            )
+    digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    return layers, paths, digest
+
+
 def frames(
     project: Project,
     seq: Sequence,
@@ -155,47 +203,14 @@ def frames(
             region = FrameRange(
                 start=max(start, window.start), end=min(start + step, window.end)
             )
-            layers = [
-                [c for c, _, _ in region_reads(t, region)]
-                for t in seq.tracks
-                if t.kind == "video" and not t.muted
-            ]
+            layers, region_paths, digest = region_spec(project, seq, region, root, preview)
             # Drop inactive decoders and frame buffers at region boundaries.
             active = {c.id for group in layers for c in group}
             for name in readers.keys() - active:
                 resources.pop(name).close()
                 del readers[name]
                 del paths[name]
-            key = [
-                "rgb-v4",
-                seq.background,
-                seq.width,
-                seq.height,
-                str(seq.fps),
-                region.start,
-                region.end,
-            ]
-            for group in layers:
-                key.append("layer")
-                for c in group:
-                    asset = project.asset(c.asset)
-                    path = root / asset.path
-                    if preview and asset.proxy and (root / asset.proxy).is_file():
-                        path = root / asset.proxy
-                    paths[c.id] = path
-                    if lut := c.picture.grade.lut:
-                        key.append((root / lut).stat().st_mtime_ns)
-                    stat = path.stat()
-                    key.extend(
-                        (
-                            c.model_dump_json(),
-                            str(path.resolve()),
-                            stat.st_size,
-                            stat.st_mtime_ns,
-                            asset.info.rotation,
-                        )
-                    )
-            digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+            paths.update(region_paths)
             target = cache / f"{digest}.zip"
             numbers = range(region.start, region.end)
             if preview and target.exists():

@@ -204,3 +204,17 @@ Real-media results for the four briefs are not collected in this repository
 and remain separately labelled when added. Field-note failures are recreated
 by the synthetic briefs and by focused tests; remaining workarounds are
 addressed in slices B and C below.
+
+### Slice B — Make iteration cheap (complete, 2026-12-19)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Three disposable variants and saved selections | Done | `Store.branches`, `create_branch`, `branch_commit`, `promote`, `delete` in `src/openscissors/store.py`; persisted `Sequence.selections` and `Select` edit; `branch` CLI and MCP branch/promote/discard actions; `tests/test_branches.py`. Active revision and undo stack stay untouched until promotion. |
+| Synchronized before/after compare viewer | Done | `src/openscissors/compare.py`, `compare.html`, CLI `compare`; shared scrub/step/loop with in/out range, side-by-side and wipe modes, monitor audio solo, monitor-only LUFS gain matching, blind randomized ordering with hidden labels, decision JSON; `tests/test_compare.py`. Commit `cbec0d5`. |
+| Segmented hybrid renderer and fallback | Done | `src/openscissors/segmented.py`, `media.render(segmented=...)`, CLI `--segmented/--no-segmented`; partition at clip visibility and transition boundaries, native spans through FFmpeg cuts, remaining spans through the frame compositor, one continuous audio graph, captions burned downstream on the final graph, atomic publish; explicit preview forces the regular preview cache fallback; `tests/test_segmented.py`. Compares cuts, fractional 30000/1001 partial windows and transition+caption projects against the full compositor. |
+| Cache change cost report | Done | `src/openscissors/cost.py`, `video.region_spec`, CLI `cost BEFORE AFTER`; compares content-addressed 2 s regions, caption cue spans and audio inputs. A one-caption change reports a 12-frame caption span, zero changed video frames, all 2 preview regions/96 frames reused as cache hits, and `requires_encode: true` (`tests/test_cost.py`). |
+| Segmented benchmark: frames, offsets, images, throughput | Done | `examples/benchmark_segmented.py`, `tests/test_segmented.py`; synthetic 96-frame mixed cut (320×180, 24 fps): frame counts match 96/96, mean absolute image difference 0.33 levels (max 2), audio lag 0 samples and 0.0 PCM difference. Measured throughput: full compositor ~418 fps vs segmented ~233 fps on trivial solid-colour sources because the synthetic case pays fixed FFmpeg process and FFV1 intermediate overhead; the script reports per-run numbers for real projects. |
+
+Synthetic measurements only; real-media throughput and image differences remain
+to be collected and labelled separately.
+

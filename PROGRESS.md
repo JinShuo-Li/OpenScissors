@@ -39,3 +39,29 @@ This log records what each working session completed and what comes next.
 ### Next actions
 - Slice B: disposable branches in `Store`, A/B compare viewer, segmented
   renderer with cache accounting, and a one-caption change cost report.
+
+
+### Session 2026-12-19 — Slice B completion
+- Branches and saved selections: `Store` candidate branches, conflicts and
+  branch-only commits; `promote` publishes with undo history; persisted
+  selections survive undo and reopen; CLI and MCP branch actions
+  (`f2f0156`).
+- Compare viewer: synchronized A/B HTML with loop/range, wipe, solo, blind
+  ordering, monitor-only LUFS gain matching and decision JSON
+  (`cbec0d5`).
+- Segmented renderer: partition at visibility/transition boundaries, native
+  and software spans, continuous audio graph, downstream captions, fallback
+  to the regular preview path for unsupported combinations; CLI flag and
+  `tests/test_segmented.py`.
+- Change cost: content-addressed region comparison, caption span and audio
+  change reporting, CLI `cost`; one-caption change reuses cached video
+  regions and reports its 12-frame caption span (`tests/test_cost.py`).
+- Throughput benchmark: `examples/benchmark_segmented.py` reports frame
+  counts, audio lag/sample difference, image difference and fps. Synthetic
+  results are labelled; real-media runs still need collection.
+- Removed accidentally committed `.osc/frames` preview caches and ignored
+  `.osc/` (`d24e953`).
+
+### Next actions
+- Slice C: native stills, solids and cards; rounded PiP, shadows and layer
+  blur; eased and feathered transitions; sequence-level group transitions.

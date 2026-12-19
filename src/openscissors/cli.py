@@ -63,6 +63,18 @@ def _parser() -> argparse.ArgumentParser:
     )
     compare_cmd.add_argument("--wipe", action="store_true", help="Start in wipe mode")
     compare_cmd.add_argument("--overwrite", action="store_true")
+    cost_cmd = commands.add_parser(
+        "cost", help="Report changed spans and preview cost between two variants"
+    )
+    cost_cmd.add_argument("before", help="current, branch:NAME, rev:N or a branch name")
+    cost_cmd.add_argument("after", help="current, branch:NAME, rev:N or a branch name")
+    cost_cmd.add_argument("--sequence", default="main")
+    cost_cmd.add_argument(
+        "--range",
+        dest="window",
+        nargs=2,
+        metavar=("START", "END"),
+    )
     branch = commands.add_parser(
         "branch", help="Create and manage disposable candidate branches"
     )
@@ -150,16 +162,18 @@ def _parser() -> argparse.ArgumentParser:
         "preview", help="Render with proxies and a reusable region cache"
     )
     preview.add_argument("output", type=Path)
-    export.add_argument(
-        "--progress",
-        action="store_true",
-        help="Write JSON-lines render progress to stderr",
-    )
-    preview.add_argument(
-        "--progress",
-        action="store_true",
-        help="Write JSON-lines render progress to stderr",
-    )
+    for cmd in (export, preview):
+        cmd.add_argument(
+            "--progress",
+            action="store_true",
+            help="Write JSON-lines render progress to stderr",
+        )
+        cmd.add_argument(
+            "--segmented",
+            action=argparse.BooleanOptionalAction,
+            default=None,
+            help="Use per-segment hybrid rendering (auto when omitted)",
+        )
     viewer = commands.add_parser(
         "view", help="Create an offline timeline viewer with a preview MP4"
     )
@@ -271,6 +285,27 @@ def _execute(args: argparse.Namespace) -> dict:
                 wipe=args.wipe,
                 overwrite=args.overwrite,
             )
+        case "cost":
+            from .compare import resolve_variant
+            from .cost import change_report
+
+            before_project, _ = resolve_variant(store, args.before)
+            after_project, _ = resolve_variant(store, args.after)
+            window = None
+            if args.window:
+                sequence = after_project.sequence(args.sequence)
+                window = FrameRange(
+                    start=sequence.resolve_time(args.window[0]),
+                    end=sequence.resolve_time(args.window[1]),
+                )
+            report = change_report(
+                before_project,
+                after_project,
+                store.path.parent,
+                sequence=args.sequence,
+                window=window,
+            )
+            return {"before": args.before, "after": args.after, **report}
         case "branch":
             action = args.branch_action
             if action == "create":
@@ -419,13 +454,18 @@ def _execute(args: argparse.Namespace) -> dict:
                 stats=stats,
                 overwrite=args.overwrite,
                 progress=callback,
+                segmented=args.segmented,
             )
-            return {
+            result = {
                 "revision": project.revision,
                 "output": str(args.output),
                 "frames": resolved.window.length,
                 "cache": stats,
             }
+            if "segments" in stats:
+                result["segment_mode"] = stats.pop("mode")
+                result["segments"] = stats.pop("segments")
+            return result
     return {"revision": project.revision}
 
 

@@ -173,6 +173,7 @@ def _render_impl(
     cancelled=None,
     overwrite: bool = False,
     progress=None,
+    segmented: bool | None = None,
     _intermediate: bool = False,
 ) -> Plan:
     """Render a snapshot to an MP4. Resolve relative media paths against root."""
@@ -192,6 +193,27 @@ def _render_impl(
         if progress is not None:
             progress({"phase": phase, "rendered": rendered, "total": total})
     project, seq = resolve_nested(project, project.sequence(sequence), Path(root), cancelled)
+    auto = segmented is None and not preview and not _intermediate
+    force = segmented if (not preview and not _intermediate) else None
+    if auto or force is not None:
+        from .segmented import is_hybrid, partition, render_segmented
+
+        spans = partition(project, seq, p.window, Path(root))
+        if force is True or (auto and is_hybrid(spans)):
+            if stats is not None:
+                stats["mode"] = "segmented"
+                stats["segments"] = [span.model_dump(mode="json") for span in spans]
+            return render_segmented(
+                project,
+                seq,
+                p,
+                Path(root),
+                output,
+                segments=spans,
+                cancelled=cancelled,
+                progress=progress,
+                overwrite=overwrite,
+            )
     paths = {a.id: Path(root) / a.path for a in project.assets}
     inputs = {}
     args = ["ffmpeg", "-nostdin", "-n", "-v", "error", "-filter_complex_threads", "1"]
@@ -354,6 +376,7 @@ def render(
     cancelled=None,
     overwrite: bool = False,
     progress=None,
+    segmented: bool | None = None,
     _intermediate: bool = False,
 ) -> Plan:
     """Render through the active-job guard so GC protects live caches."""
@@ -369,6 +392,7 @@ def render(
             cancelled=cancelled,
             overwrite=overwrite,
             progress=progress,
+            segmented=segmented,
             _intermediate=True,
         )
     from .cache import active_job
@@ -385,5 +409,6 @@ def render(
             cancelled=cancelled,
             overwrite=overwrite,
             progress=progress,
+            segmented=segmented,
             _intermediate=False,
         )
