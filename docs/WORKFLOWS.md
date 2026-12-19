@@ -1,7 +1,7 @@
 # Reproducible brief workflows
 
 `examples/deliver_briefs.py` turns the four synthetic M4 briefs from
-[examples/briefs.py](examples/briefs.py) into complete, editable delivery
+[examples/briefs.py](../examples/briefs.py) into complete, editable delivery
 projects. Each brief authors deterministic observations with ordinary
 `AnalysisEdit` operations, applies bundled components through
 `Store.commit_component` / `ComponentEdit`, resolves brand tokens from

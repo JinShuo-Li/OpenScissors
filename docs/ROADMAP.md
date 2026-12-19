@@ -140,7 +140,7 @@ The minimum useful UI is a shared playhead, two synchronized variants, a small p
 
 ### Worked case · audio.duck
 
-The current [mix graph](src/openscissors/sound.py) uses a fixed sidechain compressor. Preserve that live option. Add an envelope builder producing editable gain keys independent of track gain. The following numbers are trial settings, not settings transcribed from Adobe or measured winners.
+The current [mix graph](../src/openscissors/sound.py) uses a fixed sidechain compressor. Preserve that live option. Add an envelope builder producing editable gain keys independent of track gain. The following numbers are trial settings, not settings transcribed from Adobe or measured winners.
 
 ```json
 {

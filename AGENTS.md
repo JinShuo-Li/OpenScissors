@@ -2,18 +2,18 @@
 
 This file is the durable contract for every session that works on OpenScissors.
 It applies to coding agents and human maintainers alike. Read it, then read
-[ROADMAP.md](ROADMAP.md) before changing code.
+[ROADMAP.md](docs/ROADMAP.md) before changing code.
 
 ## Mission
 
-Implement the entire [ROADMAP.md](ROADMAP.md), slice A through G, including:
+Implement the entire [ROADMAP.md](docs/ROADMAP.md), slice A through G, including:
 
 - the native motion engine and full Remotion capability coverage;
 - the composition workstation and instrument ecosystem;
 - the editing component catalog, calibration (tuning) tools and Skills;
 - MCP integration and the agent-facing CLI surfaces.
 
-Read `ROADMAP.md`, `M4.md`, `IMPROVEMENTS.md`, `MOTION.md`, `WORKSTATION.md`,
+Read `docs/ROADMAP.md`, `docs/M4.md`, `docs/IMPROVEMENTS.md`, `docs/MOTION.md`, `docs/WORKSTATION.md`,
 and the existing codebase thoroughly before implementing. The roadmap, field
 notes, M4 catalog and workstation guide describe the target behavior; existing
 code and tests define the baseline that must keep working.
@@ -39,7 +39,7 @@ code and tests define the baseline that must keep working.
 - NEVER include `Co-authored-by` trailers or any AI attribution in commits.
 - Push every completed commit to GitHub. Integrate all completed work into
   `main`; never leave finished commits only on a local branch.
-- Maintain `ROADMAP.md` as a living progress tracker. Mark items with their
+- Maintain `docs/ROADMAP.md` as a living progress tracker. Mark items with their
   status and evidence links when they are complete. Do not claim an item done
   without meaningful tests, benchmarks or real-world examples that exercise it.
 - Verify each completed item through meaningful tests (`python -m pytest -q`),
@@ -49,8 +49,8 @@ code and tests define the baseline that must keep working.
   if an external dependency (missing model, network, stranger runtime)
   temporarily blocks progress. Record the blocker and the fallback path.
 - Persist progress and remaining tasks in the repository so subsequent
-  sessions can resume seamlessly: `ROADMAP.md` holds the authoritative status
-  tables, and `PROGRESS.md` holds a short session log with the next actions.
+  sessions can resume seamlessly: `docs/ROADMAP.md` holds the authoritative status
+  tables, and `docs/PROGRESS.md` holds a short session log with the next actions.
 
 ## Architecture invariants
 
@@ -78,11 +78,11 @@ code and tests define the baseline that must keep working.
 
 ## Resumption protocol
 
-1. `git pull` and read `AGENTS.md`, `ROADMAP.md` and `PROGRESS.md`.
+1. `git pull` and read `AGENTS.md`, `docs/ROADMAP.md` and `docs/PROGRESS.md`.
 2. Run `python -m pytest -q` (or the active virtualenv equivalent) to confirm
    the baseline.
 3. Pick the next incomplete roadmap item in dependency order, implement it with
-   tests and documentation, update `ROADMAP.md` and `PROGRESS.md`, commit
+   tests and documentation, update `docs/ROADMAP.md` and `docs/PROGRESS.md`, commit
    atomically and push.
 4. If a task cannot finish, leave the repository in a passing state, record the
-   remaining details in `PROGRESS.md`, and move to the next unblocked item.
+   remaining details in `docs/PROGRESS.md`, and move to the next unblocked item.

@@ -5,36 +5,38 @@ SDK, JSON CLI and stdio MCP server share one project format and edit engine.
 Build a cut from typed operations, inspect any range and export without a cloud
 service. A saved edit opens without rerunning a script or model.
 
-**Development build.** See the [workstation guide](WORKSTATION.md) for
+[Roadmap](docs/ROADMAP.md) · [Progress](docs/PROGRESS.md) · [Component catalog](docs/CATALOG.md)
+
+**Development build.** See the [workstation guide](docs/WORKSTATION.md) for
 the supported editing surface, five reproducible workflows, architecture
 and current limits. For caption burn-in install an FFmpeg build with libass
 and fonts covering the languages you use.
 
-See [Color, type and motion](MOTION.md) for CSS colors, project fonts,
+See [Color, type and motion](docs/MOTION.md) for CSS colors, project fonts,
 animation curves and optional React/Remotion authoring.
-See [Typed components and field ownership](COMPONENTS.md) for the frozen package
-format, component actions and the 48 bundled catalog components (with per-component evidence and failure modes in [CATALOG.md](CATALOG.md)). See
-[Editorial Skills and brand packs](SKILLS.md) for workflow/craft/task Skills,
+See [Typed components and field ownership](docs/COMPONENTS.md) for the frozen package
+format, component actions and the 48 bundled catalog components (with per-component evidence and failure modes in [CATALOG.md](docs/CATALOG.md)). See
+[Editorial Skills and brand packs](docs/SKILLS.md) for workflow/craft/task Skills,
 bundled brand packs and `STUDIO.md` precedence, and
-[Tuning workbench](TUNING.md) for sweeps, blind comparisons, recordings,
-reports and preset promotion. See [Optional local analysis providers](PROVIDERS.md)
+[Tuning workbench](docs/TUNING.md) for sweeps, blind comparisons, recordings,
+reports and preset promotion. See [Optional local analysis providers](docs/PROVIDERS.md)
 for ASR adapters, speaker attribution and visual/transcript search, and
-[Reproducible brief workflows](WORKFLOWS.md) for the four end-to-end synthetic
+[Reproducible brief workflows](docs/WORKFLOWS.md) for the four end-to-end synthetic
 example projects and their verification scope. See
-[Live preview, collaboration and managed color](LIVE.md) for the opt-in
+[Live preview, collaboration and managed color](docs/LIVE.md) for the opt-in
 loopback preview server, local multi-client editing protocol and explicit
 input/working/display color transforms compiled to `.cube` LUTs. See
-[Delivery, interchange, workers, player and packaging](DELIVERY.md) for EDL/
+[Delivery, interchange, workers, player and packaging](docs/DELIVERY.md) for EDL/
 FCPXML/OTIO round trips and loss reports, relinkable bundles, chunked render
 workers, the offline player and deterministic release artifacts. See
-[Native motion scenes](MOTION_NATIVE.md) and
-[Remotion 4.0.549 compatibility coverage](REMOTION_COVERAGE.md) for the typed
+[Native motion scenes](docs/MOTION_NATIVE.md) and
+[Remotion 4.0.549 compatibility coverage](docs/REMOTION_COVERAGE.md) for the typed
 scene engine, Python/TypeScript authoring SDKs, rendering/deployment surfaces,
 the pinned 73-item inventory and trust-gated compatibility worker. See
-[Scoring-to-picture, composition and instruments](SCORING.md) for the rational
+[Scoring-to-picture, composition and instruments](docs/SCORING.md) for the rational
 one-clock model, editable score/performance plans, mixing, interchange and the
 instrument ecosystem. Research pins, alternatives and measured fixture results
-are recorded in [DECISIONS.md](DECISIONS.md).
+are recorded in [DECISIONS.md](docs/DECISIONS.md).
 
 ## Run a four-second edit
 
