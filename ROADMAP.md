@@ -259,12 +259,29 @@ catalog expansion. Known limit: `dialogue.tighten` emits a destructive linked
 `RangeEdit` record and owns no reversible fields, so undo—not component
 delete—restores extracted frames.
 
-### Slice F — Expand the catalog (pending)
+### Slice F — Expand the catalog (in progress)
 
-The full M4 catalog, optional ASR/speaker/visual providers, workflow Skills and
-brand packs are not yet implemented. Inventory and progress will be recorded
-here as packages land; color variants do not count toward the 48-component
-target.
+The full M4 catalog, workflow Skills and brand packs are not yet implemented.
+Inventory and progress are recorded here as packages land; color variants do
+not count toward the 48-component target.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Optional local ASR adapters | Done | `src/openscissors/providers.py` (`transcribe_analysis`) with explicit `whisper-cli` (whisper.cpp) and `whisper` (OpenAI Whisper CLI) adapters, mono 16 kHz FFmpeg extraction, segment/word JSON parsing, executable/model discovery without execution, reduced subprocess environment, timeout, fingerprint/settings cache under `.osc/analysis`, CLI `analyze --kind words` and MCP `query` analysis options; `tests/test_providers.py`. Real model transcription is environment-dependent and not claimed by synthetic adapter tests. |
+| Speaker attribution | Done | Built-in deterministic `speaker-cluster` provider (`diarize_analysis`) over word spans, speech spans or local VAD, spectral features and silhouette-selected k-means with fixed-count option, merged speaker turns as `speech` observations and cached results; `tests/test_providers.py` verifies two alternating synthetic tones are attributed consistently. Neural diarization and real overlapping-speech evaluation are not claimed. |
+| Visual retrieval and transcript search | Done | `src/openscissors/search.py` local HSV-histogram + DCT perceptual-hash frame descriptor index under `.osc/search`, project-local image queries, phrase/token transcript search, source context, handles and exact timeline occurrences through clip time maps; CLI `search index/query`, MCP `query` kind `search`; `tests/test_providers.py`. Handcrafted local descriptors do not provide semantic image understanding. |
+
+### Workflow Skills, brand packs and catalog packages (pending)
+
+The remaining 48-component catalog families, bundled workflow Skills, brand
+packs and reproducible example projects will be listed here as they land.
+
+### Motion, scoring, tuning and Slice G (pending)
+
+Remotion compatibility coverage and native scene work, the scoring/music
+representation and instrument ecosystem, the `tune` workbench commands, and
+Slice G workstation delivery items remain pending and will be tracked in
+dependency order.
 
 ### Motion, scoring, tuning and Slice G (pending)
 

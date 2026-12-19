@@ -23,6 +23,7 @@ from .media import probe
 from .media import render as export
 from .multicam import Multicam, sync
 from .observations import query_observations, timeline_observations
+from .providers import available_providers
 from .store import ConflictError, Store
 from .timing import FrameRange
 from .tracking import track_region
@@ -97,7 +98,9 @@ def serve(store: Store):
             "time": "Half-open sequence frames, rational source seconds",
             "review": ["plan", "peek", "sheet", "scopes", "listen", "measure"],
             "observations": ["word", "speech", "beat", "shot"],
-            "analysis": ["speech", "beats", "onsets", "shots"],
+            "analysis": ["speech", "beats", "onsets", "shots", "words", "speakers"],
+            "providers": available_providers(),
+            "search": ["index", "image", "text"],
         }
         if component:
             detail = get_component(component, root, include)
@@ -120,6 +123,7 @@ def serve(store: Store):
             "components",
             "instances",
             "handles",
+            "search",
         ] = "project",
         sequence: str = "main",
         search: str = "",
@@ -206,6 +210,42 @@ def serve(store: Store):
                 clip_id=opts.get("clip_id"),
                 asset_id=opts.get("asset_id"),
             )
+        elif kind == "search":
+            from .search import build_index, query_search
+
+            action = opts.get("action", "query")
+            if action == "index":
+                data = build_index(
+                    project,
+                    root,
+                    opts["asset_id"],
+                    interval=opts.get("interval", "1/2"),
+                    start=opts.get("start", 0),
+                    end=opts.get("end"),
+                    cache=opts.get("cache", True),
+                    refresh=opts.get("refresh", False),
+                )
+            elif action == "query":
+                image = opts.get("image")
+                if image is not None:
+                    if not isinstance(image, str):
+                        raise ValueError("image must be a project-relative path string")
+                    image = str(local(image).relative_to(root))
+                data = query_search(
+                    project,
+                    root,
+                    sequence=opts.get("sequence", sequence),
+                    image=image,
+                    text=opts.get("text"),
+                    asset_id=opts.get("asset_id"),
+                    interval=opts.get("interval", "1/2"),
+                    threshold=opts.get("threshold", 0.6),
+                    limit=opts.get("limit", 10),
+                    context=opts.get("context", 1),
+                    cache=opts.get("cache", True),
+                )
+            else:
+                raise ValueError("Search action must be index or query")
         else:
             data = project.model_dump(mode="json")
         return {"revision": project.revision, **data}

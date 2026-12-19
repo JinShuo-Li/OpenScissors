@@ -137,10 +137,33 @@ This log records what each working session completed and what comes next.
   remain to be collected and are labelled as pending in `ROADMAP.md`; exact
   font fallback families and shaping quality depend on installed host fonts.
 
+### Session 2026-12-19 — Slice F analysis providers
+- Optional local ASR adapters (`whisper-cli`/whisper.cpp and `whisper`/OpenAI
+  CLI) with explicit executable/model selection, mono 16 kHz extraction,
+  segment/word parsing, cache reuse, reduced environment, timeouts and
+  `analyze --kind words` CLI/MCP integration (`src/openscissors/providers.py`,
+  `tests/test_providers.py`).
+- Deterministic speaker attribution (`speaker-cluster`) over word/speech/VAD
+  spans with spectral features, silhouette-selected k-means or fixed speaker
+  count, merged speaker turn observations and cache reuse
+  (`tests/test_providers.py`).
+- Local visual and transcript search: HSV histogram + perceptual hash frame
+  indexing under `.osc/search`, project-local query image matching, text phrase
+  scoring, source context, handles and timeline occurrence mapping; CLI
+  `search index/query` and MCP `query` kind `search`; `gc` includes `.osc/search`;
+  `PROVIDERS.md`; `tests/test_providers.py`.
+- Known limits: synthetic protocol and tone tests establish adapter/provider
+  mechanics; no real ASR model or licensed-footage diarization/visual-quality
+  benchmark is claimed yet. Visual search is handcrafted feature similarity,
+  not semantic image retrieval.
+- Full suite: 209 passed.
+
 ### Next actions
-- Slice F: expand the catalog to the full M4 inventory, add optional ASR,
-  speaker attribution and visual search providers, workflow Skills and brand
-  packs with examples/failure cases; keep variants from counting toward 48.
+- Slice F catalog: add the remaining 42 components across the eight M4
+  families with typed manifests, presets, examples, Skills, fallbacks and
+  failure-case tests; color variants do not count toward 48.
+- Workflow Skills and brand packs for interview, music-led promo, bilingual
+  lecture and research comparison, with reproducible example projects.
 - Motion and scoring tracks: Remotion API inventory/coverage, native scenes,
   composition runtime/worker boundaries, synth/sampler/mixer, score/performance
   representation, one-clock mapping and tuning workbench (`tune` commands).

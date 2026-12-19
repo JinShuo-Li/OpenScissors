@@ -372,13 +372,52 @@ def _parser() -> argparse.ArgumentParser:
     oquery.add_argument("--clip")
     oquery.add_argument("--range", dest="window", nargs=2, metavar=("START", "END"))
     analyze = commands.add_parser(
-        "analyze", help="Detect local speech, beats, onsets or shots for an asset"
+        "analyze",
+        help="Detect local speech, beats, onsets, shots, words or speakers for an asset",
     )
     analyze.add_argument("asset")
-    analyze.add_argument("--kind", choices=["speech", "beats", "onsets", "shots"], required=True)
+    analyze.add_argument(
+        "--kind",
+        choices=["speech", "beats", "onsets", "shots", "words", "speakers"],
+        required=True,
+    )
+    analyze.add_argument("--provider", help="ASR adapter for words: whisper-cli or whisper")
+    analyze.add_argument("--model", help="Local ASR model file or whisper model name")
+    analyze.add_argument("--executable", help="Explicit local ASR executable path")
+    analyze.add_argument("--language", help="Optional ASR language code")
+    analyze.add_argument("--word-timestamps", action="store_true")
+    analyze.add_argument("--threads", type=int)
+    analyze.add_argument("--timeout", type=float)
+    analyze.add_argument("--speakers", type=int, help="Fixed speaker count for speakers")
+    analyze.add_argument("--max-speakers", type=int)
+    analyze.add_argument("--chunk-ms", type=int)
+    analyze.add_argument("--max-gap-ms", type=int)
+    analyze.add_argument("--min-turn-ms", type=int)
     analyze.add_argument("--no-cache", action="store_true")
     analyze.add_argument("--dry-run", action="store_true")
     analyze.add_argument("--expected", type=int)
+    search = commands.add_parser(
+        "search", help="Index local visuals or search frames and transcript spans"
+    )
+    ssub = search.add_subparsers(dest="search_action", required=True)
+    sindex = ssub.add_parser("index", help="Build or reuse a local frame index for an asset")
+    sindex.add_argument("asset")
+    sindex.add_argument("--interval", default="1/2")
+    sindex.add_argument("--start", default="0")
+    sindex.add_argument("--end")
+    sindex.add_argument("--no-cache", action="store_true")
+    sindex.add_argument("--refresh", action="store_true")
+    squery = ssub.add_parser("query", help="Search frames by image or spans by transcript text")
+    smode = squery.add_mutually_exclusive_group(required=True)
+    smode.add_argument("--image", help="Reference image inside the project directory")
+    smode.add_argument("--text", help="Transcript word or phrase")
+    squery.add_argument("--asset")
+    squery.add_argument("--sequence", default="main")
+    squery.add_argument("--interval", default="1/2")
+    squery.add_argument("--threshold", type=float, default=0.6)
+    squery.add_argument("--limit", type=int, default=10)
+    squery.add_argument("--context", default="1")
+    squery.add_argument("--no-cache", action="store_true")
     scan = commands.add_parser("ingest", help="Recursively register a local folder")
     scan.add_argument("folder", type=Path)
     scan.add_argument("--bin", default="")
@@ -767,18 +806,66 @@ def _execute(args: argparse.Namespace) -> dict:
             from .edit import AnalysisEdit
 
             project = store.load()
+            options = {}
+            for name in (
+                "provider",
+                "model",
+                "executable",
+                "language",
+                "threads",
+                "timeout",
+                "speakers",
+                "max_speakers",
+                "chunk_ms",
+                "max_gap_ms",
+                "min_turn_ms",
+            ):
+                value = getattr(args, name, None)
+                if value is not None:
+                    options[name] = value
+            if args.word_timestamps:
+                options["word_timestamps"] = True
             report = analyze_asset(
                 project,
                 store.path.parent,
                 args.asset,
                 args.kind,
                 cache=not args.no_cache,
+                **options,
             )
             if not args.dry_run:
                 operation = AnalysisEdit.model_validate(report["operations"][0])
                 project = store.commit(operation, expected=args.expected)
                 report["revision"] = project.revision
             return report
+        case "search":
+            from .search import build_index, query_search
+
+            project = store.load()
+            if args.search_action == "index":
+                return build_index(
+                    project,
+                    store.path.parent,
+                    args.asset,
+                    interval=args.interval,
+                    start=args.start,
+                    end=args.end,
+                    cache=not args.no_cache,
+                    refresh=args.refresh,
+                )
+            return query_search(
+                project,
+                store.path.parent,
+                sequence=args.sequence,
+                image=args.image,
+                text=args.text,
+                asset_id=args.asset,
+                interval=args.interval,
+                threshold=args.threshold,
+                limit=args.limit,
+                context=args.context,
+                cache=not args.no_cache,
+            )
         case "catalog":
             return catalog(store.load(), store.path.parent, args.search)
         case "ingest":

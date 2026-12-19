@@ -482,8 +482,26 @@ def analyze_asset(
     cache: bool = True,
     **options,
 ) -> dict:
+    if kind in ("words", "speakers"):
+        import inspect
+
+        from . import providers
+
+        function = (
+            providers.transcribe_analysis if kind == "words" else providers.diarize_analysis
+        )
+        allowed = set(inspect.signature(function).parameters) - {
+            "project",
+            "root",
+            "asset_id",
+            "cache",
+        }
+        unknown = sorted(set(options) - allowed)
+        if unknown:
+            raise ValueError(f"Unknown analysis option for {kind}: {unknown[0]}")
+        return function(project, root, asset_id, cache=cache, **options)
     if kind not in KINDS:
-        raise ValueError("Choose speech, beats, onsets or shots")
+        raise ValueError("Choose speech, beats, onsets, shots, words or speakers")
     root = Path(root)
     stream, provider, observation_kind = KINDS[kind]
     version = "1"

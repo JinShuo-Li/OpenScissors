@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-CACHE_DIRECTORIES = ("frames", "nested", "proxies", "analysis")
+CACHE_DIRECTORIES = ("frames", "nested", "proxies", "analysis", "search")
 DURABLE_DIRECTORIES = ("motion-media",)
 
 
@@ -29,7 +29,6 @@ def _active_directory(root: Path) -> Path:
 
 def _read_active(root: Path) -> list[dict]:
     directory = _active_directory(root)
-    entries = []
     live = []
     if directory.is_dir():
         for path in sorted(directory.glob("*.json")):

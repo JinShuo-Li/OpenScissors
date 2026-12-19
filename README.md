@@ -14,8 +14,9 @@ See [Color, type and motion](MOTION.md) for CSS colors, project fonts,
 animation curves and optional React/Remotion authoring.
 See [Typed components and field ownership](COMPONENTS.md) for the frozen package
 format, component actions, brand tokens and the six bundled reference
-components. See the [M4 implementation proposal](M4.md) for the planned
-component catalog and Skills.
+components. See [Optional local analysis providers](PROVIDERS.md) for ASR
+adapters, speaker attribution and visual/transcript search. See the
+[M4 implementation proposal](M4.md) for the planned component catalog and Skills.
 
 ## Run a four-second edit
 
