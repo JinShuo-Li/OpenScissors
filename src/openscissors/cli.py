@@ -27,6 +27,23 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("--width", type=int, default=1920)
     init.add_argument("--height", type=int, default=1080)
     commands.add_parser("schema", help="Print the JSON Schema for edit batches")
+    manifest = commands.add_parser(
+        "manifest", help="Write a source manifest with fingerprints and selection"
+    )
+    manifest.add_argument("output", nargs="?", type=Path)
+    manifest.add_argument("--sequence", default="main")
+    manifest.add_argument("--range", dest="window", nargs=2, metavar=("START", "END"))
+    manifest.add_argument("--name")
+    manifest.add_argument("--overwrite", action="store_true")
+    portable = commands.add_parser(
+        "portable", help="Write a relocatable project copy with relative media paths"
+    )
+    portable.add_argument("output", type=Path)
+    portable.add_argument("--overwrite", action="store_true")
+    check = commands.add_parser(
+        "verify", help="Check live media against stored or recorded fingerprints"
+    )
+    check.add_argument("manifest", nargs="?", type=Path)
     collect = commands.add_parser("gc", help="Evict unreferenced caches or durable media")
     collect.add_argument("--dry-run", action="store_true", help="Report without deleting")
     collect.add_argument(
@@ -158,6 +175,45 @@ def _execute(args: argparse.Namespace) -> dict:
             from .cache import gc
 
             return gc(store, dry_run=args.dry_run, durable=args.durable)
+        case "manifest":
+            from .manifest import record_manifest, source_manifest
+
+            project = store.load()
+            window = None
+            if args.window:
+                sequence = project.sequence(args.sequence)
+                window = FrameRange(
+                    start=sequence.resolve_time(args.window[0]),
+                    end=sequence.resolve_time(args.window[1]),
+                )
+            report = source_manifest(
+                project,
+                store.path.parent,
+                sequence=args.sequence,
+                selection=window,
+                name=args.name,
+            )
+            if args.output:
+                recorded = record_manifest(report, args.output, overwrite=args.overwrite)
+                return {"revision": project.revision, "manifest": report, **recorded}
+            return report
+        case "portable":
+            from .manifest import portable_project, write_project
+
+            project = store.load()
+            saved, report = portable_project(project, store.path.parent, args.output)
+            write_project(saved, args.output, overwrite=args.overwrite)
+            return report
+        case "verify":
+            import json
+
+            from .manifest import verify
+
+            project = store.load()
+            data = None
+            if args.manifest:
+                data = json.loads(args.manifest.read_text(encoding="utf8"))
+            return verify(project, store.path.parent, data)
         case "import":
             asset = probe(args.asset_id, args.path)
             project = store.commit(Register(asset=asset), expected=args.expected)
