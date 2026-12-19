@@ -1,0 +1,13 @@
+id = "multiview.side_by_side"
+version = "1.0.0"
+title = "Side by side"
+summary = "Frame two video clips in gap-separated half-canvas panels with focus-controlled cover crops and rounded corners."
+intents = ["side by side", "split screen", "two up interview", "left right comparison"]
+selection = ["two video clips", "roles left/right", "inputs a/b"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "spaced", "vertical"]
+project_versions = [1]
+outputs = ["picture crop, corners and corner radius", "timeline"]
+cost = { class = "local", render = "existing software/native transforms", notes = "Ordinary picture crop and quad fields on existing clips; no generated media" }
+skill = "SKILL.md"

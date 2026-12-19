@@ -1,0 +1,13 @@
+id = "multiview.presenter_inset"
+version = "1.0.0"
+title = "Presenter inset"
+summary = "Reframe a presenter clip, or overlay a presenter asset clip, as a rounded bordered inset with an optional canvas-space drop shadow."
+intents = ["presenter inset", "picture in picture", "pip presenter", "corner camera"]
+selection = ["single presenter video clip", "or presenter asset with selection range", "optional border overlay track"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "bottom-left", "top-right", "compact"]
+project_versions = [1]
+outputs = ["picture geometry", "border overlay card", "overlay track and clips"]
+cost = { class = "local", render = "existing software/native transforms", notes = "Ordinary picture crop, quad and shadow fields plus one native card border clip" }
+skill = "SKILL.md"

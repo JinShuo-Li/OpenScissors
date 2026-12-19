@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Use an even split with a soft feathered mask edge.",
+  "params": {
+    "split": 0.5,
+    "feather": 0.04
+  },
+  "tokens": {}
+}

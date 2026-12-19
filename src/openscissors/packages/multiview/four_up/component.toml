@@ -1,0 +1,13 @@
+id = "multiview.four_up"
+version = "1.0.0"
+title = "Four-up grid"
+summary = "Arrange exactly four distinct video clips in a gap-separated 2x2 grid with focus-controlled cover crops and rounded corners."
+intents = ["four up", "quad split", "2x2 grid", "four camera view"]
+selection = ["four distinct video clips", "or roles/inputs for top_left, top_right, bottom_left, bottom_right"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "framed", "dense"]
+project_versions = [1]
+outputs = ["picture crop, corners and corner radius", "timeline"]
+cost = { class = "local", render = "existing software/native transforms", notes = "Ordinary picture crop and quad fields on four existing clips; no generated media" }
+skill = "SKILL.md"

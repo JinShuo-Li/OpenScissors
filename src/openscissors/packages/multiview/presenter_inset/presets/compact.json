@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Keep a small, strongly rounded presenter inset in the lower-right corner.",
+  "params": {
+    "box": [0.74, 0.7, 0.22, 0.22],
+    "focus": [0.5, 0.5],
+    "corner_radius": 0.12,
+    "shadow": true,
+    "shadow_offset": [0.01, 0.014],
+    "shadow_blur": 0.018,
+    "border_width": 0.012
+  },
+  "tokens": {}
+}

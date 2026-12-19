@@ -1,0 +1,13 @@
+id = "multiview.detail_magnifier"
+version = "1.0.0"
+title = "Detail magnifier"
+summary = "Create a synchronized overlay clip magnifying a normalized source region in a rounded inset box, or reframe an existing detail clip."
+intents = ["detail magnifier", "magnify detail", "zoom inset", "loupe overlay"]
+selection = ["single main video clip", "optional detail role or inputs.detail for an existing second clip"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "zoom", "compact", "soft"]
+project_versions = [1]
+outputs = ["synchronized overlay clip", "or picture geometry on an existing detail clip", "overlay track"]
+cost = { class = "local", render = "existing software/native transforms", notes = "Ordinary picture crop, quad, radius and shadow fields; no generated media" }
+skill = "SKILL.md"

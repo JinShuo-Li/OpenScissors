@@ -1,0 +1,83 @@
+{
+  "description": "Frame two solid clips on separate tracks as left and right half-canvas panels with a narrow gap.",
+  "project": {
+    "assets": [
+      {
+        "id": "left_solid",
+        "kind": "solid",
+        "solid": "#CC4444"
+      },
+      {
+        "id": "right_solid",
+        "kind": "solid",
+        "solid": "#4444CC"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left-shot",
+                "asset": "left_solid",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          },
+          {
+            "id": "V2",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "right-shot",
+                "asset": "right_solid",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "multiview.side_by_side",
+    "preset": "default",
+    "instance": "split-main",
+    "selection": {
+      "roles": {
+        "left": "left-shot",
+        "right": "right-shot"
+      }
+    }
+  },
+  "expected": {
+    "layout": "left-right",
+    "gap": 0.02,
+    "margin": 0.0,
+    "clip_a": "left-shot",
+    "track_a": "V1",
+    "clip_b": "right-shot",
+    "track_b": "V2",
+    "clip_ids": ["left-shot", "right-shot"],
+    "box_a": [0.0, 0.0, 0.49, 1.0],
+    "box_b": [0.51, 0.0, 0.49, 1.0],
+    "crop_a": [0.255, 0.0, 0.745, 1.0],
+    "crop_b": [0.255, 0.0, 0.745, 1.0],
+    "corner_radius": 0.04,
+    "shadow": false,
+    "fallback": false
+  }
+}

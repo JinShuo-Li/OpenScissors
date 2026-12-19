@@ -1,0 +1,13 @@
+id = "multiview.data_overlay"
+version = "1.0.0"
+title = "Data-to-frame overlay"
+summary = "Render a timed series of data readout cards from explicit frame/value or frame/text entries on an owned overlay track."
+intents = ["data overlay", "data readout", "counter overlay", "values to frame"]
+selection = ["explicit inputs.series", "optional readout/data/overlay track"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "percent", "counter"]
+project_versions = [1]
+outputs = ["native card assets", "timed readout clips", "overlay track"]
+cost = { class = "local", render = "native card rasterization", notes = "Declarative card assets and ordinary clips; no external media" }
+skill = "SKILL.md"

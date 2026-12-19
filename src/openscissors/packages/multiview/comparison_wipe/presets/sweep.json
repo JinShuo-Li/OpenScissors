@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Animate the split from the left side toward the right with smooth easing and a slightly feathered edge.",
+  "params": {
+    "split": 0.15,
+    "end_split": 0.85,
+    "ease": "in-out",
+    "feather": 0.02
+  },
+  "tokens": {}
+}

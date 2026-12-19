@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Split the canvas into two full-height left/right panels with a narrow gap and softly rounded corners.",
+  "params": {
+    "layout": "left-right",
+    "gap": 0.02,
+    "margin": 0.0,
+    "focus_a": [0.5, 0.5],
+    "focus_b": [0.5, 0.5],
+    "corner_radius": 0.04,
+    "shadow": false
+  },
+  "tokens": {}
+}

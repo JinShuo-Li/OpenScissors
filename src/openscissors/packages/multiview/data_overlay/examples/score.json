@@ -1,0 +1,87 @@
+{
+  "description": "Create two timed percentage readout cards from one-decimal numeric series entries on a fresh overlay track.",
+  "project": {
+    "assets": [
+      {
+        "id": "base_solid",
+        "kind": "solid",
+        "solid": "#223344"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "base",
+                "asset": "base_solid",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "multiview.data_overlay",
+    "preset": "default",
+    "instance": "readout-main",
+    "inputs": {
+      "series": [
+        {
+          "frame": 0,
+          "value": 1.5
+        },
+        {
+          "frame": 24,
+          "value": 3.0
+        }
+      ]
+    },
+    "params": {
+      "label": "Score ",
+      "decimals": 1,
+      "unit": "%",
+      "template": "{label}{value}{unit}"
+    }
+  },
+  "expected": {
+    "series_source": "inputs",
+    "event_count": 2,
+    "readout_count": 2,
+    "asset_count": 2,
+    "clip_ids": ["readout-main-clip-1", "readout-main-clip-2"],
+    "assets": ["readout-main-card-1", "readout-main-card-2"],
+    "readouts": [
+      {
+        "frame": 0,
+        "end": 24,
+        "display": "Score 1.5%",
+        "asset": "readout-main-card-1",
+        "clip": "readout-main-clip-1"
+      },
+      {
+        "frame": 24,
+        "end": 48,
+        "display": "Score 3.0%",
+        "asset": "readout-main-card-2",
+        "clip": "readout-main-clip-2"
+      }
+    ],
+    "track": "DataOverlay",
+    "track_created": true,
+    "fallback": false,
+    "missing_series": false
+  }
+}

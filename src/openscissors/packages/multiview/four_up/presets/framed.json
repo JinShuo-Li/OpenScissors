@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Frame the four panels with an outer margin, wider gaps and soft shadows.",
+  "params": {
+    "gap": 0.03,
+    "margin": 0.03,
+    "focus": [0.5, 0.5],
+    "corner_radius": 0.04,
+    "shadow": true,
+    "shadow_color": "#000000A0",
+    "shadow_offset": [0.0, 0.008],
+    "shadow_blur": 0.016
+  },
+  "tokens": {}
+}

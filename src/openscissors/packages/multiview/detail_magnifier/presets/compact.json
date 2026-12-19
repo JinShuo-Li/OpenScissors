@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Use a smaller lower-right inset with a softer shadow for compact layouts.",
+  "params": {
+    "region": [0.25, 0.25, 0.5, 0.5],
+    "box": [0.72, 0.7, 0.24, 0.24],
+    "aspect_tolerance": 0.02,
+    "corner_radius": 0.07,
+    "shadow": true,
+    "shadow_offset": [0.008, 0.012],
+    "shadow_blur": 0.016
+  },
+  "tokens": {}
+}

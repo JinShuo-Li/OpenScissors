@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Place the presenter in a softly shadowed rounded inset at the bottom-right with a thin white border.",
+  "params": {
+    "box": [0.66, 0.64, 0.3, 0.3],
+    "focus": [0.5, 0.5],
+    "corner_radius": 0.08,
+    "shadow": true,
+    "shadow_color": "#000000A0",
+    "shadow_offset": [0.012, 0.018],
+    "shadow_blur": 0.02,
+    "border_width": 0.008,
+    "border_color": "#FFFFFFE6"
+  },
+  "tokens": {}
+}

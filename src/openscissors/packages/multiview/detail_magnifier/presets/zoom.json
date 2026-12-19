@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Show a tighter central 40-percent region with slightly stronger rounded corners.",
+  "params": {
+    "region": [0.3, 0.3, 0.4, 0.4],
+    "box": [0.66, 0.58, 0.3, 0.3],
+    "aspect_tolerance": 0.02,
+    "corner_radius": 0.09,
+    "shadow": true
+  },
+  "tokens": {}
+}

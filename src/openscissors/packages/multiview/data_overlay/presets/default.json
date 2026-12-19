@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "description": "Show whole-number readouts in a dark rounded top-right card that holds the final value to the timeline end.",
+  "params": {
+    "template": "",
+    "prefix": "",
+    "suffix": "",
+    "unit": "",
+    "label": "",
+    "decimals": 0,
+    "box": [0.58, 0.06, 0.38, 0.22],
+    "font_size": 0.09,
+    "text_color": "#FFFFFF",
+    "fill": "#0B1220D9",
+    "border": "#FFFFFF33",
+    "border_width": 0.0,
+    "radius": 0.04,
+    "padding": 0.05,
+    "weight": "bold",
+    "align": "left",
+    "leading": 1.2,
+    "hold_frames": 0
+  },
+  "tokens": {}
+}

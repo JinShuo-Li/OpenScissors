@@ -1,0 +1,61 @@
+{
+  "description": "Create a synchronized rounded magnifier overlay from a solid main clip, cropping the central half of the source.",
+  "project": {
+    "assets": [
+      {
+        "id": "scene",
+        "kind": "solid",
+        "solid": "#338866"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "scene",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "multiview.detail_magnifier",
+    "preset": "default",
+    "instance": "detail-main",
+    "selection": {
+      "clips": ["shot"]
+    }
+  },
+  "expected": {
+    "mode": "overlay",
+    "main_clip": "shot",
+    "source_clip": "shot",
+    "clip": "detail-main-detail",
+    "detail_clip": "detail-main-detail",
+    "track": "DetailMagnifier",
+    "track_created": true,
+    "asset": "scene",
+    "region": [0.25, 0.25, 0.5, 0.5],
+    "box": [0.66, 0.58, 0.3, 0.3],
+    "crop": [0.25, 0.25, 0.75, 0.75],
+    "corner_radius": 0.06,
+    "shadow": true,
+    "clip_ids": ["detail-main-detail"],
+    "fallback": false
+  }
+}

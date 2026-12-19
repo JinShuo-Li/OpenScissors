@@ -1,0 +1,59 @@
+{
+  "description": "Reframe a solid presenter clip into the default rounded shadowed bottom-right inset with a bordered card overlay.",
+  "project": {
+    "assets": [
+      {
+        "id": "presenter",
+        "kind": "solid",
+        "solid": "#2266AA"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "host",
+                "asset": "presenter",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "multiview.presenter_inset",
+    "preset": "default",
+    "instance": "inset-main",
+    "selection": {
+      "clips": ["host"]
+    }
+  },
+  "expected": {
+    "mode": "transform",
+    "clip": "host",
+    "track": "V1",
+    "box": [0.66, 0.64, 0.3, 0.3],
+    "center": [0.81, 0.79],
+    "crop": [0, 0, 1, 1],
+    "corner_radius": 0.08,
+    "shadow": true,
+    "border": true,
+    "border_clip": "inset-main-border-clip",
+    "border_track": "InsetBorder",
+    "border_track_created": true,
+    "fallback": false
+  }
+}

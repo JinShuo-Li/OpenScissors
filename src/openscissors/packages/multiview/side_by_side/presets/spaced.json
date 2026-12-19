@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "description": "Add an outer margin, a wider central gap and soft panel shadows.",
+  "params": {
+    "layout": "left-right",
+    "gap": 0.04,
+    "margin": 0.03,
+    "focus_a": [0.5, 0.5],
+    "focus_b": [0.5, 0.5],
+    "corner_radius": 0.05,
+    "shadow": true,
+    "shadow_color": "#000000A0",
+    "shadow_offset": [0.0, 0.01],
+    "shadow_blur": 0.02
+  },
+  "tokens": {}
+}

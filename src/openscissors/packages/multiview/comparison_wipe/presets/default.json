@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Split the comparison evenly with a crisp rectangular clip mask.",
+  "params": {
+    "split": 0.5,
+    "feather": 0.0
+  },
+  "tokens": {}
+}

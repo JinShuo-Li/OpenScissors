@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Magnify the center half of the source in a square normalized inset at the lower right.",
+  "params": {
+    "region": [0.25, 0.25, 0.5, 0.5],
+    "box": [0.66, 0.58, 0.3, 0.3],
+    "aspect_tolerance": 0.02,
+    "corner_radius": 0.06,
+    "shadow": true,
+    "shadow_color": "#000000A0",
+    "shadow_offset": [0.012, 0.016],
+    "shadow_blur": 0.02
+  },
+  "tokens": {}
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Anchor the presenter inset in the bottom-left corner.",
+  "params": {
+    "box": [0.04, 0.64, 0.3, 0.3],
+    "focus": [0.5, 0.5],
+    "corner_radius": 0.08,
+    "shadow": true,
+    "border_width": 0.008
+  },
+  "tokens": {}
+}

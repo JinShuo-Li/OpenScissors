@@ -1,0 +1,116 @@
+{
+  "description": "Arrange four selected solid clips on four tracks in a 2x2 grid with a narrow central gap.",
+  "project": {
+    "assets": [
+      {
+        "id": "tl",
+        "kind": "solid",
+        "solid": "#CC4444"
+      },
+      {
+        "id": "tr",
+        "kind": "solid",
+        "solid": "#44CC44"
+      },
+      {
+        "id": "bl",
+        "kind": "solid",
+        "solid": "#4444CC"
+      },
+      {
+        "id": "br",
+        "kind": "solid",
+        "solid": "#CCCC44"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "c1",
+                "asset": "tl",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          },
+          {
+            "id": "V2",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "c2",
+                "asset": "tr",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          },
+          {
+            "id": "V3",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "c3",
+                "asset": "bl",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          },
+          {
+            "id": "V4",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "c4",
+                "asset": "br",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "multiview.four_up",
+    "preset": "default",
+    "instance": "grid-main",
+    "selection": {
+      "clips": ["c1", "c2", "c3", "c4"]
+    }
+  },
+  "expected": {
+    "panel_count": 4,
+    "gap": 0.02,
+    "margin": 0.0,
+    "clip_ids": ["c1", "c2", "c3", "c4"],
+    "panel_clips": {
+      "top_left": "c1",
+      "top_right": "c2",
+      "bottom_left": "c3",
+      "bottom_right": "c4"
+    },
+    "corner_radius": 0.03,
+    "shadow": false,
+    "fallback": false
+  }
+}

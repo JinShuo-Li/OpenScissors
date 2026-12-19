@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Magnify the center region with generously rounded corners and no shadow.",
+  "params": {
+    "region": [0.25, 0.25, 0.5, 0.5],
+    "box": [0.66, 0.58, 0.3, 0.3],
+    "aspect_tolerance": 0.02,
+    "corner_radius": 0.12,
+    "shadow": false
+  },
+  "tokens": {}
+}

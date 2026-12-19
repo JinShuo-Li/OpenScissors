@@ -1,0 +1,13 @@
+id = "multiview.comparison_wipe"
+version = "1.0.0"
+title = "Comparison wipe"
+summary = "Compare two clips on different tracks with a rectangular clip mask on the top clip and a controllable or animated split position that reveals A on the left and B on the right."
+intents = ["comparison wipe", "before after slider", "split reveal", "versus compare"]
+selection = ["two clips on different tracks", "roles a/b or left/right", "inputs a/b"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "soft", "sweep"]
+project_versions = [1]
+outputs = ["picture mask", "optional mask_x and mask_w keys", "timeline"]
+cost = { class = "local", render = "existing software/native matte", notes = "Ordinary rectangular clip mask and optional mask keys on the top clip" }
+skill = "SKILL.md"

@@ -1,0 +1,100 @@
+{
+  "description": "Compare two overlapping solid clips on separate tracks with an even rectangular split mask on the upper clip.",
+  "project": {
+    "assets": [
+      {
+        "id": "before",
+        "kind": "solid",
+        "solid": "#DD4444"
+      },
+      {
+        "id": "after",
+        "kind": "solid",
+        "solid": "#4488DD"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "clip-a",
+                "asset": "before",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          },
+          {
+            "id": "V2",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "clip-b",
+                "asset": "after",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "multiview.comparison_wipe",
+    "preset": "default",
+    "instance": "compare-main",
+    "selection": {
+      "roles": {
+        "a": "clip-a",
+        "b": "clip-b"
+      }
+    }
+  },
+  "expected": {
+    "clip_a": "clip-a",
+    "track_a": "V1",
+    "clip_b": "clip-b",
+    "track_b": "V2",
+    "top_clip": "clip-b",
+    "top_track": "V2",
+    "bottom_clip": "clip-a",
+    "bottom_track": "V1",
+    "top_slot": "b",
+    "top_side": "right",
+    "split": 0.5,
+    "end_split": null,
+    "animated": false,
+    "ease": "linear",
+    "feather": 0.0,
+    "initial_mask_x": 0.75,
+    "initial_mask_width": 0.5,
+    "mask_key_count": 0,
+    "mask": {
+      "shape": "rectangle",
+      "x": 0.75,
+      "y": 0.5,
+      "width": 0.5,
+      "height": 1.0,
+      "feather": 0.0,
+      "invert": false,
+      "action": "clip"
+    },
+    "clip_ids": ["clip-b"],
+    "source_clip_ids": ["clip-a", "clip-b"],
+    "overlap": [0, 48],
+    "fallback": false
+  }
+}

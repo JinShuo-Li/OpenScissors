@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Arrange four clips in a tight 2x2 grid with a narrow gap and lightly rounded corners.",
+  "params": {
+    "gap": 0.02,
+    "margin": 0.0,
+    "focus": [0.5, 0.5],
+    "corner_radius": 0.03,
+    "shadow": false
+  },
+  "tokens": {}
+}
