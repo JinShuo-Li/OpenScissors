@@ -227,3 +227,24 @@ This log records what each working session completed and what comes next.
 ### Next actions
 - Integrate completed catalog families as their agents finish, then workflow
   Skills/brand packs, motion/scoring tracks and Slice G.
+
+
+### Session 2026-12-19 — Catalog families, workflow Skills and brand packs
+- Integrated the final six catalog families to reach all 48 bundled
+  components: transitions, color/texture, audio, captions, motion graphics and
+  multiview packages with their family tests (119 family tests, 355 total
+  passing at integration).
+- Added bundled workflow Skills (`base`, `interview`, `promo`, `music`,
+  `lecture`, `research`), craft guides (color, typography, motion, sound) and
+  task Skills (porting-composition, spotting-cue, orchestrating-phrase,
+  revising-locked-cut) with CLI `skills list/show` and MCP `discover(skill=...)`.
+- Added four declarative brand packs (`editorial`, `broadcast`, `cinematic`,
+  `academic`) with palette/type/safe/layout/audio tokens, local
+  `.osc/brands` packs, `STUDIO.md` `brand.pack` layer precedence, CLI
+  `brands list/show`, MCP `discover(brand=...)`, `SKILLS.md` and
+  `tests/test_skills_brands.py`.
+
+### Next actions
+- Finish reproducible four-workflow example projects and end-to-end tests.
+- Integrate motion/Remotion native + compatibility coverage, scoring engine,
+  and Slice G workstation delivery modules from parallel workstreams.

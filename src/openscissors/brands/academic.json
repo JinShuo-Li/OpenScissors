@@ -1,0 +1,49 @@
+{
+  "format": "openscissors.brand/1",
+  "id": "academic",
+  "version": "1.0.0",
+  "name": "Academic",
+  "description": "Clear blue and slate palette, highly legible captions and strong secondary language contrast for lectures, research comparisons and technical explainers.",
+  "tokens": {
+    "brand": {
+      "primary": "#FFFFFF",
+      "secondary": "#8FD3FF",
+      "background": "#102A43",
+      "text": "#F0F4F8",
+      "accent": "#2CB1BC"
+    },
+    "color": {
+      "caption": "#FFFFFF",
+      "text": "#F0F4F8",
+      "outline": "#102A43",
+      "background": "#102A43",
+      "accent": "#8FD3FF"
+    },
+    "type": {
+      "font": "DejaVu Sans",
+      "caption_font": "DejaVu Sans",
+      "secondary_caption_font": "DejaVu Sans",
+      "title_weight": 600,
+      "caption_weight": 600,
+      "tracking": 0.0
+    },
+    "safe": {
+      "title": 0.06,
+      "action": 0.05,
+      "caption": 0.1,
+      "vertical": 0.13
+    },
+    "layout": {
+      "title": {"x": 0.5, "y": 0.4, "align": "center", "panel": true},
+      "lower_third": {"x": 0.06, "y": 0.79, "align": "left", "panel": true},
+      "chapter": {"x": 0.5, "y": 0.5, "align": "center"},
+      "credits": {"x": 0.5, "y": 0.91, "align": "center"}
+    },
+    "audio": {
+      "target_lufs": -17,
+      "music_gain_db": -22,
+      "duck_reduction_db": 10,
+      "stinger": "neutral"
+    }
+  }
+}

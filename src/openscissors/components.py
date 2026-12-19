@@ -535,11 +535,34 @@ def parse_studio_tokens(text: str) -> dict[str, JsonValue]:
     return tokens
 
 
-def load_studio(root: Path | str) -> dict[str, JsonValue]:
+def load_studio_layers(root: Path | str) -> list[dict[str, JsonValue]]:
+    """Return STUDIO.md as ordered token layers with an optional brand pack first."""
     path = Path(root) / "STUDIO.md"
     if not path.is_file():
-        return {}
-    return parse_studio_tokens(path.read_text(encoding="utf8"))
+        return []
+    tokens = parse_studio_tokens(path.read_text(encoding="utf8"))
+    selector = tokens.get("brand.pack", tokens.get("brand_pack"))
+    if selector is None:
+        return [tokens]
+    if not isinstance(selector, str) or not selector:
+        raise ValueError("STUDIO.md brand.pack must name a brand pack")
+    from .brands import brand_tokens
+
+    explicit = {
+        key: value
+        for key, value in tokens.items()
+        if key not in ("brand.pack", "brand_pack")
+    }
+    return [brand_tokens(selector, root), explicit]
+
+
+def load_studio(root: Path | str) -> dict[str, JsonValue]:
+    """Resolve STUDIO.md tokens, expanding a selected bundled/local brand pack."""
+    layers = load_studio_layers(root)
+    merged: dict[str, JsonValue] = {}
+    for layer in layers:
+        merged.update(layer)
+    return _canon(merged)
 
 
 def _resolve_tokens(layers: list[dict[str, JsonValue]]) -> dict[str, JsonValue]:
@@ -1106,11 +1129,11 @@ def _resolve_request(
     params_dict = _canon(params_obj.model_dump(mode="json"))
     builtin_tokens = flatten_tokens(manifest.tokens)
     preset_tokens = flatten_tokens(preset_data["tokens"])
-    studio_tokens = load_studio(root)
+    studio_layers = load_studio_layers(root)
     overrides = dict(existing.token_overrides) if existing is not None else {}
     overrides.update(flatten_tokens(edit.tokens))
     overrides = _canon(overrides)
-    layers = [builtin_tokens, preset_tokens, studio_tokens, overrides]
+    layers = [builtin_tokens, preset_tokens, *studio_layers, overrides]
     resolved = _resolve_tokens(layers)
     return (
         entry,

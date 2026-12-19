@@ -1,0 +1,49 @@
+{
+  "format": "openscissors.brand/1",
+  "id": "broadcast",
+  "version": "1.0.0",
+  "name": "Broadcast",
+  "description": "High-contrast newsroom palette, bold sans typography, generous title bars and a louder delivery target for fast-turnaround promos and reports.",
+  "tokens": {
+    "brand": {
+      "primary": "#FFFFFF",
+      "secondary": "#FFC72C",
+      "background": "#0B1F3A",
+      "text": "#FFFFFF",
+      "accent": "#D7263D"
+    },
+    "color": {
+      "caption": "#FFFFFF",
+      "text": "#FFFFFF",
+      "outline": "#0B1F3A",
+      "background": "#0B1F3A",
+      "accent": "#FFC72C"
+    },
+    "type": {
+      "font": "DejaVu Sans",
+      "caption_font": "DejaVu Sans",
+      "secondary_caption_font": "DejaVu Sans",
+      "title_weight": 700,
+      "caption_weight": 700,
+      "tracking": 0.0
+    },
+    "safe": {
+      "title": 0.05,
+      "action": 0.05,
+      "caption": 0.07,
+      "vertical": 0.1
+    },
+    "layout": {
+      "title": {"x": 0.5, "y": 0.46, "align": "center", "panel": true},
+      "lower_third": {"x": 0.05, "y": 0.78, "align": "left", "panel": true},
+      "chapter": {"x": 0.5, "y": 0.5, "align": "center"},
+      "credits": {"x": 0.5, "y": 0.93, "align": "center"}
+    },
+    "audio": {
+      "target_lufs": -14,
+      "music_gain_db": -18,
+      "duck_reduction_db": 10,
+      "stinger": "punchy"
+    }
+  }
+}

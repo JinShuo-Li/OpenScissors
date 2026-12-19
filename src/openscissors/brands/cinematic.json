@@ -1,0 +1,49 @@
+{
+  "format": "openscissors.brand/1",
+  "id": "cinematic",
+  "version": "1.0.0",
+  "name": "Cinematic",
+  "description": "Deep ink and amber palette with wide tracking, letterbox-friendly title placement and restrained dynamic range for trailers and music-led pieces.",
+  "tokens": {
+    "brand": {
+      "primary": "#F5D08A",
+      "secondary": "#C9A227",
+      "background": "#0A0B0E",
+      "text": "#F4F1EA",
+      "accent": "#B34A3C"
+    },
+    "color": {
+      "caption": "#F4F1EA",
+      "text": "#F4F1EA",
+      "outline": "#0A0B0E",
+      "background": "#0A0B0E",
+      "accent": "#F5D08A"
+    },
+    "type": {
+      "font": "DejaVu Serif",
+      "caption_font": "DejaVu Sans",
+      "secondary_caption_font": "DejaVu Sans",
+      "title_weight": 500,
+      "caption_weight": 500,
+      "tracking": 0.06
+    },
+    "safe": {
+      "title": 0.08,
+      "action": 0.06,
+      "caption": 0.09,
+      "vertical": 0.14
+    },
+    "layout": {
+      "title": {"x": 0.5, "y": 0.38, "align": "center", "panel": false},
+      "lower_third": {"x": 0.08, "y": 0.82, "align": "left", "panel": false},
+      "chapter": {"x": 0.5, "y": 0.48, "align": "center"},
+      "credits": {"x": 0.5, "y": 0.9, "align": "center"}
+    },
+    "audio": {
+      "target_lufs": -18,
+      "music_gain_db": -16,
+      "duck_reduction_db": 6,
+      "stinger": "sustained"
+    }
+  }
+}

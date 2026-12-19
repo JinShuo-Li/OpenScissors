@@ -1,0 +1,49 @@
+{
+  "format": "openscissors.brand/1",
+  "id": "editorial",
+  "version": "1.0.0",
+  "name": "Editorial",
+  "description": "Warm documentary palette with quiet ivory captions, generous safe areas and a restrained music bed for interviews and explainers.",
+  "tokens": {
+    "brand": {
+      "primary": "#F3E7CF",
+      "secondary": "#E5B567",
+      "background": "#14202B",
+      "text": "#F7F1E5",
+      "accent": "#C86B45"
+    },
+    "color": {
+      "caption": "#F7F1E5",
+      "text": "#F7F1E5",
+      "outline": "#14202B",
+      "background": "#14202B",
+      "accent": "#E5B567"
+    },
+    "type": {
+      "font": "Noto Sans",
+      "caption_font": "Noto Sans",
+      "secondary_caption_font": "Noto Serif",
+      "title_weight": 600,
+      "caption_weight": 500,
+      "tracking": 0.01
+    },
+    "safe": {
+      "title": 0.06,
+      "action": 0.05,
+      "caption": 0.08,
+      "vertical": 0.12
+    },
+    "layout": {
+      "title": {"x": 0.5, "y": 0.42, "align": "center", "panel": false},
+      "lower_third": {"x": 0.07, "y": 0.8, "align": "left", "panel": true},
+      "chapter": {"x": 0.5, "y": 0.5, "align": "center"},
+      "credits": {"x": 0.5, "y": 0.92, "align": "center"}
+    },
+    "audio": {
+      "target_lufs": -16,
+      "music_gain_db": -20,
+      "duck_reduction_db": 8,
+      "stinger": "soft"
+    }
+  }
+}

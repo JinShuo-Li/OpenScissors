@@ -8,6 +8,7 @@ from uuid import uuid4
 from mcp.server.fastmcp import FastMCP
 
 from .analysis import analyze_asset as run_analysis
+from .brands import describe_brand, list_brands
 from .components import (
     get_component,
     inspect_instances,
@@ -24,6 +25,7 @@ from .media import render as export
 from .multicam import Multicam, sync
 from .observations import query_observations, timeline_observations
 from .providers import available_providers
+from .skills import get_skill, list_skills
 from .store import ConflictError, Store
 from .timing import FrameRange
 from .tracking import track_region
@@ -91,8 +93,10 @@ def serve(store: Store):
         component: str | None = None,
         include: list[str] | None = None,
         intent: str | None = None,
+        skill: str | None = None,
+        brand: str | None = None,
     ) -> dict[str, Any]:
-        """List edit operations and components by intent, or fetch one operation schema or component detail (schema, presets, examples, Skill and cost on demand)."""
+        """List edit operations, components and editorial Skills, or fetch one operation schema, component detail (schema, presets, examples, Skill and cost on demand), workflow Skill body or brand pack."""
         base = {
             "operations": _schema(operation),
             "time": "Half-open sequence frames, rational source seconds",
@@ -101,10 +105,21 @@ def serve(store: Store):
             "analysis": ["speech", "beats", "onsets", "shots", "words", "speakers"],
             "providers": available_providers(),
             "search": ["index", "image", "text"],
+            "skills": list_skills(),
+            "brands": list_brands(root),
         }
         if component:
             detail = get_component(component, root, include)
-            return {**base, **detail, "component": detail}
+            result = {**base, **detail, "component": detail}
+            if skill:
+                result["workflow_skill"] = get_skill(skill)
+            if brand:
+                result["brand_pack"] = describe_brand(brand, root)
+            return result
+        if skill:
+            return {**base, "skill": get_skill(skill)}
+        if brand:
+            return {**base, "brand": describe_brand(brand, root)}
         return {**base, "components": list_components(root, intent=intent)}
 
     @app.tool()

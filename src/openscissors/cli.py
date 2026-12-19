@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from . import motion, tune
+from .brands import describe_brand, list_brands
 from .captions import encode, read_cues
 from .components import (
     Registry,
@@ -18,6 +19,7 @@ from .library import catalog, ingest, proxy, relink
 from .media import probe, render
 from .model import Project, Sequence
 from .plan import plan
+from .skills import get_skill, list_skills
 from .store import ConflictError, Store
 from .timing import FrameRange
 
@@ -332,6 +334,19 @@ def _parser() -> argparse.ArgumentParser:
     cdelete = csub.add_parser("delete", help="Restore owned objects and remove the instance")
     cdelete.add_argument("instance")
     _add_component_options(cdelete)
+    skills = commands.add_parser(
+        "skills", help="List or show bundled workflow, craft and task Skills"
+    )
+    ssub = skills.add_subparsers(dest="skills_action", required=True)
+    slist = ssub.add_parser("list", help="List bundled Skills and their metadata")
+    slist.add_argument("--kind", choices=["base", "workflow", "craft", "task"])
+    sshow = ssub.add_parser("show", help="Print one Skill document")
+    sshow.add_argument("name")
+    brands = commands.add_parser("brands", help="List or show bundled brand style packs")
+    bsub = brands.add_subparsers(dest="brands_action", required=True)
+    bsub.add_parser("list", help="List brand packs")
+    bshow = bsub.add_parser("show", help="Show a brand pack and resolved tokens")
+    bshow.add_argument("name")
     check = commands.add_parser(
         "verify", help="Check live media against stored or recorded fingerprints"
     )
@@ -732,6 +747,15 @@ def _execute(args: argparse.Namespace) -> dict:
                 }
             _, report = store.commit_component(edit, expected=args.expected)
             return report
+        case "skills":
+            if args.skills_action == "list":
+                return {"skills": list_skills(args.kind)}
+            return get_skill(args.name)
+        case "brands":
+            root = store.path.parent
+            if args.brands_action == "list":
+                return {"brands": list_brands(root)}
+            return describe_brand(args.name, root)
         case "verify":
             import json
 

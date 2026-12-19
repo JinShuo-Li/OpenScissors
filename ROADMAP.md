@@ -279,10 +279,18 @@ not count toward the 48-component target.
 | --- | --- | --- |
 | Reproducible tuning cases, sweeps, comparisons, recordings, reports and promotion | Done | `src/openscissors/tune.py` implements case snapshots with source fingerprints/reference/intent/protected objects, isolated deduplicated sweeps rendering changed windows plus context, overlay-rich blind comparisons reusing the synchronized viewer (waveforms, source-time plots, scopes, subtitle bounds), A/B/tie/reject recordings preserving editable winning projects, grouped correction-time/discard/preview-cost/uncertainty reports, and versioned preset promotion with units, use conditions, fallback, examples, change summary, history rollback and manifest validation; CLI `tune case/sweep/compare/record/report/promote`; `TUNING.md`; `tests/test_tune.py`. |
 
-### Workflow Skills, brand packs and catalog packages (pending)
+### Slice F catalog, workflow Skills, brand packs and example projects
 
-The remaining 48-component catalog families, bundled workflow Skills, brand
-packs and reproducible example projects will be listed here as they land.
+The 48-component catalog is complete across the six reference components and
+eight families. Reproducible end-to-end workflow example projects remain in
+progress and are tracked below.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Remaining catalog families to 48 components | Done | Six reference components plus five new family packages each for transitions, color/texture, audio, captions and six each for motion graphics and multiview: `src/openscissors/packages/` now contains 48 typed component packages with manifests, strict params, presets, examples and Skills; `tests/test_catalog_transitions.py`, `test_catalog_color.py`, `test_catalog_audio.py`, `test_catalog_captions.py`, `test_catalog_graphics.py`, `test_catalog_multiview.py` plus generic package/surface suites. Synthetic fixtures only; no real-footage quality claim. |
+| Bundled workflow, craft and task Skills | Done | `src/openscissors/skills.py` + `src/openscissors/skills/`: base, interview, promo, music, lecture, research workflows, four craft guides and porting-composition/spotting-cue/orchestrating-phrase/revising-locked-cut task Skills; CLI `skills list/show`, MCP `discover(skill=...)`, `tests/test_skills_brands.py`, `SKILLS.md`. |
+| Brand packs and STUDIO.md precedence | Done | `src/openscissors/brands.py` + four bundled packs (editorial, broadcast, cinematic, academic) with palette/type/safe/layout/audio tokens, local `.osc/brands` overrides, `brand.pack` layer precedence between presets and explicit STUDIO tokens, CLI `brands list/show`, MCP `discover(brand=...)`, `tests/test_skills_brands.py`, `SKILLS.md`. |
+| Reproducible four-workflow example projects | Pending | End-to-end component edits, brand tokens, render/preview evidence and failure notes for interview, music-led promo, bilingual lecture and research comparison. |
 
 ### Motion, scoring and Slice G (pending)
 

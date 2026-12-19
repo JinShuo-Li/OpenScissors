@@ -136,8 +136,12 @@ Token layers resolve from lowest to highest precedence:
 
 1. package `component.toml` token defaults;
 2. the selected preset's `tokens`;
-3. `STUDIO.md` in the project root;
-4. instance token overrides stored on apply and updated by later edits.
+3. brand pack tokens selected by `brand.pack` in `STUDIO.md`;
+4. explicit `STUDIO.md` tokens in the project root;
+5. instance token overrides stored on apply and updated by later edits.
+
+See [SKILLS.md](SKILLS.md) for bundled brand packs, local `.osc/brands`
+packs, workflow Skills and the `skills`/`brands` CLI and discover surfaces.
 
 Tokens are flattened to dotted keys. Later layers win even when an earlier
 layer defines the canonical key and a later layer defines an alias. Supported
