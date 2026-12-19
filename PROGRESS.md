@@ -305,3 +305,9 @@ This log records what each working session completed and what comes next.
   tests and lint, wire CLI/MCP surfaces, update package data/ROADMAP/README,
   fill DECISIONS.md measurements, run full pytest/ruff, commit atomically and
   push each track to `main`.
+- Pause update: all three remaining subagents were explicitly stopped mid-work
+  (motion/Remotion, scoring, delivery). Their partial output remains in the
+  working tree: tracked `src/openscissors/motion.py` has uncommitted additions
+  (+838 lines), and the untracked files listed above (plus
+  `tests/test_player.py`) are preserved for review on resume. They are not
+  verified and must not be committed without tests, lint and review.
