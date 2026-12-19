@@ -150,6 +150,51 @@ def _unique(ids: Iterable[str], kind: str) -> None:
         seen.add(key)
 
 
+def _handle_ok(clip: Clip, n: int, fps: Fraction, duration: Fraction, edge: int) -> bool:
+    return (
+        0 <= clip.map_time(n, fps) <= duration
+        and clip.velocity(n) * clip.velocity(edge) >= 0
+    )
+
+
+def _available_handles(
+    clip: Clip,
+    boundary: int,
+    toward: int,
+    need: int,
+    fps: Fraction,
+    duration: Fraction,
+    edge: int,
+) -> int:
+    for k in range(need, -1, -1):
+        if _handle_ok(clip, boundary + toward * k, fps, duration, edge):
+            return k
+    return 0
+
+
+def handle_error(
+    clip: Clip,
+    boundary: int,
+    toward: int,
+    need: int,
+    fps: Fraction,
+    duration: Fraction,
+    edge: int,
+) -> str:
+    """Describe the exact shortfall so callers can fix source_in or length once."""
+    side = "outgoing" if toward > 0 else "incoming"
+    available = _available_handles(clip, boundary, toward, need, fps, duration, edge)
+    anchor = clip.map_time(boundary, fps)
+    required_time = abs(clip.map_time(boundary + toward * need, fps) - anchor)
+    available_time = abs(clip.map_time(boundary + toward * available, fps) - anchor)
+    return (
+        f"Insufficient transition handles on {clip.id}: needs {need} frames "
+        f"({float(required_time):.3f} s) of {side} handle, has {available} frames "
+        f"({float(available_time):.3f} s), short by {need - available} frames "
+        f"({float(required_time - available_time):.3f} s)"
+    )
+
+
 class Sequence(Clock):
     background: Opaque = "#000000"
     cues: tuple[Cue, ...] = ()
@@ -295,14 +340,36 @@ class Project(Record):
                                 "A transition requires adjacent clips and space on both sides"
                             )
                         last_end = cut + right
-                        for c, n in ((prev, cut + right), (clip, cut - left)):
-                            if (
-                                not 0 <= c.map_time(n, seq.fps) <= duration(c)
-                                or c.velocity(n)
-                                * c.velocity(c.span.start if c == prev else c.span.end)
-                                < 0
-                            ):
-                                raise ValueError(f"Insufficient transition handles on {c.id}")
+                        for c, n, need, toward, edge, boundary in (
+                            (
+                                prev,
+                                cut + right,
+                                right,
+                                1,
+                                prev.span.start,
+                                prev.span.end,
+                            ),
+                            (
+                                clip,
+                                cut - left,
+                                left,
+                                -1,
+                                clip.span.end,
+                                clip.span.start,
+                            ),
+                        ):
+                            if not _handle_ok(c, n, seq.fps, duration(c), edge):
+                                raise ValueError(
+                                    handle_error(
+                                        c,
+                                        boundary,
+                                        toward,
+                                        need,
+                                        seq.fps,
+                                        duration(c),
+                                        edge,
+                                    )
+                                )
                     length = duration(clip)
                     if not clip.nested and track.kind not in assets[clip.asset].streams:
                         raise ValueError(f"Asset {clip.asset} has no {track.kind} stream")
