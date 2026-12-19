@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenScissors · compare · __TITLE__</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#13161b;color:#edf1f7;font:14px system-ui}
+main{max-width:1320px;margin:auto;padding:18px 3vw}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+b{font-size:17px;letter-spacing:-.4px}
+small,.meta{color:#a8b6c7;font-size:12px}
+button,input,select,textarea{color:inherit;font:inherit}
+button{background:#292f38;padding:7px 12px;border:1px solid #3f4752;border-radius:5px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#58e0bd}
+button[aria-pressed=true]{border-color:white;box-shadow:inset 0 0 0 1px white}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0}
+.stage{position:relative;background:#090b0e;border-radius:6px;overflow:hidden}
+.stage.side{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.stage .pane{position:relative;min-width:0}
+.stage video{display:block;width:100%;height:48vh;object-fit:contain;background:#090b0e}
+.stage .tag{position:absolute;left:10px;top:8px;background:#000a;padding:3px 8px;border-radius:4px;font-size:12px}
+.stage.wipe{display:block}
+.stage.wipe .over{position:absolute;inset:0;clip-path:inset(0 0 0 50%)}
+.stage.wipe .over video{height:100%}
+.stage.side .over{display:none}
+.stage .split{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#f5f7fa;pointer-events:none;display:none}
+.stage.wipe .split{display:block}
+#scrub{width:100%}
+output,code{font:13px ui-monospace,monospace;color:#71eaca}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+textarea{width:100%;min-height:52px;background:#1c2129;border:1px solid #3f4752;border-radius:5px;padding:6px}
+footer{border-top:1px solid #333b47;margin-top:14px;padding-top:12px}
+.hidden{display:none}
+label{display:inline-flex;gap:5px;align-items:center}
+</style>
+<main>
+<header><b>OpenScissors compare</b><small>__TITLE__</small><span class="meta" style="margin-left:auto" id="revision">__REVISION__</span></header>
+<div class="bar">
+  <button id="play">Play</button>
+  <button id="back">← Frame</button>
+  <button id="forward">Frame →</button>
+  <output id="clock"></output>
+  <label><input id="loop" type="checkbox" checked> Loop</label>
+  <button id="set-in">Set In</button>
+  <button id="set-out">Set Out</button>
+  <span id="loop-range" class="meta"></span>
+</div>
+<section class="stage side" id="stage">
+  <div class="pane under"><video id="va" preload="auto" playsinline></video><span class="tag" id="taga"></span></div>
+  <div class="pane over"><video id="vb" preload="auto" playsinline></video><span class="tag" id="tagb"></span></div>
+  <span class="split" id="split"></span>
+</section>
+<div class="bar">
+  <input type="range" id="scrub" aria-label="Timeline frame">
+  <label><input type="checkbox" id="wipe-mode" __WIPE_ON__> Wipe</label>
+  <label id="wipe-wrap" class="hidden"><input type="range" id="wipe" min="0" max="100" value="50"> Wipe position</label>
+</div>
+<div class="bar">
+  <label>Monitor audio:
+    <select id="solo">
+      <option value="0">Variant 1</option>
+      <option value="1">Variant 2</option>
+      <option value="both">Both</option>
+      <option value="off">Muted</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="match" __MATCH_CHECKED__> Gain-match monitor</label>
+  <span class="meta" id="levels"></span>
+</div>
+<footer>
+  <div class="row">
+    <span id="vote-label"></span>
+    <button id="prefer0">Prefer 1</button>
+    <button id="prefer1">Prefer 2</button>
+    <button id="tie">Tie</button>
+    <button id="neither">Reject both</button>
+    <button id="copyd">Copy decision JSON</button>
+    <span id="status" class="meta"></span>
+  </div>
+  <textarea id="reason" placeholder="Reason (optional)"></textarea>
+  <p class="meta">Scrub both variants together. Enable Wipe to compare a moving boundary. Gain matching only changes monitor level; rendered files are untouched.</p>
+</footer>
+</main>
+<script>
+const data=__DATA__;
+const get=id=>document.getElementById(id);
+const {start,end,fps}=data;
+const order=data.order;
+const displayKeys=order.map(item=>item.key);
+const byKey=Object.fromEntries(order.map(item=>[item.key,item]));
+const videos=[get('va'),get('vb')];
+for(const [index,video] of videos.entries()){
+  video.src=order[index].file;
+  video.muted=index!==0;
+}
+let lo=start,hi=Math.min(end,start+Math.round(fps*2));
+function clampFrame(n){return Math.max(start,Math.min(end-1,Math.round(n)));}
+function timeFor(frame){
+  const span=Math.max(0.001,((end-start)/fps)-0.001);
+  return Math.max(0,Math.min(span,(frame-start+0.1)/fps));
+}
+function leader(){return videos[0];}
+function currentFrame(){return clampFrame(start+Math.floor(leader().currentTime*fps+1e-5));}
+function labelFor(display){
+  return byKey[displayKeys[display]].name;
+}
+function refreshLabels(){
+  get('taga').textContent=labelFor(0);
+  get('tagb').textContent=labelFor(1);
+  get('prefer0').textContent='Prefer '+labelFor(0);
+  get('prefer1').textContent='Prefer '+labelFor(1);
+  get('vote-label').textContent=data.blind?
+    'Blind comparison: labels hidden.':'Compare';
+}
+function update(frame){
+  const f=frame===undefined?currentFrame():clampFrame(frame);
+  get('scrub').value=f;
+  get('clock').textContent=f+'f / '+end+'f · '+fps.toFixed(3)+' fps';
+  get('loop-range').textContent='loop ['+lo+', '+hi+') = '+((hi-lo)/fps).toFixed(2)+'s';
+}
+function seek(frame){
+  const target=clampFrame(frame);
+  for(const video of videos){
+    if(video.readyState>=1)video.currentTime=timeFor(target);
+  }
+  update(target);
+}
+get('scrub').min=start;get('scrub').max=end-1;
+get('scrub').oninput=()=>seek(+get('scrub').value);
+get('back').onclick=()=>{pause();seek(currentFrame()-1);};
+get('forward').onclick=()=>{pause();seek(currentFrame()+1);};
+get('set-in').onclick=()=>{lo=clampFrame(currentFrame());if(hi<=lo)hi=Math.min(end,lo+1);update();};
+get('set-out').onclick=()=>{hi=clampFrame(currentFrame()+1);if(lo>=hi)lo=Math.max(start,hi-1);update();};
+function pause(){for(const v of videos)v.pause();get('play').textContent='Play';}
+async function play(){
+  ensureAudio();
+  if(audioContext&&audioContext.state==='suspended')await audioContext.resume();
+  for(const v of videos){try{await v.play();}catch(err){}}
+  get('play').textContent='Pause';
+}
+get('play').onclick=()=>{if(videos[0].paused)play();else pause();};
+for(const v of videos){
+  v.onended=()=>{if(get('loop').checked){seek(lo);play();}};
+}
+function tick(){
+  const f=currentFrame();
+  if(!videos[0].paused){
+    if(get('loop').checked&&(f>=hi||f<lo)){
+      seek(lo);
+    }else{
+      const t=timeFor(f);
+      for(const v of videos){if(Math.abs(v.currentTime-t)>0.06)v.currentTime=t;}
+    }
+  }
+  update();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+// Wipe presentation
+function applyWipe(){
+  const x=+get('wipe').value;
+  get('vb').style.clipPath='inset(0 0 0 '+x+'%)';
+  get('split').style.left=x+'%';
+}
+function setWipe(on){
+  get('stage').className='stage '+(on?'wipe':'side');
+  get('wipe-wrap').classList.toggle('hidden',!on);
+  applyWipe();
+}
+get('wipe-mode').onchange=()=>setWipe(get('wipe-mode').checked);
+get('wipe').oninput=applyWipe;
+setWipe(get('wipe-mode').checked);
+// Monitor audio: solo selection and optional gain matching
+let audioContext=null,gains=[];
+function ensureAudio(){
+  if(audioContext)return;
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  try{
+    audioContext=new AudioCtx();
+    for(const [index,video] of videos.entries()){
+      const source=audioContext.createMediaElementSource(video);
+      const gain=audioContext.createGain();
+      source.connect(gain);gain.connect(audioContext.destination);
+      gains[index]=gain;
+    }
+  }catch(err){audioContext=null;gains=[];}
+}
+function applyAudio(){
+  const solo=get('solo').value;
+  const match=get('match').checked;
+  for(const [index,video] of videos.entries()){
+    const key=displayKeys[index];
+    video.muted=(solo==='off')||(solo!=='both'&&solo!==String(index));
+    const db=match?Number(byKey[key].gain_db||0):0;
+    const linear=Math.pow(10,db/20);
+    if(gains[index]&&audioContext){
+      gains[index].gain.value=linear;
+      video.volume=1;
+    }else{
+      video.volume=Math.max(0,Math.min(1,linear));
+    }
+  }
+}
+get('solo').value='0';
+get('solo').onchange=applyAudio;
+get('match').checked=data.gain_match;
+get('match').onchange=applyAudio;
+function showLevels(){
+  get('levels').textContent=displayKeys.map(key=>{
+    const item=byKey[key];
+    const lufs=item.lufs===null||item.lufs===undefined?'n/a':Number(item.lufs).toFixed(1)+' LUFS';
+    const gain='match '+Number(item.gain_db||0).toFixed(2)+' dB';
+    return labelFor(displayKeys.indexOf(key))+': '+lufs+' · '+gain;
+  }).join(' | ');
+}
+// Decision recording
+const decision={
+  order:displayKeys.slice(),
+  preference:null,
+  preference_key:null,
+  tie:false,
+  reject_both:false,
+  reason:'',
+  created:new Date().toISOString()
+};
+function record(kind,key){
+  decision.preference=kind==='prefer'?key:null;
+  decision.preference_key=kind==='prefer'?key:null;
+  decision.tie=kind==='tie';
+  decision.reject_both=kind==='neither';
+  get('status').textContent='Recorded '+kind;
+}
+get('prefer0').onclick=()=>record('prefer',displayKeys[0]);
+get('prefer1').onclick=()=>record('prefer',displayKeys[1]);
+get('tie').onclick=()=>record('tie',null);
+get('neither').onclick=()=>record('neither',null);
+get('reason').oninput=()=>{decision.reason=get('reason').value;};
+get('copyd').onclick=async()=>{
+  decision.reason=get('reason').value;
+  const text=JSON.stringify(decision);
+  try{await navigator.clipboard.writeText(text);get('status').textContent='Decision JSON copied';}
+  catch(err){window.prompt('Decision JSON',text);}
+};
+refreshLabels();applyAudio();showLevels();update();seek(start);
+</script>
+</html>

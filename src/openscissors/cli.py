@@ -40,6 +40,29 @@ def _parser() -> argparse.ArgumentParser:
     )
     portable.add_argument("output", type=Path)
     portable.add_argument("--overwrite", action="store_true")
+    compare_cmd = commands.add_parser(
+        "compare", help="Write a synchronized before/after A/B viewer for two variants"
+    )
+    compare_cmd.add_argument("output", type=Path)
+    compare_cmd.add_argument("a", help="current, branch:NAME, rev:N or a branch name")
+    compare_cmd.add_argument("b", help="current, branch:NAME, rev:N or a branch name")
+    compare_cmd.add_argument("--sequence", default="main")
+    compare_cmd.add_argument(
+        "--range",
+        dest="window",
+        nargs=2,
+        metavar=("START", "END"),
+    )
+    compare_cmd.add_argument("--blind", action="store_true", help="Hide labels and randomize order")
+    compare_cmd.add_argument("--seed", type=int, default=0)
+    compare_cmd.add_argument(
+        "--gain-match",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Match monitor loudness between variants",
+    )
+    compare_cmd.add_argument("--wipe", action="store_true", help="Start in wipe mode")
+    compare_cmd.add_argument("--overwrite", action="store_true")
     branch = commands.add_parser(
         "branch", help="Create and manage disposable candidate branches"
     )
@@ -224,6 +247,30 @@ def _execute(args: argparse.Namespace) -> dict:
             saved, report = portable_project(project, store.path.parent, args.output)
             write_project(saved, args.output, overwrite=args.overwrite)
             return report
+        case "compare":
+            from .compare import compare as build_compare
+
+            project = store.load()
+            window = None
+            if args.window:
+                sequence = project.sequence(args.sequence)
+                window = FrameRange(
+                    start=sequence.resolve_time(args.window[0]),
+                    end=sequence.resolve_time(args.window[1]),
+                )
+            return build_compare(
+                store,
+                args.output,
+                args.a,
+                args.b,
+                sequence=args.sequence,
+                window=window,
+                blind=args.blind,
+                seed=args.seed,
+                gain_match=args.gain_match,
+                wipe=args.wipe,
+                overwrite=args.overwrite,
+            )
         case "branch":
             action = args.branch_action
             if action == "create":
