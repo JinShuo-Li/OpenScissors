@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="424" viewBox="0 0 460 424">
+  <title>Waterline — 水线</title>
+  <defs>
+    <filter id="paper" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".31 .42" numOctaves="3" seed="17" result="fiber"/>
+      <feDisplacementMap in="SourceGraphic" in2="fiber" scale="4.5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <g fill="#fffdf5" filter="url(#paper)">
+    <!-- Water. The central hook falls below the right arm. -->
+    <g transform="translate(17 16) rotate(-7 122 117)">
+      <path d="M115 9Q124 6 147 20Q157 27 150 43L140 123L135 194Q133 225 116 238Q109 244 104 232L72 186L102 200Q111 204 112 192L124 59Q126 25 115 9Z"/>
+      <path d="M26 86Q46 89 84 72L96 62Q110 63 118 80Q118 84 109 92Q57 172 1 183Q58 140 82 92Q53 110 42 107Z"/>
+      <path d="M202 33Q219 41 225 57Q226 65 211 68L146 102Q191 65 202 33Z"/>
+      <path d="M133 72Q166 122 208 145Q232 160 276 179L269 181L283 187L238 182L250 186Q221 185 207 177Q171 152 133 92Z"/>
+      <path d="M167 132Q193 169 228 183Q195 166 167 132M117 122L110 189L111 158Z"/>
+    </g>
+    <!-- Thread and crossed halberd. -->
+    <g transform="translate(171 195) rotate(-7 115 102) scale(.95)">
+      <path d="M60 8Q84 20 79 29Q45 64 31 86L64 80L78 56Q92 59 96 74L44 132L85 120Q56 141 31 155Q15 151 17 136L56 94L24 107Q12 106 9 92Q37 68 60 8Z"/>
+      <path d="M0 181Q14 183 94 142Q46 184 21 201Q8 199 0 181Z"/>
+      <path d="M89 79Q133 68 187 45Q206 46 204 55Q202 60 188 62L109 92Q94 94 89 79Z"/>
+      <path d="M75 116Q115 109 202 77Q219 76 225 87Q201 88 106 127Q86 131 75 116Z"/>
+      <path d="M116 6Q132 3 145 13Q149 18 145 29Q143 95 177 144Q203 177 226 182L238 146L240 194Q249 221 223 209Q144 177 131 89L124 30Z"/>
+      <path d="M187 98Q202 99 211 114Q148 181 58 195Q146 157 187 98Z"/>
+      <path d="M172 8Q207 12 206 32Q199 42 185 28Z"/>
+      <path d="M153 131Q167 171 217 212Q175 184 153 131M80 198L117 185L106 191Z"/>
+    </g>
+  </g>
+</svg>

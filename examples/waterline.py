@@ -144,7 +144,7 @@ def keys(channel, *points):
     return [dict(channel=channel, frame=f, value=v, ease="smooth") for f, v in points]
 
 
-def build(source, font):
+def build(source, font, lettering=None, script_font=None):
     if hashlib.sha256(source.read_bytes()).hexdigest() != DIGEST:
         raise ValueError(f"Use the original 30 fps aerial film from {SOURCE}")
     music()
@@ -153,7 +153,8 @@ def build(source, font):
         probe("duet", "Waterline.wav").model_copy(update={"path": "Waterline.wav"}),
     ]
     layers = {
-        name: [] for name in ("Picture", "Left", "Center", "Right", "Shade", "Titles", "Score")
+        name: []
+        for name in ("Picture", "Left", "Center", "Right", "Shade", "Brush", "Titles", "Score")
     }
 
     def add(track, name, asset, start, end, frame=0, **fields):
@@ -240,13 +241,18 @@ def build(source, font):
         picture=dict(keys=keys("opacity", (0, 0.75), (18, 1), (76, 1), (95, 0))),
     )
 
-    def card(name, start, end, x, y, lines):
+    def card(name, start, end, x, y, lines, centered=False):
         assets.append(
             Asset(
                 id=name,
                 kind="card",
                 card=dict(
-                    box=(x, y, 0.75, 0.3),
+                    box=(
+                        x,
+                        y,
+                        0.375 if name == "opening" and centered else 0.75,
+                        min(0.3, 1 - y),
+                    ),
                     radius=0,
                     padding=0,
                     fill="#00000000",
@@ -254,7 +260,10 @@ def build(source, font):
                         dict(
                             text=t,
                             size=size,
-                            font_file=str(font),
+                            font_file=str(
+                                script_font if t == "OpenScissors" and script_font else font
+                            ),
+                            align="center" if centered else "left",
                             color="#FFFDF1",
                             leading=1.42,
                         )
@@ -272,15 +281,47 @@ def build(source, font):
             picture=dict(keys=keys("opacity", (0, 0), (15, 1), (75, 1), (95, 0))),
         )
 
-    card("opening", 0, 4, 0.071, 0.59, [("水  线", 0.102), ("上 海 交 通 大 学", 0.033)])
-    card(
-        "closing",
-        36,
-        40,
-        0.071,
-        0.63,
-        [("OpenScissors", 0.066), ("剪辑与配乐    /    影像取自《航拍交大》", 0.033)],
-    )
+    if lettering:
+        assets.append(probe("brush", lettering).model_copy(update={"path": str(lettering)}))
+        for name, start, x, y, scale in (
+            ("opening", 0, 0.208, 0.461, 0.50),
+            ("closing", 36, 0.50, 0.411, 0.49),
+        ):
+            add(
+                "Brush",
+                f"brush-{name}",
+                "brush",
+                start,
+                start + 4,
+                picture=dict(
+                    x=x,
+                    y=y,
+                    scale=scale,
+                    keys=keys("opacity", (0, 0), (14, 0.96), (74, 0.96), (95, 0)),
+                ),
+            )
+        card(
+            "opening", 0, 4, 0.208 - 0.375 / 2, 0.756, [("上  海  交  通  大  学", 0.033)], True
+        )
+        card(
+            "closing",
+            36,
+            40,
+            0.125,
+            0.714,
+            [("OpenScissors", 0.078), ("剪辑与配乐    /    影像取自《航拍交大》", 0.03)],
+            True,
+        )
+    else:
+        card("opening", 0, 4, 0.071, 0.59, [("水  线", 0.102), ("上 海 交 通 大 学", 0.033)])
+        card(
+            "closing",
+            36,
+            40,
+            0.071,
+            0.63,
+            [("OpenScissors", 0.066), ("剪辑与配乐    /    影像取自《航拍交大》", 0.033)],
+        )
     add("Score", "piano-harp", "duet", 0, 40, mix=dict(fade_out=30))
     seq = Sequence(
         id="main",
@@ -305,6 +346,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("font", type=Path)
+    parser.add_argument("--lettering", type=Path, help="Transparent Waterline title art")
+    parser.add_argument("--script-font", type=Path, help="Font for the English signature")
     args = parser.parse_args()
     store = Store("project.osc.json")
     if any(
@@ -318,5 +361,5 @@ if __name__ == "__main__":
         )
     ):
         parser.error("Choose a fresh output directory")
-    store.create(build(args.source, args.font))
+    store.create(build(args.source, args.font, args.lettering, args.script_font))
     render(store.load(), "main", "Waterline.mp4", segmented=False)

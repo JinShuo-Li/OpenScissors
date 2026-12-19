@@ -63,7 +63,18 @@ python ../../examples/waterline.py /path/to/aerial.mp4 /path/to/NotoSerifCJK-Reg
 ```
 
 The output is `Waterline.mp4`. Open `project.osc.json` to revise the cut.
-The original film and font remain external to the repository.
+For the brush edition, run these commands in a fresh output directory instead.
+The [original lettering](examples/waterline.svg) stays editable as vector paths.
+Inkscape rasterizes it once. Both title shots reference that transparent image.
+The English signature uses [Kaushan Script](https://github.com/google/fonts/tree/main/ofl/kaushanscript).
+
+```bash
+inkscape ../../examples/waterline.svg --export-filename=waterline.png
+python ../../examples/waterline.py /path/to/aerial.mp4 /path/to/NotoSerifCJK-Regular.ttc \
+  --lettering waterline.png --script-font /path/to/KaushanScript-Regular.ttf
+```
+
+The original film and fonts remain external to the repository.
 
 ## Run a four-second edit
 
