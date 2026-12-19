@@ -1,9 +1,9 @@
 """Pure edit operations shared by scripts and command-line clients."""
 
 from fractions import Fraction
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, Literal, Self, TypeVar
 
-from pydantic import Field, StrictBool, StrictInt, TypeAdapter
+from pydantic import Field, StrictBool, StrictInt, TypeAdapter, model_validator
 
 from .captions import Cue, Style
 from .colors import Opaque
@@ -16,6 +16,7 @@ from .model import (
     Id,
     Kind,
     Marker,
+    Observation,
     Project,
     SavedSelection,
     Sequence,
@@ -190,6 +191,46 @@ class GroupTransitionEdit(Record):
     remove: bool = False
 
 
+class ObservationEdit(Record):
+    """Add, replace or remove one source observation by ID."""
+
+    op: Literal["observation"] = "observation"
+    observation: Observation
+    remove: bool = False
+
+
+class AnalysisEdit(Record):
+    """Publish provider results while preserving manually owned observations."""
+
+    op: Literal["analysis"] = "analysis"
+    asset: Id
+    stream: Literal["audio", "video"]
+    provider: str = Field(min_length=1)
+    version: str = Field(default="1", min_length=1)
+    settings: str = ""
+    observations: tuple[Observation, ...] = ()
+    replace: bool = True
+
+    @model_validator(mode="after")
+    def check_observations(self) -> Self:
+        seen = set()
+        for observation in self.observations:
+            if observation.id in seen:
+                raise ValueError(f"Duplicate observation ID: {observation.id}")
+            seen.add(observation.id)
+            if (
+                observation.asset,
+                observation.stream,
+                observation.provider,
+                observation.version,
+                observation.settings,
+            ) != (self.asset, self.stream, self.provider, self.version, self.settings):
+                raise ValueError(
+                    "Analysis observations must match the analysis asset, stream, provider, version and settings"
+                )
+        return self
+
+
 class Mixdown(Record):
     op: Literal["mix"] = "mix"
     sequence: Id = "main"
@@ -245,6 +286,8 @@ Operation = Annotated[
     | Mark
     | Select
     | GroupTransitionEdit
+    | ObservationEdit
+    | AnalysisEdit
     | Bind
     | Visual
     | Crossfade
@@ -431,6 +474,41 @@ def _apply(project: Project, op: Operation) -> Project:
         )
     if isinstance(op, CreateSequence):
         return _change(project, sequences=(*project.sequences, op.value))
+    if isinstance(op, ObservationEdit):
+        observations = list(project.observations)
+        index = next(
+            (i for i, item in enumerate(observations) if item.id == op.observation.id),
+            None,
+        )
+        if op.remove:
+            observations = [item for item in observations if item.id != op.observation.id]
+        elif index is not None:
+            observations[index] = op.observation
+        else:
+            observations.append(op.observation)
+        return _change(project, observations=tuple(observations))
+    if isinstance(op, AnalysisEdit):
+        key = (op.asset, op.stream, op.provider, op.settings)
+        kept = [
+            item
+            for item in project.observations
+            if not (
+                op.replace
+                and (item.asset, item.stream, item.provider, item.settings) == key
+                and not item.manual
+            )
+        ]
+        by_id = {item.id: item for item in kept}
+        added = []
+        for observation in op.observations:
+            existing = by_id.get(observation.id)
+            if existing is not None:
+                if existing.manual:
+                    continue
+                raise ValueError(f"Observation ID already exists: {observation.id}")
+            by_id[observation.id] = observation
+            added.append(observation)
+        return _change(project, observations=(*kept, *added))
     seq = project.sequence(op.sequence)
     tracks = list(seq.tracks)
     if isinstance(op, Background):

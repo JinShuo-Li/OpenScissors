@@ -116,6 +116,33 @@ def _parser() -> argparse.ArgumentParser:
     captions.add_argument("--sequence", default="main")
     captions.add_argument("--append", action="store_true")
     captions.add_argument("--style", default="Default")
+    observe = commands.add_parser(
+        "observe", help="Import, query and project timed source observations"
+    )
+    osub = observe.add_subparsers(dest="observe_action", required=True)
+    oimport = osub.add_parser("import", help="Import JSON, SRT or VTT observations")
+    oimport.add_argument("path", type=Path)
+    oimport.add_argument("--asset", required=True)
+    oimport.add_argument("--provider")
+    oimport.add_argument("--kind", choices=["word", "speech", "beat", "shot"])
+    oimport.add_argument("--append", action="store_true", help="Keep existing automatic results")
+    oimport.add_argument("--expected", type=int)
+    oquery = osub.add_parser("query", help="List source observations or their timeline occurrences")
+    oquery.add_argument("--asset")
+    oquery.add_argument("--kind", choices=["word", "speech", "beat", "shot"])
+    oquery.add_argument("--include-stale", action="store_true")
+    oquery.add_argument("--timeline", action="store_true")
+    oquery.add_argument("--sequence", default="main")
+    oquery.add_argument("--clip")
+    oquery.add_argument("--range", dest="window", nargs=2, metavar=("START", "END"))
+    analyze = commands.add_parser(
+        "analyze", help="Detect local speech, beats, onsets or shots for an asset"
+    )
+    analyze.add_argument("asset")
+    analyze.add_argument("--kind", choices=["speech", "beats", "onsets", "shots"], required=True)
+    analyze.add_argument("--no-cache", action="store_true")
+    analyze.add_argument("--dry-run", action="store_true")
+    analyze.add_argument("--expected", type=int)
     scan = commands.add_parser("ingest", help="Recursively register a local folder")
     scan.add_argument("folder", type=Path)
     scan.add_argument("--bin", default="")
@@ -360,6 +387,66 @@ def _execute(args: argparse.Namespace) -> dict:
                 with args.path.open("x", encoding="utf8") as out:
                     out.write(data)
             return {"revision": project.revision, "cues": len(project.sequence(seq.id).cues)}
+        case "observe":
+            from .analysis import import_observations
+            from .edit import AnalysisEdit
+            from .observations import query_observations, timeline_observations
+
+            project = store.load()
+            if args.observe_action == "import":
+                report = import_observations(
+                    project,
+                    store.path.parent,
+                    args.path,
+                    args.asset,
+                    provider=args.provider,
+                    kind=args.kind,
+                    replace=not args.append,
+                )
+                operations = [AnalysisEdit.model_validate(op) for op in report["operations"]]
+                if operations:
+                    project = store.commit(*operations, expected=args.expected)
+                return {"revision": project.revision, **report}
+            if args.timeline:
+                seq = project.sequence(args.sequence)
+                window = None
+                if args.window:
+                    window = FrameRange(
+                        start=seq.resolve_time(args.window[0]),
+                        end=seq.resolve_time(args.window[1]),
+                    )
+                return timeline_observations(
+                    project,
+                    sequence=args.sequence,
+                    window=window,
+                    asset=args.asset,
+                    kind=args.kind,
+                    clip_id=args.clip,
+                    include_stale=args.include_stale,
+                )
+            return query_observations(
+                project,
+                asset=args.asset,
+                kind=args.kind,
+                include_stale=args.include_stale,
+            )
+        case "analyze":
+            from .analysis import analyze_asset
+            from .edit import AnalysisEdit
+
+            project = store.load()
+            report = analyze_asset(
+                project,
+                store.path.parent,
+                args.asset,
+                args.kind,
+                cache=not args.no_cache,
+            )
+            if not args.dry_run:
+                operation = AnalysisEdit.model_validate(report["operations"][0])
+                project = store.commit(operation, expected=args.expected)
+                report["revision"] = project.revision
+            return report
         case "catalog":
             return catalog(store.load(), store.path.parent, args.search)
         case "ingest":

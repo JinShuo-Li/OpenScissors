@@ -100,6 +100,68 @@ class Marker(Record):
     text: str = ""
 
 
+class Observation(Record):
+    """A timed source fact referenced to an asset stream and fingerprint."""
+
+    id: Id
+    kind: Literal["word", "speech", "beat", "shot"]
+    asset: Id
+    stream: Literal["audio", "video"] = "audio"
+    start: Rational = Field(default=Fraction(0), ge=0)
+    end: Rational | None = None
+    text: str = ""
+    speaker: str = ""
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    provider: str = "manual"
+    version: str = "1"
+    settings: str = ""
+    fingerprint: str | None = None
+    manual: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _infer_stream(cls, data):
+        if isinstance(data, dict) and not data.get("stream"):
+            kind = data.get("kind")
+            return {**data, "stream": "video" if kind == "shot" else "audio"}
+        return data
+
+    @model_validator(mode="after")
+    def check_kind(self) -> Self:
+        if self.kind == "shot" and self.stream != "video":
+            raise ValueError("Shot observations require the video stream")
+        if self.kind != "shot" and self.stream != "audio":
+            raise ValueError("Word, speech and beat observations require the audio stream")
+        if self.kind == "beat":
+            if self.end is not None:
+                raise ValueError("Beat observations are points; omit end")
+        elif self.end is None or self.end <= self.start:
+            raise ValueError("Timed observations require end after start")
+        return self
+
+    def reference(self) -> dict:
+        """The source reference shared with analysis caches and query output."""
+        return {
+            "asset": self.asset,
+            "stream": self.stream,
+            "start": str(self.start),
+            "end": None if self.end is None else str(self.end),
+            "fingerprint": self.fingerprint,
+            "provider": self.provider,
+            "version": self.version,
+            "settings": self.settings,
+        }
+
+
+class ProtectedRange(Record):
+    """A timeline span automatic or range edits must leave untouched."""
+
+    id: Id
+    span: FrameRange
+    label: str = ""
+    tracks: tuple[Id, ...] = ()
+
+
 class SavedSelection(Record):
     """A named half-open timeline range persisted with the project."""
 
@@ -280,6 +342,7 @@ class Sequence(Clock):
     width: Count = 1920
     height: Count = 1080
     markers: tuple[Marker, ...] = ()
+    protected: tuple[ProtectedRange, ...] = ()
     tracks: tuple[Track, ...] = ()
 
     @model_validator(mode="after")
@@ -289,9 +352,18 @@ class Sequence(Clock):
         _unique(
             [m.id for m in self.markers]
             + [c.id for t in self.tracks for c in t.clips]
-            + [g.id for g in self.transitions],
+            + [g.id for g in self.transitions]
+            + [p.id for p in self.protected],
             "timeline item",
         )
+        _unique((p.id for p in self.protected), "protected range")
+        track_ids = {t.id for t in self.tracks}
+        for protection in self.protected:
+            for name in protection.tracks:
+                if name not in track_ids:
+                    raise ValueError(
+                        f"Protected range {protection.id} references unknown track: {name}"
+                    )
         audio = {t.id for t in self.tracks if t.kind == "audio"}
         for t in self.tracks:
             if t.duck_by and (t.id not in audio or t.duck_by not in audio - {t.id}):
@@ -369,6 +441,7 @@ class Project(Record):
     revision: Frame = 0
     assets: tuple[Asset, ...] = ()
     sequences: tuple[Sequence, ...] = ()
+    observations: tuple[Observation, ...] = ()
 
     def asset(self, name: str) -> Asset:
         for asset in self.assets:
@@ -572,4 +645,14 @@ class Project(Record):
                                     clip.span.end,
                                 )
                             )
+        _unique((o.id for o in self.observations), "observation")
+        for observation in self.observations:
+            asset = assets.get(observation.asset)
+            if asset is None:
+                raise ValueError(f"Unknown asset: {observation.asset}")
+            if observation.stream not in asset.streams:
+                raise ValueError(
+                    f"Asset {observation.asset} has no {observation.stream} stream "
+                    f"for observation {observation.id}"
+                )
         return self

@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from mcp.server.fastmcp import FastMCP
 
+from .analysis import analyze_asset as run_analysis
 from .edit import Batch, Register, UpdateAsset, apply
 from .inspection import View
 from .inspection import inspect as review
@@ -14,6 +15,7 @@ from .library import catalog
 from .media import probe
 from .media import render as export
 from .multicam import Multicam, sync
+from .observations import query_observations, timeline_observations
 from .store import Store
 from .timing import FrameRange
 from .tracking import track_region
@@ -82,6 +84,8 @@ def serve(store: Store):
             "operations": _schema(operation),
             "time": "Half-open sequence frames, rational source seconds",
             "review": ["plan", "peek", "sheet", "scopes", "listen", "measure"],
+            "observations": ["word", "speech", "beat", "shot"],
+            "analysis": ["speech", "beats", "onsets", "shots"],
         }
 
     @app.tool()
@@ -95,12 +99,14 @@ def serve(store: Store):
             "track",
             "multicam",
             "branches",
+            "observations",
+            "analysis",
         ] = "project",
         sequence: str = "main",
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box. Sync accepts master/angles/by. Multicam accepts a switch list."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations."""
         project = store.load()
         opts = options or {}
         if kind == "branches":
@@ -129,6 +135,35 @@ def serve(store: Store):
         elif kind == "multicam":
             ops = Multicam(sequence=sequence, **opts).edits(project)
             data = {"operations": [op.model_dump(mode="json") for op in ops]}
+        elif kind == "observations":
+            if opts.get("timeline"):
+                window = (
+                    FrameRange.model_validate(opts["window"]) if opts.get("window") else None
+                )
+                data = timeline_observations(
+                    project,
+                    sequence=sequence,
+                    window=window,
+                    asset=opts.get("asset"),
+                    kind=opts.get("kind"),
+                    clip_id=opts.get("clip_id"),
+                    include_stale=opts.get("include_stale", False),
+                )
+            else:
+                data = query_observations(
+                    project,
+                    asset=opts.get("asset"),
+                    kind=opts.get("kind"),
+                    include_stale=opts.get("include_stale", False),
+                )
+        elif kind == "analysis":
+            options = dict(opts)
+            asset = options.pop("asset")
+            analysis_kind = options.pop("kind")
+            cache = options.pop("cache", True)
+            data = run_analysis(
+                project, root, asset, analysis_kind, cache=cache, **options
+            )
         else:
             data = project.model_dump(mode="json")
         return {"revision": project.revision, **data}
