@@ -59,6 +59,14 @@ class Marker(Record):
     text: str = ""
 
 
+class SavedSelection(Record):
+    """A named half-open timeline range persisted with the project."""
+
+    id: Id
+    span: FrameRange
+    label: str = ""
+
+
 class Anchor(Record):
     target: Id
     offset: int = 0
@@ -198,6 +206,7 @@ def handle_error(
 class Sequence(Clock):
     background: Opaque = "#000000"
     cues: tuple[Cue, ...] = ()
+    selections: tuple[SavedSelection, ...] = ()
     styles: tuple[Style, ...] = (Style(),)
     master: Mix = Mix()
     lufs: float | None = Field(default=None, ge=-70, le=-5)
@@ -219,6 +228,7 @@ class Sequence(Clock):
         for t in self.tracks:
             if t.duck_by and (t.id not in audio or t.duck_by not in audio - {t.id}):
                 raise ValueError("Sidechain must reference another audio track")
+        _unique((s.id for s in self.selections), "selection")
         _unique((s.name for s in self.styles), "caption style")
         names = {s.name for s in self.styles}
         for cue in self.cues:

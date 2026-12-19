@@ -40,6 +40,26 @@ def _parser() -> argparse.ArgumentParser:
     )
     portable.add_argument("output", type=Path)
     portable.add_argument("--overwrite", action="store_true")
+    branch = commands.add_parser(
+        "branch", help="Create and manage disposable candidate branches"
+    )
+    bsub = branch.add_subparsers(dest="branch_action", required=True)
+    bcreate = bsub.add_parser("create", help="Snapshot the active revision as a branch")
+    bcreate.add_argument("name")
+    bcreate.add_argument("--expected", type=int)
+    bsub.add_parser("list", help="List candidate branches")
+    bshow = bsub.add_parser("show", help="Print one branch project without history")
+    bshow.add_argument("name")
+    bdelete = bsub.add_parser("delete", help="Discard a branch")
+    bdelete.add_argument("name")
+    bapply = bsub.add_parser("apply", help="Commit an edit batch to a branch")
+    bapply.add_argument("name")
+    bapply.add_argument("file", help="Batch path or - for stdin")
+    bapply.add_argument("--expected", type=int)
+    bpromote = bsub.add_parser("promote", help="Publish a branch as the active revision")
+    bpromote.add_argument("name")
+    bpromote.add_argument("--expected", type=int)
+    bpromote.add_argument("--remove", action="store_true")
     check = commands.add_parser(
         "verify", help="Check live media against stored or recorded fingerprints"
     )
@@ -204,6 +224,31 @@ def _execute(args: argparse.Namespace) -> dict:
             saved, report = portable_project(project, store.path.parent, args.output)
             write_project(saved, args.output, overwrite=args.overwrite)
             return report
+        case "branch":
+            action = args.branch_action
+            if action == "create":
+                branch = store.create_branch(args.name, expected=args.expected)
+                return {"branch": args.name, "revision": branch.revision}
+            if action == "list":
+                return {
+                    "branches": [
+                        {"name": name, "revision": project.revision}
+                        for name, project in sorted(store.branches().items())
+                    ]
+                }
+            if action == "show":
+                return store.branch(args.name).model_dump(mode="json")
+            if action == "delete":
+                revision = store.branch_delete(args.name)
+                return {"removed": args.name, "revision": revision}
+            if action == "apply":
+                data = sys.stdin.read() if args.file == "-" else Path(args.file).read_bytes()
+                project = store.branch_commit(
+                    args.name, *Batch.validate_json(data), expected=args.expected
+                )
+                return {"branch": args.name, "revision": project.revision}
+            project = store.promote(args.name, expected=args.expected, remove=args.remove)
+            return {"branch": args.name, "revision": project.revision}
         case "verify":
             import json
 

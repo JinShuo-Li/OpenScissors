@@ -58,6 +58,16 @@ def serve(store: Store):
             raise ValueError("Expected a path inside the project directory")
         return path
 
+    def scoped(candidate):
+        for seq in candidate.sequences:
+            for style in seq.styles:
+                if style.font_file:
+                    local(style.font_file)
+            for track in seq.tracks:
+                for clip in track.clips:
+                    if lut := clip.picture.grade.lut:
+                        local(lut)
+
     @app.tool()
     def discover(operation: str | None = None) -> dict[str, Any]:
         """List edit operations or fetch the schema of one operation."""
@@ -70,7 +80,14 @@ def serve(store: Store):
     @app.tool()
     def query(
         kind: Literal[
-            "project", "catalog", "sequence", "probe", "sync", "track", "multicam"
+            "project",
+            "catalog",
+            "sequence",
+            "probe",
+            "sync",
+            "track",
+            "multicam",
+            "branches",
         ] = "project",
         sequence: str = "main",
         search: str = "",
@@ -79,7 +96,18 @@ def serve(store: Store):
         """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box. Sync accepts master/angles/by. Multicam accepts a switch list."""
         project = store.load()
         opts = options or {}
-        if kind == "catalog":
+        if kind == "branches":
+            name = opts.get("name")
+            if name:
+                data = {"branch": store.branch(name).model_dump(mode="json")}
+            else:
+                data = {
+                    "branches": [
+                        {"name": key, "revision": value.revision}
+                        for key, value in sorted(store.branches().items())
+                    ]
+                }
+        elif kind == "catalog":
             data = catalog(project, root, search)
         elif kind == "sequence":
             seq = project.sequence(sequence)
@@ -102,35 +130,60 @@ def serve(store: Store):
     def edit(
         operations: list[dict] | None = None,
         expected_revision: int | None = None,
-        action: Literal["apply", "undo", "redo"] = "apply",
+        action: Literal["apply", "undo", "redo", "branch", "promote", "discard"] = "apply",
+        branch: str | None = None,
     ) -> dict[str, Any]:
-        """Apply a declarative batch as one revision, undo or redo."""
-        if action != "apply":
-            if operations:
-                raise ValueError("History actions cannot include edits")
+        """Apply a batch as one revision, undo/redo, or manage a candidate branch."""
+        if action in ("undo", "redo"):
+            if operations or branch is not None:
+                raise ValueError("History actions cannot include edits or branches")
             project = (store.undo if action == "undo" else store.redo)(
                 expected=expected_revision
             )
-        else:
-            old = store.load()
-            ops = Batch.validate_python(operations)
+            return {"revision": project.revision}
+        if action in ("branch", "promote", "discard"):
+            if not branch:
+                raise ValueError(f"Action {action} requires a branch name")
+            if action == "discard":
+                if operations:
+                    raise ValueError("Discard cannot include edits")
+                return {
+                    "branch": branch,
+                    "revision": store.branch_delete(branch),
+                }
+            if action == "promote":
+                if operations:
+                    raise ValueError("Promote cannot include edits")
+                project = store.promote(
+                    branch, expected=expected_revision, remove=False
+                )
+                return {"branch": branch, "revision": project.revision}
+            ops = Batch.validate_python(operations or [])
+            old = store.branch(branch) if branch in store.branches() else store.load()
             for op in ops:
                 if isinstance(op, (Register, UpdateAsset)):
                     local(op.asset.path)
                     if op.asset.proxy:
                         local(op.asset.proxy)
-            candidate = apply(old, *ops)
-            for seq in candidate.sequences:
-                for style in seq.styles:
-                    if style.font_file:
-                        local(style.font_file)
-                for track in seq.tracks:
-                    for clip in track.clips:
-                        if lut := clip.picture.grade.lut:
-                            local(lut)
-            project = store.commit(
-                *ops, expected=old.revision if expected_revision is None else expected_revision
-            )
+            scoped(apply(old, *ops))
+            if branch not in store.branches():
+                store.create_branch(branch, expected=expected_revision)
+            project = store.branch_commit(branch, *ops, expected=expected_revision)
+            return {"branch": branch, "revision": project.revision}
+        if branch is not None:
+            raise ValueError("Use action='branch' to edit a branch")
+        old = store.load()
+        ops = Batch.validate_python(operations)
+        for op in ops:
+            if isinstance(op, (Register, UpdateAsset)):
+                local(op.asset.path)
+                if op.asset.proxy:
+                    local(op.asset.proxy)
+        candidate = apply(old, *ops)
+        scoped(candidate)
+        project = store.commit(
+            *ops, expected=old.revision if expected_revision is None else expected_revision
+        )
         return {"revision": project.revision}
 
     @app.tool()

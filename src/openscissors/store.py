@@ -6,8 +6,8 @@ from tempfile import NamedTemporaryFile
 
 from filelock import FileLock
 
-from .edit import Operation, apply
-from .model import Project
+from .edit import Operation, _change, apply
+from .model import Id, Project
 from .timing import Record
 
 HISTORY_LIMIT = 32
@@ -21,6 +21,7 @@ class Document(Record):
     current: Project
     undo: tuple[Project, ...] = ()
     redo: tuple[Project, ...] = ()
+    branches: dict[Id, Project] = {}
 
 
 class Store:
@@ -72,6 +73,85 @@ class Store:
             return self._write(
                 Document(current=result, undo=(*doc.undo, doc.current)[-HISTORY_LIMIT:])
             )
+
+    def create_branch(self, name: str, *, expected: int | None = None) -> Project:
+        """Snapshot the current revision into a disposable candidate branch."""
+        with self.lock:
+            doc = self._read(expected)
+            if name in doc.branches:
+                raise ValueError(f"Branch already exists: {name}")
+            branch = doc.current
+            branches = {**doc.branches, name: branch}
+            self._write(_change(doc, branches=branches))
+            return branch
+
+    def branch(self, name: str) -> Project:
+        with self.lock:
+            doc = self._read()
+            if name not in doc.branches:
+                raise ValueError(f"Unknown branch: {name}")
+            return doc.branches[name]
+
+    def branches(self) -> dict[str, Project]:
+        with self.lock:
+            return dict(self._read().branches)
+
+    def branch_commit(
+        self, name: str, *ops: Operation, expected: int | None = None
+    ) -> Project:
+        """Apply edits to a branch without touching the active revision."""
+        with self.lock:
+            doc = self._read()
+            if name not in doc.branches:
+                raise ValueError(f"Unknown branch: {name}")
+            branch = doc.branches[name]
+            if expected is not None and branch.revision != expected:
+                raise ConflictError(
+                    f"Expected revision {expected}, found {branch.revision}"
+                )
+            result = apply(branch, *ops)
+            if result == branch:
+                return result
+            branches = {**doc.branches, name: result}
+            self._write(_change(doc, branches=branches))
+            return result
+
+    def branch_delete(self, name: str) -> int:
+        with self.lock:
+            doc = self._read()
+            if name not in doc.branches:
+                raise ValueError(f"Unknown branch: {name}")
+            branches = {key: value for key, value in doc.branches.items() if key != name}
+            self._write(_change(doc, branches=branches))
+            return doc.current.revision
+
+    def promote(
+        self, name: str, *, expected: int | None = None, remove: bool = False
+    ) -> Project:
+        """Publish a branch as a new active revision, optionally discarding it."""
+        with self.lock:
+            doc = self._read(expected)
+            if name not in doc.branches:
+                raise ValueError(f"Unknown branch: {name}")
+            branch = doc.branches[name]
+            branches = (
+                {key: value for key, value in doc.branches.items() if key != name}
+                if remove
+                else doc.branches
+            )
+            if branch == doc.current:
+                if remove:
+                    self._write(_change(doc, branches=branches))
+                return doc.current
+            published = _change(branch, revision=doc.current.revision + 1)
+            self._write(
+                Document(
+                    current=published,
+                    undo=(*doc.undo, doc.current)[-HISTORY_LIMIT:],
+                    branches=branches,
+                )
+            )
+            return published
 
     def undo(self, *, expected: int | None = None) -> Project:
         return self._step("undo", "redo", expected)

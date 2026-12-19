@@ -8,7 +8,18 @@ from pydantic import Field, StrictBool, StrictInt, TypeAdapter
 from .captions import Cue, Style
 from .colors import Opaque
 from .effects import Picture, Transition
-from .model import Anchor, Asset, Clip, Id, Kind, Marker, Project, Sequence, Track
+from .model import (
+    Anchor,
+    Asset,
+    Clip,
+    Id,
+    Kind,
+    Marker,
+    Project,
+    SavedSelection,
+    Sequence,
+    Track,
+)
 from .sound import Mix
 from .timing import Count, Frame, FrameRange, Rational, Record
 
@@ -164,6 +175,13 @@ class Captions(Record):
     append: bool = False
 
 
+class Select(Record):
+    op: Literal["select"] = "select"
+    sequence: Id = "main"
+    selection: SavedSelection
+    remove: bool = False
+
+
 class Mixdown(Record):
     op: Literal["mix"] = "mix"
     sequence: Id = "main"
@@ -217,6 +235,7 @@ Operation = Annotated[
     | Mixdown
     | Background
     | Mark
+    | Select
     | Bind
     | Visual
     | Crossfade
@@ -421,6 +440,11 @@ def _apply(project: Project, op: Operation) -> Project:
         if not op.remove:
             markers.append(op.marker)
         seq = _change(seq, markers=markers)
+    elif isinstance(op, Select):
+        selections = [s for s in seq.selections if s.id != op.selection.id]
+        if not op.remove:
+            selections.append(op.selection)
+        seq = _change(seq, selections=selections)
     elif isinstance(op, AddTrack):
         tracks.append(Track(id=op.track, kind=op.kind))
     else:
