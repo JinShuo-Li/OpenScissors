@@ -8,8 +8,8 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, StrictBool, model_validator
 
 from .captions import Cue, Style
-from .colors import Opaque
-from .effects import Picture, Transition
+from .colors import Color, Opaque
+from .effects import Card, Picture, Transition
 from .sound import Mix
 from .timing import Clock, Count, Frame, FrameRange, Rational, Record
 
@@ -40,16 +40,57 @@ class MotionSource(Record):
 
 
 class Asset(Record):
+    kind: Literal["media", "image", "solid", "card"] = "media"
     motion: MotionSource | None = None
     info: MediaInfo = MediaInfo()
     bin: str = ""
     tags: tuple[str, ...] = ()
     rating: int = Field(default=0, ge=0, le=5)
     proxy: str | None = None
+    solid: Color | None = None
+    card: Card | None = None
     id: Id
-    path: str = Field(min_length=1)
-    duration: Rational = Field(gt=0)
-    streams: tuple[Kind, ...] = Field(min_length=1)
+    path: str = ""
+    duration: Rational | None = Field(default=None, gt=0)
+    streams: tuple[Kind, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _synthetic_streams(cls, data):
+        if isinstance(data, dict):
+            kind = data.get("kind", "media")
+            if kind in ("image", "solid", "card") and not data.get("streams"):
+                return {**data, "streams": ("video",)}
+        return data
+
+    @model_validator(mode="after")
+    def check_kind(self) -> Self:
+        if self.kind == "media":
+            if not self.path:
+                raise ValueError("Media asset requires a path")
+            if self.duration is None:
+                raise ValueError("Media asset requires a duration")
+            if not self.streams:
+                raise ValueError("Asset requires at least one stream")
+            if self.solid is not None or self.card is not None:
+                raise ValueError("Media asset cannot carry a solid or card definition")
+            return self
+        if self.motion is not None or self.duration is not None or self.proxy:
+            raise ValueError("Native assets are unbounded and cannot carry motion, proxy or duration")
+        if self.streams != ("video",):
+            raise ValueError("Native assets only expose a video stream")
+        if self.kind == "image":
+            if not self.path:
+                raise ValueError("Image asset requires a path")
+            if self.solid is not None or self.card is not None:
+                raise ValueError("Image asset cannot carry a solid or card definition")
+        elif self.kind == "solid":
+            if self.solid is None or self.path or self.card is not None:
+                raise ValueError("Solid asset requires a solid colour and no path or card")
+        else:
+            if self.card is None or self.path or self.solid is not None:
+                raise ValueError("Card asset requires a card definition and no path or solid")
+        return self
 
 
 class Marker(Record):
@@ -330,6 +371,9 @@ class Project(Record):
                 raise ValueError(f"Unknown asset: {clip.asset}")
             return asset.duration
 
+        def unbounded(clip):
+            return (not clip.nested) and clip.asset in assets and assets[clip.asset].kind != "media"
+
         for seq in self.sequences:
             for track in seq.tracks:
                 last_end = 0
@@ -380,9 +424,13 @@ class Project(Record):
                                         edge,
                                     )
                                 )
-                    length = duration(clip)
+                    if not clip.nested and clip.asset not in assets:
+                        raise ValueError(f"Unknown asset: {clip.asset}")
                     if not clip.nested and track.kind not in assets[clip.asset].streams:
                         raise ValueError(f"Asset {clip.asset} has no {track.kind} stream")
+                    if unbounded(clip):
+                        continue
+                    length = duration(clip)
                     end = clip.source_time(clip.span.end, seq.fps)
                     if (
                         min(clip.source_in, end) < 0

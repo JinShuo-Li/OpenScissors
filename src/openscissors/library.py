@@ -9,6 +9,8 @@ from .edit import Register, UpdateAsset, _change
 from .media import _run, probe
 from .model import Asset, Project
 
+IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+
 MEDIA = {
     ".mp4",
     ".mov",
@@ -31,7 +33,7 @@ def ingest(folder: Path, *, bin: str = "", tags: tuple[str, ...] = ()) -> list[R
         raise ValueError("Expected a media folder")
     result = []
     for path in sorted(folder.rglob("*")):
-        if path.is_file() and path.suffix.lower() in MEDIA:
+        if path.is_file() and path.suffix.lower() in MEDIA | IMAGES:
             name = re.sub(r"[^A-Za-z0-9_]+", "_", str(path.relative_to(folder)))
             asset = probe(name, path)
             result.append(
@@ -53,7 +55,12 @@ def catalog(project: Project, root: Path, search: str = "") -> dict:
         if a.info.fingerprint:
             groups[a.info.fingerprint].append(a.id)
         if search.casefold() in " ".join([a.id, a.path, a.bin, *a.tags]).casefold():
-            items.append({**a.model_dump(mode="json"), "online": (root / a.path).is_file()})
+            online = (
+                True
+                if a.kind in ("solid", "card")
+                else bool(a.path) and (root / a.path).is_file()
+            )
+            items.append({**a.model_dump(mode="json"), "online": online})
     return {"items": items, "duplicates": [ids for ids in groups.values() if len(ids) > 1]}
 
 
@@ -78,6 +85,8 @@ def relink(asset: Asset, path: Path, *, replace: bool = False) -> UpdateAsset:
 
 def proxy(asset: Asset, root: Path, height: int = 540) -> UpdateAsset:
     """Retain PTS spacing and the original audio clock. Preview only."""
+    if asset.kind != "media":
+        raise ValueError("Proxy requires a recorded media asset")
     if "video" not in asset.streams or height < 2 or height % 2:
         raise ValueError("Proxy requires video and an even positive height")
     source = (root / asset.path).resolve(strict=True)

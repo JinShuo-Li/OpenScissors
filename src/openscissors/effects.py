@@ -126,6 +126,38 @@ class Picture(Record):
         return points[-1].value
 
 
+
+class CardText(Record):
+    """A line block drawn inside a declarative card, sized relative to the canvas."""
+
+    text: str = ""
+    font_file: str | None = None
+    size: float = Field(default=0.08, gt=0, le=1)
+    color: Color = "#FFFFFF"
+    weight: Literal["regular", "bold"] = "regular"
+    align: Literal["left", "center", "right"] = "left"
+    leading: float = Field(default=1.2, ge=0.5, le=3)
+
+
+class Card(Record):
+    """A resolution-independent panel rasterized to an RGBA buffer at render size."""
+
+    box: tuple[Unit, Unit, Unit, Unit] = (0.05, 0.05, 0.9, 0.9)
+    radius: float = Field(default=0.03, ge=0, le=0.5)
+    fill: Color = "#000000CC"
+    gradient: tuple[Color, Color] | None = None
+    border: Color = "#00000000"
+    border_width: float = Field(default=0, ge=0, le=0.25)
+    padding: float = Field(default=0.06, ge=0, le=0.5)
+    lines: tuple[CardText, ...] = ()
+
+    @model_validator(mode="after")
+    def check_box(self) -> Self:
+        x, y, width, height = self.box
+        if width <= 0 or height <= 0 or x + width > 1 + 1e-9 or y + height > 1 + 1e-9:
+            raise ValueError("Card box must fit inside the normalized canvas")
+        return self
+
 class Transition(Record):
     kind: Literal["dissolve", "wipe", "luma", "dip", "push"] = "dissolve"
     frames: Count = 6

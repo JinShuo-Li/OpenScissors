@@ -104,7 +104,7 @@ def _eligible_segment(project: Project, seq: Sequence, segment: FrameRange, root
     for name in {clips[item.clip_id].asset for item in sub.layers}:
         asset = project.asset(name)
         info = asset.info
-        if info.alpha:
+        if asset.kind != "media" or info.alpha:
             return False
         if (info.width, info.height, info.fps, info.rotation) != (
             sub.width,

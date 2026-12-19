@@ -75,6 +75,8 @@ def _resolve_references(documents, root: Path) -> set[Path]:
     referenced: set[Path] = set()
     for project in documents:
         for asset in project.assets:
+            if not asset.path:
+                continue
             path = Path(asset.path)
             if not path.is_absolute():
                 path = root / path

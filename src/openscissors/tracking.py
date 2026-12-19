@@ -47,6 +47,8 @@ def track_region(
     ):
         raise ValueError("Invalid tracking range or normalized x,y,width,height")
     asset = project.asset(clip.asset)
+    if asset.kind != "media":
+        raise ValueError("Tracking requires a recorded media clip")
     keys = []
     lost = None
     with ExitStack() as stack:

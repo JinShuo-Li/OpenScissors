@@ -31,15 +31,22 @@ def source_manifest(
     root = Path(root).resolve()
     entries = []
     for asset in project.assets:
-        path = _resolved(asset.path, root)
-        online = path.is_file()
-        actual = _file_digest(path) if online else None
+        embedded = asset.kind in ("solid", "card")
+        if embedded:
+            path = None
+            online = True
+            actual = None
+        else:
+            path = _resolved(asset.path, root)
+            online = path.is_file()
+            actual = _file_digest(path) if online else None
         expected = asset.info.fingerprint
         entries.append(
             {
                 "id": asset.id,
+                "kind": asset.kind,
                 "path": asset.path,
-                "duration": str(asset.duration),
+                "duration": str(asset.duration) if asset.duration is not None else None,
                 "streams": list(asset.streams),
                 "online": online,
                 "fingerprint": actual,
@@ -83,7 +90,13 @@ def portable_project(project: Project, root: Path, output: Path) -> tuple[Projec
     assets = []
     relative = []
     external = []
+    embedded = []
     for asset in project.assets:
+        if not asset.path:
+            updated = asset
+            embedded.append({"id": asset.id, "kind": asset.kind})
+            assets.append(updated)
+            continue
         resolved = _resolved(asset.path, root)
         if resolved.is_relative_to(base):
             rewritten = resolved.relative_to(base).as_posix()
@@ -105,6 +118,7 @@ def portable_project(project: Project, root: Path, output: Path) -> tuple[Projec
         "revision": project.revision,
         "relative": relative,
         "external": external,
+        "embedded": embedded,
     }
 
 
@@ -131,17 +145,25 @@ def verify(project: Project, root: Path, manifest: dict | None = None) -> dict:
         recorded = {entry["id"]: entry for entry in manifest.get("assets", [])}
     assets = []
     for asset in project.assets:
-        path = _resolved(asset.path, root)
-        online = path.is_file()
-        actual = _file_digest(path) if online else None
+        embedded = asset.kind in ("solid", "card")
+        if embedded:
+            online = True
+            actual = None
+        else:
+            path = _resolved(asset.path, root)
+            online = path.is_file()
+            actual = _file_digest(path) if online else None
         entry = recorded.get(asset.id)
         if manifest is not None:
             want = entry.get("fingerprint") if entry else None
         else:
             want = asset.info.fingerprint
         match = bool(online and (want is None or want == actual))
+        if entry is not None and entry.get("kind", "media") != asset.kind:
+            match = False
         record = {
             "id": asset.id,
+            "kind": asset.kind,
             "path": asset.path,
             "online": online,
             "expected_fingerprint": want,
@@ -154,7 +176,7 @@ def verify(project: Project, root: Path, manifest: dict | None = None) -> dict:
             else:
                 if str(asset.duration) != str(entry.get("duration")):
                     record["duration_changed"] = True
-                if asset.path != entry.get("path"):
+                if not embedded and asset.path != entry.get("path"):
                     record["relocated"] = True
         assets.append(record)
     known = {asset.id for asset in project.assets}

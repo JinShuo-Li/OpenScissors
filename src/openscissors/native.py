@@ -66,7 +66,7 @@ def eligible(project, seq: Sequence, p: Plan, root: Path) -> bool:
     for name in {c.asset for c in p.layers}:
         asset = project.asset(name)
         info = asset.info
-        if info.alpha:
+        if asset.kind != "media" or info.alpha:
             return False
         if (info.width, info.height, info.fps, info.rotation) != (p.width, p.height, p.fps, 0):
             return False

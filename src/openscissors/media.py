@@ -34,9 +34,39 @@ def _has_alpha(pixel_format):
         return pixel_format.startswith(("yuva", "gbrap", "rgba", "bgra"))
 
 
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
+
+
+def _probe_image(asset_id: str, path: Path) -> Asset:
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(path) as image:
+            if getattr(image, "n_frames", 1) != 1:
+                raise ValueError(
+                    "Animated images are not still assets; convert to video first"
+                )
+            oriented = ImageOps.exif_transpose(image)
+            width, height = oriented.size
+            alpha = "A" in oriented.getbands() or "transparency" in image.info
+    except UnidentifiedImageError as exc:
+        raise ValueError(f"Unrecognized image format: {path}") from exc
+    with path.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
+    return Asset(
+        kind="image",
+        info=MediaInfo(alpha=alpha, width=width, height=height, fingerprint=digest),
+        id=asset_id,
+        path=str(path),
+        streams=("video",),
+    )
+
+
 def probe(asset_id: str, path: Path | str) -> Asset:
     """Index the first video and audio streams over their common playable duration."""
     path = Path(path).resolve(strict=True)
+    if path.suffix.lower() in IMAGE_SUFFIXES:
+        return _probe_image(asset_id, path)
     info = json.loads(
         _run(
             [
@@ -67,6 +97,13 @@ def probe(asset_id: str, path: Path | str) -> Asset:
         durations[kind] = duration
         selected[kind] = stream
     if not durations:
+        if selected.get("video"):
+            from PIL import UnidentifiedImageError
+
+            try:
+                return _probe_image(asset_id, path)
+            except UnidentifiedImageError:
+                pass
         raise ValueError(f"No playable streams in {path}")
     video = selected.get("video", {})
     audio = selected.get("audio", {})

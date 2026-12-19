@@ -59,6 +59,13 @@ def serve(store: Store):
         return path
 
     def scoped(candidate):
+        for asset in candidate.assets:
+            if asset.path:
+                local(asset.path)
+            if asset.card:
+                for line in asset.card.lines:
+                    if line.font_file:
+                        local(line.font_file)
         for seq in candidate.sequences:
             for style in seq.styles:
                 if style.font_file:
@@ -162,7 +169,8 @@ def serve(store: Store):
             old = store.branch(branch) if branch in store.branches() else store.load()
             for op in ops:
                 if isinstance(op, (Register, UpdateAsset)):
-                    local(op.asset.path)
+                    if op.asset.path:
+                        local(op.asset.path)
                     if op.asset.proxy:
                         local(op.asset.proxy)
             scoped(apply(old, *ops))
@@ -176,7 +184,8 @@ def serve(store: Store):
         ops = Batch.validate_python(operations)
         for op in ops:
             if isinstance(op, (Register, UpdateAsset)):
-                local(op.asset.path)
+                if op.asset.path:
+                    local(op.asset.path)
                 if op.asset.proxy:
                     local(op.asset.proxy)
         candidate = apply(old, *ops)

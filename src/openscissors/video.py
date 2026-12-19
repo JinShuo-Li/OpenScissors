@@ -15,6 +15,7 @@ import numpy as np
 
 from .colors import rgba
 from .composite import layer, transition
+from .layers import raster_signature, rasterize
 from .model import Clip, Project, Sequence
 from .plan import region_reads
 from .timing import FrameRange
@@ -148,12 +149,21 @@ def region_spec(
         key.append("layer")
         for c in group:
             asset = project.asset(c.asset)
+            if lut := c.picture.grade.lut:
+                key.append((root / lut).stat().st_mtime_ns)
+            if asset.kind != "media":
+                key.extend(
+                    (
+                        c.model_dump_json(),
+                        "native",
+                        raster_signature(asset, seq.width, seq.height, root),
+                    )
+                )
+                continue
             path = root / asset.path
             if preview and asset.proxy and (root / asset.proxy).is_file():
                 path = root / asset.proxy
             paths[c.id] = path
-            if lut := c.picture.grade.lut:
-                key.append((root / lut).stat().st_mtime_ns)
             stat = path.stat()
             key.extend(
                 (
@@ -189,13 +199,16 @@ def frames(
         paths = {}
 
         def read(c, n):
+            asset = project.asset(c.asset)
+            if asset.kind != "media":
+                return rasterize(asset, seq.width, seq.height, root)
             path = paths[c.id]
             if c.id not in readers:
                 resources[c.id] = stack.enter_context(ExitStack())
                 readers[c.id] = Reader(resources[c.id], path)
             image = source_frame(readers[c.id], c, seq, n)
-            info = project.asset(c.asset).info
-            if info.rotation and path == root / project.asset(c.asset).path:
+            info = asset.info
+            if info.rotation and path == root / asset.path:
                 image = np.rot90(image, info.rotation // 90).copy()
             return image
 
