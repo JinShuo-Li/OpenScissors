@@ -40,6 +40,11 @@ class Store:
     def load(self) -> Project:
         return self._read().current
 
+    def document(self) -> Document:
+        """Return the current snapshot together with its undo and redo stacks."""
+        with self.lock:
+            return self._read()
+
     def _read(self, expected: int | None = None) -> Document:
         doc = Document.model_validate_json(self.path.read_bytes())
         if expected is not None and doc.current.revision != expected:

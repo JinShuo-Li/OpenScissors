@@ -27,6 +27,13 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("--width", type=int, default=1920)
     init.add_argument("--height", type=int, default=1080)
     commands.add_parser("schema", help="Print the JSON Schema for edit batches")
+    collect = commands.add_parser("gc", help="Evict unreferenced caches or durable media")
+    collect.add_argument("--dry-run", action="store_true", help="Report without deleting")
+    collect.add_argument(
+        "--durable",
+        action="store_true",
+        help="Also delete unreferenced motion-media files; referenced files stay",
+    )
     commands.add_parser("show", help="Print the current project without history")
     ingest = commands.add_parser("import", help="Probe and register a local asset")
     ingest.add_argument("asset_id")
@@ -147,6 +154,10 @@ def _execute(args: argparse.Namespace) -> dict:
             project = store.create(Project(sequences=[seq]))
         case "show":
             return store.load().model_dump(mode="json")
+        case "gc":
+            from .cache import gc
+
+            return gc(store, dry_run=args.dry_run, durable=args.durable)
         case "import":
             asset = probe(args.asset_id, args.path)
             project = store.commit(Register(asset=asset), expected=args.expected)

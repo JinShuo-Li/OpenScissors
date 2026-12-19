@@ -161,7 +161,7 @@ def resolve_nested(project, seq, root, cancelled=None):
     return Project(assets=assets, sequences=[flat], revision=project.revision), flat
 
 
-def render(
+def _render_impl(
     project: Project,
     sequence: str,
     output: Path | str,
@@ -340,3 +340,50 @@ def render(
             os.link(destination, output)
     report("finished", total)
     return p
+
+
+def render(
+    project: Project,
+    sequence: str,
+    output: Path | str,
+    *,
+    root: Path | str = ".",
+    window: FrameRange | None = None,
+    preview: bool = False,
+    stats: dict | None = None,
+    cancelled=None,
+    overwrite: bool = False,
+    progress=None,
+    _intermediate: bool = False,
+) -> Plan:
+    """Render through the active-job guard so GC protects live caches."""
+    if _intermediate:
+        return _render_impl(
+            project,
+            sequence,
+            output,
+            root=root,
+            window=window,
+            preview=preview,
+            stats=stats,
+            cancelled=cancelled,
+            overwrite=overwrite,
+            progress=progress,
+            _intermediate=True,
+        )
+    from .cache import active_job
+
+    with active_job(Path(root), "preview" if preview else "render"):
+        return _render_impl(
+            project,
+            sequence,
+            output,
+            root=root,
+            window=window,
+            preview=preview,
+            stats=stats,
+            cancelled=cancelled,
+            overwrite=overwrite,
+            progress=progress,
+            _intermediate=False,
+        )
