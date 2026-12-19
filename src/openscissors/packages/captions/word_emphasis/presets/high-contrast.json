@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Larger bold emphasis with a bright color and heavier outline for busy footage.",
+  "params": {"style_name": "WordEmphasis", "keywords": [], "case_sensitive": false, "whole_words": true, "max_highlights": 0},
+  "tokens": {"caption.emphasis_color": "#FFEB3B", "caption.emphasis_size": 56, "caption.emphasis_bold": true, "caption.outline_width": 4.0, "caption.shadow": 1.5}
+}

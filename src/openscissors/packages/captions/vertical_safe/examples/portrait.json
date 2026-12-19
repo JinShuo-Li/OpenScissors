@@ -1,0 +1,42 @@
+{
+  "description": "Portrait 1080x1920 sequence with a default caption style scaled by 0.9 and orientation-aware safe margins.",
+  "project": {
+    "assets": [
+      {"id": "cam", "path": "cam.mov", "duration": 10, "streams": ["video", "audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 1080,
+        "height": 1920,
+        "tracks": [
+          {"id": "V1", "kind": "video", "clips": [{"id": "v", "asset": "cam", "span": {"start": 0, "end": 240}}]},
+          {"id": "A1", "kind": "audio", "clips": [{"id": "a", "asset": "cam", "span": {"start": 0, "end": 240}}]}
+        ],
+        "cues": [
+          {"id": "cue-1", "span": {"start": 0, "end": 48}, "text": "Safe margins keep captions readable.", "style": "Default"}
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "captions.vertical_safe",
+    "preset": "portrait",
+    "instance": "safe-portrait",
+    "selection": {"sequence": "main"},
+    "inputs": {},
+    "params": {}
+  },
+  "expected": {
+    "orientation": "portrait",
+    "width": 1080,
+    "height": 1920,
+    "margin": 326,
+    "margin_x": 76,
+    "style_names": ["Default"],
+    "style_count": 1,
+    "modified_style_count": 1,
+    "fallback": false
+  }
+}

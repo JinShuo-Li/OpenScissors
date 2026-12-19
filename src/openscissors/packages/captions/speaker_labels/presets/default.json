@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Full-turn speaker labels at the top center with a 750 ms same-speaker merge gap.",
+  "params": {"style_name": "SpeakerLabel", "cue_prefix": "speaker", "label_template": "{speaker}", "labels": {}, "max_gap_ms": 750, "label_mode": "turn", "lead_ms": 1500, "source": "auto", "max_turns": 0},
+  "tokens": {}
+}

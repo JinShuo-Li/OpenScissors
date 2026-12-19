@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "One glossary callout, suitable for short clips or dense technical explanations.",
+  "params": {"style_name": "TerminologyCallout", "emphasis_style": "TermEmphasis", "cue_prefix": "term", "callout_template": "{term}: {definition}", "glossary": {}, "source": "auto", "max_callouts": 1, "repeat_terms": false, "emphasize": true, "case_sensitive": false, "whole_words": true, "max_gap_ms": 650, "max_duration_ms": 3600, "max_words": 10, "split_on_punctuation": true, "split_speakers": true},
+  "tokens": {}
+}

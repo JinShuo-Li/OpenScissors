@@ -1,0 +1,15 @@
+id = "captions.speaker_labels"
+version = "1.0.0"
+title = "Speaker labels"
+summary = "Group speaker turns from existing cue speakers or word/speech observations using a maximum turn gap and emit deterministic top-positioned speaker label cues with an editable style."
+intents = ["speaker labels", "name tags", "who is speaking", "dialogue labels", "turn labels"]
+selection = ["existing caption cues", "word or speech observations", "tracks or timeline range"]
+builder = "build.py"
+params = "params.py"
+providers = ["speaker-labels", "speech", "word-timestamps"]
+presets = ["default", "lead", "compact"]
+project_versions = [1]
+outputs = ["speaker label cues", "caption style", "turn metadata"]
+tokens = { caption = { label_font = "DejaVu Sans", label_color = "#FFE082", label_size = 32, label_margin = 48, label_bold = true, outline_color = "#000000", shadow_color = "#00000080", outline_width = 3.0, shadow = 1.0 } }
+cost = { class = "local", render = "text layout only", notes = "Groups cue or observation speakers into label cues; no media processing" }
+skill = "SKILL.md"

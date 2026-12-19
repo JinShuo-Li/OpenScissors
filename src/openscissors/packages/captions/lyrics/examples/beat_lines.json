@@ -1,0 +1,48 @@
+{
+  "description": "Two explicit lyric lines aligned to five synthetic beat observations with two beat intervals per line.",
+  "project": {
+    "assets": [
+      {"id": "cam", "path": "cam.mov", "duration": 10, "streams": ["video", "audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 1920,
+        "height": 1080,
+        "tracks": [
+          {"id": "V1", "kind": "video", "clips": [{"id": "v", "asset": "cam", "span": {"start": 0, "end": 240}}]},
+          {"id": "A1", "kind": "audio", "clips": [{"id": "a", "asset": "cam", "span": {"start": 0, "end": 240}}]}
+        ]
+      }
+    ],
+    "observations": [
+      {"id": "bt1", "kind": "beat", "asset": "cam", "start": "0"},
+      {"id": "bt2", "kind": "beat", "asset": "cam", "start": "1/2"},
+      {"id": "bt3", "kind": "beat", "asset": "cam", "start": "1"},
+      {"id": "bt4", "kind": "beat", "asset": "cam", "start": "3/2"},
+      {"id": "bt5", "kind": "beat", "asset": "cam", "start": "2"}
+    ]
+  },
+  "request": {
+    "component": "captions.lyrics",
+    "preset": "default",
+    "instance": "lyrics-main",
+    "selection": {"sequence": "main"},
+    "inputs": {
+      "lines": ["Hold the light", "Sing it twice"]
+    },
+    "params": {}
+  },
+  "expected": {
+    "cue_count": 2,
+    "line_count": 2,
+    "missing_line_count": 0,
+    "style_names": ["Lyrics"],
+    "line_source": "inputs.lines",
+    "timing_source": "beat_observations",
+    "beat_count": 5,
+    "beats_per_line": 2,
+    "fallback": false
+  }
+}

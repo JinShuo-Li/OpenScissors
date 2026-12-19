@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced lyric timing: two beat intervals per line from explicit lines or existing caption text.",
+  "params": {"style_name": "Lyrics", "cue_prefix": "lyric", "beats_per_line": 2, "source": "auto", "max_gap_ms": 700, "max_duration_ms": 4000, "max_words": 12, "split_on_punctuation": true, "split_speakers": true},
+  "tokens": {}
+}

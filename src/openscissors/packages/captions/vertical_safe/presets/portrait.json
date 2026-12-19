@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Portrait video margins with a stronger vertical boost and slightly smaller type for social safe zones.",
+  "params": {"style_names": [], "side_fraction": 0.07, "vertical_fraction": 0.08, "vertical_boost": 0.09, "scale": 0.9},
+  "tokens": {}
+}

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Every matched term occurrence can produce a callout, up to the 1000-callout ceiling.",
+  "params": {"style_name": "TerminologyCallout", "emphasis_style": "TermEmphasis", "cue_prefix": "term", "callout_template": "{term} - {definition}", "glossary": {}, "source": "auto", "max_callouts": 1000, "repeat_terms": true, "emphasize": true, "case_sensitive": false, "whole_words": true, "max_gap_ms": 700, "max_duration_ms": 4000, "max_words": 12, "split_on_punctuation": true, "split_speakers": true},
+  "tokens": {"caption.term_size": 28}
+}

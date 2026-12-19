@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Show each label only during the leading two seconds of a speaker turn.",
+  "params": {"style_name": "SpeakerLabel", "cue_prefix": "speaker", "label_template": "{speaker}", "labels": {}, "max_gap_ms": 750, "label_mode": "lead", "lead_ms": 2000, "source": "auto", "max_turns": 0},
+  "tokens": {}
+}

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Fast one-beat line changes with shorter observation grouping for punchy hooks.",
+  "params": {"style_name": "LyricsHook", "cue_prefix": "lyric", "beats_per_line": 1, "source": "auto", "max_gap_ms": 450, "max_duration_ms": 2400, "max_words": 6, "split_on_punctuation": true, "split_speakers": true},
+  "tokens": {"caption.lyrics_size": 48, "caption.lyrics_margin": 80}
+}

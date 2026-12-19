@@ -1,0 +1,15 @@
+id = "captions.word_emphasis"
+version = "1.0.0"
+title = "Word emphasis"
+summary = "Highlight matching keywords inside existing caption cues with a generated, editable emphasis style while preserving cue text and all unowned styles and cues."
+intents = ["emphasize words", "highlight keywords", "caption emphasis", "pop words", "keyword highlight"]
+selection = ["existing caption cues", "timeline range", "keywords input"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "high-contrast", "subtle"]
+project_versions = [1]
+outputs = ["cue emphasis ranges", "caption style", "highlight metadata"]
+tokens = { caption = { emphasis_font = "DejaVu Sans", emphasis_color = "#FFE082", emphasis_size = 52, emphasis_margin = 28, emphasis_bold = true, outline_color = "#000000", shadow_color = "#00000080", outline_width = 3.0, shadow = 1.0 } }
+cost = { class = "local", render = "text layout only", notes = "Modifies cue emphasis ranges and a caption style; no media processing" }
+skill = "SKILL.md"

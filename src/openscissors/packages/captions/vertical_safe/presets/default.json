@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced six-percent side insets and eight-percent vertical insets with a four-percent portrait boost.",
+  "params": {"style_names": [], "side_fraction": 0.06, "vertical_fraction": 0.08, "vertical_boost": 0.04, "scale": 1.0},
+  "tokens": {}
+}

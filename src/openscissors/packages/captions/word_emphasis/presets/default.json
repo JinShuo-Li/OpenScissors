@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced keyword emphasis using the manifest caption tokens.",
+  "params": {"style_name": "WordEmphasis", "keywords": [], "case_sensitive": false, "whole_words": true, "max_highlights": 0},
+  "tokens": {}
+}

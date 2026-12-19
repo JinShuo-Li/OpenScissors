@@ -1,0 +1,15 @@
+id = "captions.terminology"
+version = "1.0.0"
+title = "Terminology callouts"
+summary = "Match glossary terms in existing caption cues or word/speech observations, emit optional top-positioned definition callouts and optional inline term emphasis while preserving unowned cues and styles."
+intents = ["terminology callouts", "glossary definitions", "explain terms", "technical captions", "term highlight"]
+selection = ["existing caption cues", "word or speech observations", "tracks or timeline range", "glossary input"]
+builder = "build.py"
+params = "params.py"
+providers = ["word-timestamps", "speech"]
+presets = ["default", "single", "unlimited"]
+project_versions = [1]
+outputs = ["definition callout cues", "term emphasis ranges", "caption styles", "glossary metadata"]
+tokens = { caption = { term_font = "DejaVu Sans", term_color = "#FFFFFF", term_size = 30, term_margin = 44, term_bold = true, term_emphasis_font = "DejaVu Sans", term_emphasis_color = "#FFE082", term_emphasis_size = 52, term_emphasis_margin = 28, term_emphasis_bold = true, outline_color = "#000000", shadow_color = "#00000080", outline_width = 3.0, shadow = 1.0 } }
+cost = { class = "local", render = "text layout only", notes = "Adds callout cues and optional emphasis ranges using a generated caption style; no media processing" }
+skill = "SKILL.md"

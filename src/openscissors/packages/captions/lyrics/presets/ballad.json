@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Long four-beat lines with roomier observation grouping for slow ballads.",
+  "params": {"style_name": "Lyrics", "cue_prefix": "lyric", "beats_per_line": 4, "source": "auto", "max_gap_ms": 900, "max_duration_ms": 5500, "max_words": 14, "split_on_punctuation": true, "split_speakers": true},
+  "tokens": {"caption.lyrics_size": 60, "caption.lyrics_margin": 108}
+}

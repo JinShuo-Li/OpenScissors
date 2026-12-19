@@ -1,0 +1,15 @@
+id = "captions.vertical_safe"
+version = "1.0.0"
+title = "Vertical-safe caption margins"
+summary = "Compute side and vertical safe margins from sequence dimensions and orientation, then apply margin, margin_x and optional size scaling to selected caption styles while preserving cues and unowned style fields."
+intents = ["safe margins", "vertical captions", "portrait captions", "caption safe area", "title safe"]
+selection = ["caption styles", "sequence dimensions and orientation"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "portrait", "compact"]
+project_versions = [1]
+outputs = ["caption style margins", "caption style size scaling", "safe-area metadata"]
+tokens = {}
+cost = { class = "local", render = "text layout only", notes = "Updates existing caption style fields; no media processing" }
+skill = "SKILL.md"

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Short merge gap and smaller top-center labels for densely edited interviews.",
+  "params": {"style_name": "SpeakerLabelCompact", "cue_prefix": "speaker", "label_template": "{speaker}", "labels": {}, "max_gap_ms": 450, "label_mode": "turn", "lead_ms": 1500, "source": "auto", "max_turns": 0},
+  "tokens": {"caption.label_size": 26, "caption.label_margin": 32, "caption.label_color": "#FFFFFF"}
+}

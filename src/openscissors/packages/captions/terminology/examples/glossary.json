@@ -1,0 +1,47 @@
+{
+  "description": "Two glossary callouts with inline term emphasis inside existing synthetic caption cues.",
+  "project": {
+    "assets": [
+      {"id": "cam", "path": "cam.mov", "duration": 10, "streams": ["video", "audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 1920,
+        "height": 1080,
+        "tracks": [
+          {"id": "V1", "kind": "video", "clips": [{"id": "v", "asset": "cam", "span": {"start": 0, "end": 240}}]},
+          {"id": "A1", "kind": "audio", "clips": [{"id": "a", "asset": "cam", "span": {"start": 0, "end": 240}}]}
+        ],
+        "cues": [
+          {"id": "cue-1", "span": {"start": 0, "end": 48}, "text": "Our API handles requests quickly.", "style": "Default", "speaker": "Host"},
+          {"id": "cue-2", "span": {"start": 60, "end": 108}, "text": "The cache keeps responses warm.", "style": "Default", "speaker": "Host"}
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "captions.terminology",
+    "preset": "default",
+    "instance": "glossary-tech",
+    "selection": {"sequence": "main"},
+    "inputs": {
+      "glossary": {
+        "API": "Application Programming Interface",
+        "cache": "A fast temporary store"
+      }
+    },
+    "params": {}
+  },
+  "expected": {
+    "callout_count": 2,
+    "cue_count": 2,
+    "match_count": 2,
+    "emphasis_count": 2,
+    "style_names": ["TerminologyCallout", "TermEmphasis"],
+    "source_cue_ids": ["cue-1", "cue-2"],
+    "unmatched_terms": [],
+    "fallback": false
+  }
+}

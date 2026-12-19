@@ -1,0 +1,39 @@
+{
+  "description": "Keyword highlighting inside existing synthetic caption cues with source words and a surviving unmatched cue.",
+  "project": {
+    "assets": [
+      {"id": "cam", "path": "cam.mov", "duration": 10, "streams": ["video", "audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 1920,
+        "height": 1080,
+        "tracks": [
+          {"id": "V1", "kind": "video", "clips": [{"id": "v", "asset": "cam", "span": {"start": 0, "end": 240}}]},
+          {"id": "A1", "kind": "audio", "clips": [{"id": "a", "asset": "cam", "span": {"start": 0, "end": 240}}]}
+        ],
+        "cues": [
+          {"id": "cue-1", "span": {"start": 0, "end": 48}, "text": "The new NASA team ships fast.", "style": "Default", "speaker": "Host"},
+          {"id": "cue-2", "span": {"start": 60, "end": 108}, "text": "Weather update at noon.", "style": "Default", "speaker": "Host"}
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "captions.word_emphasis",
+    "preset": "default",
+    "instance": "emphasis-news",
+    "selection": {"sequence": "main"},
+    "inputs": {"keywords": ["NASA", "fast"]},
+    "params": {}
+  },
+  "expected": {
+    "matched_cues": 1,
+    "match_count": 2,
+    "style_names": ["WordEmphasis"],
+    "unmatched_keywords": [],
+    "fallback": false
+  }
+}

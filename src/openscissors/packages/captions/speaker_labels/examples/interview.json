@@ -1,0 +1,45 @@
+{
+  "description": "Three speaker turns from existing cue speaker fields with a display label override.",
+  "project": {
+    "assets": [
+      {"id": "cam", "path": "cam.mov", "duration": 10, "streams": ["video", "audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 1920,
+        "height": 1080,
+        "tracks": [
+          {"id": "V1", "kind": "video", "clips": [{"id": "v", "asset": "cam", "span": {"start": 0, "end": 240}}]},
+          {"id": "A1", "kind": "audio", "clips": [{"id": "a", "asset": "cam", "span": {"start": 0, "end": 240}}]}
+        ],
+        "cues": [
+          {"id": "cue-a", "span": {"start": 0, "end": 24}, "text": "Hello there.", "style": "Default", "speaker": "Host"},
+          {"id": "cue-b", "span": {"start": 28, "end": 48}, "text": "Welcome back.", "style": "Default", "speaker": "Host"},
+          {"id": "cue-c", "span": {"start": 60, "end": 72}, "text": "Thanks for having me.", "style": "Default", "speaker": "Guest"},
+          {"id": "cue-d", "span": {"start": 74, "end": 96}, "text": "Great to be here.", "style": "Default", "speaker": "Guest"},
+          {"id": "cue-e", "span": {"start": 120, "end": 144}, "text": "Let us begin.", "style": "Default", "speaker": "Host"}
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "captions.speaker_labels",
+    "preset": "default",
+    "instance": "speaker-interview",
+    "selection": {"sequence": "main"},
+    "inputs": {"labels": {"Host": "Interviewer"}},
+    "params": {}
+  },
+  "expected": {
+    "turn_count": 3,
+    "label_count": 3,
+    "cue_count": 3,
+    "style_names": ["SpeakerLabel"],
+    "source_mode": "cues",
+    "speakers": ["Guest", "Host"],
+    "label_texts": {"Host": "Interviewer", "Guest": "Guest"},
+    "fallback": false
+  }
+}

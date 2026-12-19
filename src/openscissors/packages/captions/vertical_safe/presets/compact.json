@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Tighter safe margins and compact type for dense mobile layouts.",
+  "params": {"style_names": [], "side_fraction": 0.05, "vertical_fraction": 0.06, "vertical_boost": 0.03, "scale": 0.85},
+  "tokens": {}
+}

@@ -1,0 +1,15 @@
+id = "captions.lyrics"
+version = "1.0.0"
+title = "Beat-aligned lyrics"
+summary = "Turn explicit lyric lines or existing caption/observation text into beat-aligned lyric caption cues using beat observations or explicit beats/spans, managing a generated Lyrics style and preserving unowned cues and styles."
+intents = ["lyrics", "song captions", "beat aligned lyrics", "karaoke lines", "music subtitles"]
+selection = ["beat observations", "caption cues or speech observations", "tracks or timeline range", "lyrics input"]
+builder = "build.py"
+params = "params.py"
+providers = ["beat-grid", "word-timestamps", "speech"]
+presets = ["default", "hook", "ballad"]
+project_versions = [1]
+outputs = ["lyric caption cues", "caption style", "beat alignment metadata"]
+tokens = { caption = { lyrics_font = "DejaVu Sans", lyrics_color = "#FFFFFF", lyrics_size = 56, lyrics_margin = 96, lyrics_bold = true, outline_color = "#000000", shadow_color = "#00000080", outline_width = 4.0, shadow = 1.5 } }
+cost = { class = "local", render = "text layout only", notes = "Generates lyric cues aligned to beat observations or explicit timing inputs; burns through libass" }
+skill = "SKILL.md"

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Same-size emphasis that relies on weight and a warm tint without growing the line.",
+  "params": {"style_name": "WordEmphasis", "keywords": [], "case_sensitive": false, "whole_words": true, "max_highlights": 0},
+  "tokens": {"caption.emphasis_color": "#FFF3C4", "caption.emphasis_size": 48, "caption.emphasis_bold": true, "caption.outline_width": 2.5}
+}

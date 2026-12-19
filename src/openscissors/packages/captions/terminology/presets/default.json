@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced glossary callouts: first occurrence per term, up to three callouts, inline emphasis enabled.",
+  "params": {"style_name": "TerminologyCallout", "emphasis_style": "TermEmphasis", "cue_prefix": "term", "callout_template": "{term}: {definition}", "glossary": {}, "source": "auto", "max_callouts": 3, "repeat_terms": false, "emphasize": true, "case_sensitive": false, "whole_words": true, "max_gap_ms": 700, "max_duration_ms": 4000, "max_words": 12, "split_on_punctuation": true, "split_speakers": true},
+  "tokens": {}
+}
