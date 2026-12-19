@@ -1,10 +1,16 @@
 """Project-bound stdio bridge. No shell, script evaluation or network listener."""
 
+import copy
+import json
+import math
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
+from pathlib import Path
 from threading import Event, Lock
 from typing import Any, Literal
 from uuid import uuid4
 
+from filelock import FileLock
 from mcp.server.fastmcp import FastMCP
 
 from . import delivery, interchange, packaging, player, workers
@@ -26,6 +32,19 @@ from .media import render as export
 from .multicam import Multicam, sync
 from .observations import query_observations, timeline_observations
 from .providers import available_providers
+from .scene import patch as scene_patch
+from .scene import remotion as scene_remotion
+from .scene import render as scene_render
+from .scene import schema as scene_schema
+from .scene.evaluate import SceneEvaluator
+from .scoring import audio_io as scoring_audio_io
+from .scoring import clock as scoring_clock
+from .scoring import exercises as scoring_exercises
+from .scoring import instruments as scoring_instruments
+from .scoring import models as scoring_models
+from .scoring import one_clock as scoring_one_clock
+from .scoring import performance as scoring_performance
+from .scoring import render as scoring_render
 from .skills import get_skill, list_skills
 from .store import ConflictError, Store
 from .timing import FrameRange
@@ -64,6 +83,7 @@ def serve(store: Store):
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="openscissors")
     tasks = {}
     guard = Lock()
+    instrument_index = scoring_instruments.build_default_index()
 
     def local(name):
         path = (root / name).resolve()
@@ -88,6 +108,230 @@ def serve(store: Store):
                     if lut := clip.picture.grade.lut:
                         local(lut)
 
+    def scene_target(spec: str, base: Path) -> tuple[Any, Path]:
+        if not isinstance(spec, str) or not spec:
+            raise ValueError("Scene path or id is required")
+        candidates = [(base / spec).resolve()]
+        root_candidate = (root / spec).resolve()
+        if root_candidate not in candidates:
+            candidates.append(root_candidate)
+        for candidate in candidates:
+            if not candidate.is_relative_to(root):
+                raise ValueError("Expected a path inside the project directory")
+            if candidate.is_file():
+                return scene_schema.load_scene(candidate), candidate
+        registry = scene_schema.SceneRegistry([base])
+        matches = [
+            item for item in registry.scan() if item.id == spec and item.error is None
+        ]
+        if not matches:
+            raise FileNotFoundError(f"Scene not found: {spec}")
+        if len(matches) > 1:
+            raise ValueError(f"Ambiguous scene ID: {spec}")
+        path = (base / matches[0].path).resolve()
+        return scene_schema.load_scene(path), path
+
+    def scene_render_payload(result) -> dict[str, Any]:
+        return {
+            "output": str(result.path),
+            "kind": result.kind,
+            "frames": result.frames,
+            "width": result.width,
+            "height": result.height,
+            "fps": str(result.fps),
+            "alpha": result.alpha,
+            "codec": result.codec,
+            "bytes": result.bytes,
+            "files": list(result.files),
+            "warnings": list(result.warnings),
+            "report": result.report,
+        }
+
+    def reject_json_constant(value: str) -> Any:
+        raise ValueError(f"Non-finite JSON value is not allowed: {value}")
+
+    def patch_json_document(document: Any, path: str, value: Any) -> None:
+        tokens = scene_patch.parse_path(path)
+        node = document
+        for token in tokens[:-1]:
+            if isinstance(token, int):
+                if not isinstance(node, list) or token < 0 or token >= len(node):
+                    raise ValueError(f"Index {token} is out of range")
+                node = node[token]
+            else:
+                if not isinstance(node, dict) or token not in node:
+                    raise ValueError(f"Unknown field: {token}")
+                node = node[token]
+        last = tokens[-1]
+        if isinstance(last, int):
+            if not isinstance(node, list) or last < 0 or last >= len(node):
+                raise ValueError(f"Index {last} is out of range")
+            node[last] = copy.deepcopy(value)
+        else:
+            if not isinstance(node, dict) or last not in node:
+                raise ValueError(f"Unknown field: {last}")
+            node[last] = copy.deepcopy(value)
+
+    def load_score_source(opts: dict[str, Any]) -> tuple[Any, Any, dict[str, Any]]:
+        score_value = opts.get("score")
+        exercise = opts.get("exercise")
+        performance_value = opts.get("performance")
+        if score_value is not None and exercise is not None:
+            raise ValueError("Specify either score or exercise, not both")
+        if score_value is not None:
+            if not isinstance(score_value, str) or not score_value:
+                raise ValueError("Score path must be a project-relative string")
+            score_path = local(score_value)
+            if not score_path.is_file():
+                raise FileNotFoundError(f"Score file not found: {score_value}")
+            score = scoring_models.Score.model_validate(
+                json.loads(
+                    score_path.read_text(encoding="utf8"),
+                    parse_constant=reject_json_constant,
+                )
+            )
+            default_performance = scoring_models.Performance(
+                id=f"perf-{score.id}", score_id=score.id
+            )
+            meta: dict[str, Any] = {
+                "kind": "score",
+                "score": str(score_path.relative_to(root)),
+            }
+        else:
+            name = exercise if exercise is not None else "dry-piano"
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("exercise must be a nonempty string")
+            normalized = name.strip().lower()
+            if normalized == "one-clock":
+                score = scoring_one_clock.build_original_score()
+                default_performance = scoring_performance.generate_performance(
+                    score, performance_id="perf-one-clock"
+                )
+            else:
+                builders = {
+                    "dry-piano": scoring_exercises.build_dry_piano_cue,
+                    "dry-piano-cue": scoring_exercises.build_dry_piano_cue,
+                    "string-phrase": scoring_exercises.build_string_phrase,
+                    "drum-pattern": scoring_exercises.build_drum_pattern,
+                    "loop-bars": scoring_exercises.build_loop_bars,
+                }
+                builder = builders.get(normalized)
+                if builder is None:
+                    raise ValueError(f"Unknown scoring exercise: {name}")
+                score, default_performance = builder()
+            meta = {"kind": "exercise", "exercise": normalized}
+        if performance_value is not None:
+            if not isinstance(performance_value, str) or not performance_value:
+                raise ValueError("Performance path must be a project-relative string")
+            performance_path = local(performance_value)
+            if not performance_path.is_file():
+                raise FileNotFoundError(
+                    f"Performance file not found: {performance_value}"
+                )
+            performance = scoring_models.Performance.model_validate(
+                json.loads(
+                    performance_path.read_text(encoding="utf8"),
+                    parse_constant=reject_json_constant,
+                )
+            )
+            if performance.score_id != score.id:
+                raise ValueError("Performance score_id does not match the selected score")
+            meta["performance"] = str(performance_path.relative_to(root))
+        else:
+            performance = default_performance
+        return score, performance, meta
+
+    def rational_option(opts: dict[str, Any], key: str):
+        value = opts.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            raise ValueError(f"Scoring option {key} must be a rational string or number")
+        try:
+            return Fraction(str(value).strip())
+        except (ValueError, ZeroDivisionError) as exc:
+            raise ValueError(f"Invalid rational scoring option {key}: {value!r}") from exc
+
+    def score_int_option(
+        opts: dict[str, Any], key: str, default=None, *, minimum=None
+    ):
+        value = opts.get(key, default)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"Scoring option {key} must be an integer")
+        if minimum is not None and value < minimum:
+            raise ValueError(f"Scoring option {key} must be at least {minimum}")
+        return value
+
+    def score_plan_from_options(score: Any, performance: Any, opts: dict[str, Any]):
+        include_worker = opts.get("include_worker", True)
+        if not isinstance(include_worker, bool):
+            raise ValueError("Scoring option include_worker must be a boolean")
+        plan_id = opts.get("plan_id")
+        if plan_id is not None and (not isinstance(plan_id, str) or not plan_id):
+            raise ValueError("Scoring option plan_id must be a nonempty string")
+        worker_buffer = score_int_option(opts, "worker_buffer", minimum=16)
+        return scoring_render.build_render_plan(
+            score,
+            performance,
+            plan_id=plan_id or f"plan-{score.id}",
+            fps=rational_option(opts, "fps"),
+            sample_rate=score_int_option(opts, "sample_rate", minimum=1),
+            resolution=score_int_option(opts, "resolution", minimum=1),
+            start_sample=score_int_option(opts, "start_sample", minimum=0),
+            end_sample=score_int_option(opts, "end_sample", minimum=1),
+            start_position=rational_option(opts, "start_position"),
+            end_position=rational_option(opts, "end_position"),
+            preroll_samples=score_int_option(opts, "preroll_samples", minimum=0),
+            include_worker=include_worker,
+            worker_buffer_size=worker_buffer if worker_buffer is not None else 256,
+        )
+
+    def score_plan_summary(plan: Any) -> dict[str, Any]:
+        return {
+            "plan_id": plan.id,
+            "score_id": plan.score_id,
+            "performance_id": plan.performance_id,
+            "sample_rate": plan.sample_rate,
+            "fps": str(plan.fps),
+            "resolution": plan.resolution,
+            "cue_length_samples": plan.cue_length_samples,
+            "start_sample": plan.start_sample,
+            "end_sample": plan.end_sample,
+            "preroll_start_sample": plan.preroll_start_sample,
+            "expanded_length": str(plan.expanded_length),
+            "events": len(plan.events),
+            "instruments": [
+                {
+                    "voice": item.voice,
+                    "instrument": item.instrument,
+                    "engine": item.engine,
+                    "source": item.source,
+                    "available": item.available,
+                    "unavailable_articulations": list(
+                        item.unavailable_articulations
+                    ),
+                }
+                for item in plan.instruments
+            ],
+            "seek": plan.seek.model_dump(mode="json"),
+            "missing_packs": list(plan.missing_packs),
+            "substitutions": [
+                item.model_dump(mode="json") for item in plan.substitutions
+            ],
+            "nondeterministic": list(plan.nondeterministic),
+            "worker": plan.worker.model_dump(mode="json") if plan.worker else None,
+            "diagnostics": [item.model_dump(mode="json") for item in plan.diagnostics],
+            "stems": [item.model_dump(mode="json") for item in plan.stems],
+            "bus_timing": [item.model_dump(mode="json") for item in plan.bus_timing],
+            "compensations": [
+                item.model_dump(mode="json") for item in plan.compensations
+            ],
+            "session_id": plan.session.id,
+            "session_buses": len(plan.session.buses),
+        }
+
     @app.tool()
     def discover(
         operation: str | None = None,
@@ -97,7 +341,8 @@ def serve(store: Store):
         skill: str | None = None,
         brand: str | None = None,
     ) -> dict[str, Any]:
-        """List edit operations, components and editorial Skills, or fetch one operation schema, component detail (schema, presets, examples, Skill and cost on demand), workflow Skill body or brand pack."""
+        """List edit operations, components, editorial Skills and motion/scoring inventories, or fetch one operation schema, component detail (schema, presets, examples, Skill and cost on demand), workflow Skill body or brand pack."""
+        scene_inventory = scene_remotion.load_inventory()
         base = {
             "operations": _schema(operation),
             "time": "Half-open sequence frames, rational source seconds",
@@ -131,6 +376,45 @@ def serve(store: Store):
                 "format": packaging.RELEASE_FORMAT,
                 "archives": sorted(packaging.ARCHIVE_FORMATS),
             },
+            "motion": {
+                "scene_schema_version": scene_schema.SCHEMA_VERSION,
+                "remotion": {
+                    "pinned_version": scene_remotion.REMOTION_VERSION,
+                    "inventory_id": scene_inventory.get("inventory_id"),
+                    "pinned_release": scene_inventory.get("pinned_release"),
+                    "counts": scene_remotion.inventory_counts(scene_inventory),
+                    "families": sorted(scene_inventory["families"]),
+                    "surfaces": list(scene_inventory["surfaces"]),
+                    "exclusions": list(scene_inventory.get("exclusions", [])),
+                },
+            },
+            "scoring": {
+                "formats": {
+                    "score": "openscissors.score/1",
+                    "performance": "openscissors.performance/1",
+                    "render_plan": "openscissors.scoring.render_plan/1",
+                    "session": "openscissors.scoring.session/1",
+                    "document": "openscissors.scoring.document/1",
+                    "render_report": "openscissors.scoring.render_report/1",
+                    "worker_protocol": "openscissors.scoring.audio-worker/1",
+                    "adapter_protocol": scoring_instruments.ADAPTER_PROTOCOL,
+                },
+                "instruments": instrument_index.summary(),
+                "exercises": scoring_exercises.exercise_catalog(),
+                "one_clock": {
+                    "bars": scoring_one_clock.ORIGINAL_BARS,
+                    "fps": str(scoring_one_clock.FPS),
+                    "sample_rate": scoring_one_clock.SAMPLE_RATE,
+                    "bpm": str(scoring_one_clock.BPM),
+                    "bar9_frame": scoring_one_clock.BAR9_FRAME,
+                    "bar9_sample": scoring_one_clock.BAR9_SAMPLE,
+                    "cut_shift_frames": scoring_one_clock.CUT_SHIFT_FRAMES,
+                    "new_hit_frame": scoring_one_clock.NEW_HIT_FRAME,
+                    "new_hit_sample": scoring_one_clock.NEW_HIT_SAMPLE,
+                    "endpoint_frame": scoring_one_clock.ENDPOINT_FRAME,
+                    "endpoint_sample": scoring_one_clock.ENDPOINT_SAMPLE,
+                },
+            },
         }
         if component:
             detail = get_component(component, root, include)
@@ -162,13 +446,17 @@ def serve(store: Store):
             "components",
             "instances",
             "handles",
+            "scenes",
+            "remotion",
+            "score",
+            "instruments",
             "search",
         ] = "project",
         sequence: str = "main",
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index or inspects one entry/coverage."""
         project = store.load()
         opts = options or {}
         if kind == "branches":
@@ -249,6 +537,438 @@ def serve(store: Store):
                 clip_id=opts.get("clip_id"),
                 asset_id=opts.get("asset_id"),
             )
+        elif kind == "scenes":
+            action = opts.get("action", "list")
+            directory = opts.get("directory", ".")
+            if not isinstance(directory, str):
+                raise ValueError("Scene directory must be a project-relative path")
+            base = local(directory)
+            if not base.is_dir():
+                raise NotADirectoryError(f"Scene directory does not exist: {directory}")
+            registry = scene_schema.SceneRegistry([base])
+            if action == "folders":
+                data = {"folders": registry.folders()}
+            elif action == "list":
+                data = {
+                    "directory": str(base.relative_to(root)),
+                    "scenes": [item.model_dump(mode="json") for item in registry.scan()],
+                    "folders": registry.folders(),
+                }
+            elif action in ("show", "inspect", "metadata"):
+                spec = opts.get("scene")
+                if not isinstance(spec, str) or not spec:
+                    raise ValueError("Scene selection requires a scene path or id")
+                scene_obj, scene_file = scene_target(spec, base)
+                props = opts.get("props")
+                if props is not None and not isinstance(props, dict):
+                    raise ValueError("Scene props must be a JSON object")
+                resolved = scene_schema.resolve_props(scene_obj, props)
+                effective = scene_schema.effective_metadata(scene_obj, resolved).model_dump(
+                    mode="json"
+                )
+                relative = str(scene_file.relative_to(root))
+                if action == "metadata":
+                    data = {
+                        "scene": relative,
+                        "metadata": scene_patch.scene_metadata_report(scene_obj),
+                        "effective_metadata": effective,
+                        "resolved_props": resolved,
+                    }
+                elif action == "inspect":
+                    path_spec = opts.get("path")
+                    if not isinstance(path_spec, str) or not path_spec:
+                        raise ValueError("Scene inspection requires a property path")
+                    data = {
+                        "scene": relative,
+                        "path": path_spec,
+                        "value": scene_patch.inspect_scene(scene_obj, path_spec),
+                        "effective_metadata": effective,
+                    }
+                else:
+                    data = {
+                        "scene": scene_patch.inspect_scene(scene_obj),
+                        "scene_path": relative,
+                        "effective_metadata": effective,
+                        "resolved_props": resolved,
+                    }
+            else:
+                raise ValueError(
+                    "Scene query action must be list, folders, show, inspect or metadata"
+                )
+        elif kind == "remotion":
+            action = opts.get("action", "inventory")
+            if action == "inventory":
+                mode = opts.get("mode")
+                if mode is not None and mode not in ("native", "managed", "frozen", "missing"):
+                    raise ValueError("Remotion mode must be native, managed, frozen or missing")
+                claimed = opts.get("claimed")
+                if claimed is not None and not isinstance(claimed, bool):
+                    raise ValueError("Remotion claimed filter must be a boolean")
+                for key in ("family", "surface", "status", "search"):
+                    if opts.get(key) is not None and not isinstance(opts.get(key), str):
+                        raise ValueError(f"Remotion {key} filter must be a string")
+                needle = opts.get("search", search)
+                rows = scene_remotion.inventory_query(
+                    family=opts.get("family"),
+                    surface=opts.get("surface"),
+                    execution_mode=mode,
+                    evidence_status=opts.get("status"),
+                    coverage_claimed=claimed,
+                    search=needle or None,
+                )
+                inventory = scene_remotion.load_inventory()
+                data = {
+                    "inventory_id": inventory.get("inventory_id"),
+                    "pinned_version": scene_remotion.REMOTION_VERSION,
+                    "counts": scene_remotion.inventory_counts(inventory),
+                    "count": len(rows),
+                    "items": rows,
+                }
+            elif action == "report":
+                data = scene_remotion.inventory_report()
+            elif action == "inspect":
+                directory = opts.get("directory", ".")
+                entry = opts.get("entry", "index.tsx")
+                if not isinstance(directory, str) or not isinstance(entry, str):
+                    raise ValueError("Remotion directory and entry must be strings")
+                project_dir = local(directory)
+                if not project_dir.is_dir():
+                    raise NotADirectoryError(
+                        f"Remotion project directory does not exist: {directory}"
+                    )
+                props = opts.get("props")
+                if props is not None and not isinstance(props, dict):
+                    raise ValueError("Remotion props must be a JSON object")
+                info = scene_remotion.inspect_project(project_dir, entry=entry, props=props)
+                data = {
+                    **info,
+                    "project": str(project_dir.relative_to(root)),
+                    "trusted": scene_remotion.is_trusted(project_dir, entry=entry),
+                }
+            else:
+                raise ValueError("Remotion query action must be inventory, report or inspect")
+        elif kind == "score":
+            score, performance, source_meta = load_score_source(opts)
+            action = opts.get("action", "summary")
+            fps = rational_option(opts, "fps") or Fraction(30)
+            sample_rate = score_int_option(opts, "sample_rate", minimum=1) or 48000
+            if action == "summary":
+                data = {
+                    "source": source_meta,
+                    "score": {
+                        "format": score.format,
+                        "id": score.id,
+                        "title": score.title,
+                        "composer": score.composer,
+                        "key": score.key.model_dump(mode="json"),
+                        "meter": score.meter.model_dump(mode="json"),
+                        "tempo": score.tempo.model_dump(mode="json"),
+                        "length": str(score.length),
+                        "bars": score.total_bars(),
+                        "voices": [
+                            {
+                                "id": voice.id,
+                                "name": voice.name,
+                                "instrument": voice.instrument,
+                                "clef": voice.clef,
+                                "staff": voice.staff,
+                                "notes": len(voice.notes),
+                            }
+                            for voice in score.voices
+                        ],
+                        "chords": len(score.chords),
+                        "dynamics": len(score.dynamics),
+                        "sections": len(score.sections),
+                        "motifs": len(score.motifs),
+                        "repeats": len(score.repeats),
+                    },
+                    "clock": score.clock_summary(fps=fps, sample_rate=sample_rate),
+                    "performance": scoring_performance.performance_summary(
+                        score, performance
+                    ),
+                }
+            elif action == "show":
+                data = {
+                    "source": source_meta,
+                    "score": score.model_dump(mode="json"),
+                    "performance": performance.model_dump(mode="json"),
+                }
+            elif action == "voices":
+                data = {
+                    "source": source_meta,
+                    "voices": [
+                        {
+                            "id": voice.id,
+                            "name": voice.name,
+                            "instrument": voice.instrument,
+                            "staff": voice.staff,
+                            "clef": voice.clef,
+                            "percussion": voice.percussion,
+                            "drum_kit": voice.drum_kit,
+                            "transposition": voice.transposition.model_dump(mode="json"),
+                            "notes": len(voice.notes),
+                        }
+                        for voice in score.voices
+                    ],
+                }
+            elif action == "voice":
+                voice_id = opts.get("voice")
+                if not isinstance(voice_id, str) or not voice_id:
+                    raise ValueError("Score voice query requires options.voice")
+                voice = score.voice(voice_id)
+                data = {
+                    "source": source_meta,
+                    "voice": voice.model_dump(mode="json"),
+                    "note_count": len(voice.notes),
+                }
+            elif action == "notes":
+                voices_option = opts.get("voice", opts.get("voices"))
+                if voices_option is None:
+                    voice_filter = None
+                elif isinstance(voices_option, str) and voices_option:
+                    voice_filter = (voices_option,)
+                elif isinstance(voices_option, list) and all(
+                    isinstance(item, str) and item for item in voices_option
+                ):
+                    voice_filter = tuple(voices_option)
+                else:
+                    raise ValueError(
+                        "Score notes filter voice must be a string or list of strings"
+                    )
+                if voice_filter is not None:
+                    for voice_id in voice_filter:
+                        score.voice(voice_id)
+                note_id = opts.get("note")
+                bar = score_int_option(opts, "bar", minimum=0)
+                start = rational_option(opts, "start")
+                end = rational_option(opts, "end")
+                if start is not None and start < 0:
+                    raise ValueError("Score note selection start cannot be negative")
+                if end is not None and end < 0:
+                    raise ValueError("Score note selection end cannot be negative")
+                if start is not None and end is not None and end <= start:
+                    raise ValueError("Score note selection end must be greater than start")
+                if note_id is not None:
+                    if not isinstance(note_id, str) or not note_id:
+                        raise ValueError("Score note selection id must be a nonempty string")
+                    voice_obj, note_obj = score.note(note_id)
+                    rows = (
+                        []
+                        if voice_filter is not None and voice_obj.id not in voice_filter
+                        else [(voice_obj, note_obj)]
+                    )
+                elif bar is not None:
+                    rows = score.bar_notes(bar, voice_filter)
+                else:
+                    selected = set(voice_filter) if voice_filter is not None else None
+                    rows = [
+                        (voice_obj, note_obj)
+                        for voice_obj in score.voices
+                        if selected is None or voice_obj.id in selected
+                        for note_obj in voice_obj.notes
+                    ]
+                if start is not None or end is not None:
+                    rows = [
+                        (voice_obj, note_obj)
+                        for voice_obj, note_obj in rows
+                        if (start is None or note_obj.end > start)
+                        and (end is None or note_obj.onset < end)
+                    ]
+                rows.sort(
+                    key=lambda pair: (pair[1].onset, pair[0].id, pair[1].id)
+                )
+                data = {
+                    "source": source_meta,
+                    "count": len(rows),
+                    "notes": [
+                        {
+                            "voice": voice_obj.id,
+                            "bar": score.bar_of(note_obj.onset),
+                            **note_obj.model_dump(mode="json"),
+                        }
+                        for voice_obj, note_obj in rows
+                    ],
+                }
+            elif action == "chords":
+                chord_id = opts.get("chord")
+                bar = score_int_option(opts, "bar", minimum=0)
+                if chord_id is not None:
+                    if not isinstance(chord_id, str) or not chord_id:
+                        raise ValueError("Score chord selection id must be a nonempty string")
+                    chords = [score.chord(chord_id)]
+                else:
+                    chords = sorted(score.chords, key=lambda item: (item.at, item.id))
+                    if bar is not None:
+                        span_start, span_end = score.meter.bar_span(bar)
+                        chords = [
+                            chord
+                            for chord in chords
+                            if chord.at < span_end and chord.end > span_start
+                        ]
+                data = {
+                    "source": source_meta,
+                    "count": len(chords),
+                    "chords": [
+                        {**chord.model_dump(mode="json"), "symbol": chord.symbol}
+                        for chord in chords
+                    ],
+                }
+            elif action == "sections":
+                data = {
+                    "source": source_meta,
+                    "sections": [
+                        section.model_dump(mode="json") for section in score.sections
+                    ],
+                }
+            elif action == "clock":
+                clock = scoring_clock.MusicalClock(
+                    meter=score.meter,
+                    tempo=score.tempo,
+                    fps=fps,
+                    sample_rate=sample_rate,
+                )
+                data = {
+                    "source": source_meta,
+                    "fps": str(clock.fps),
+                    "sample_rate": clock.sample_rate,
+                    "rounding": clock.rounding(),
+                }
+                bar = score_int_option(opts, "bar", minimum=0)
+                position = rational_option(opts, "position")
+                seconds = rational_option(opts, "seconds")
+                frame = score_int_option(opts, "frame", minimum=0)
+                sample = score_int_option(opts, "sample", minimum=0)
+                if bar is not None:
+                    point = clock.bar_time_point(bar)
+                    data["query"] = {
+                        "bar": bar,
+                        "start_frame": clock.bar_start_frame(bar),
+                        "start_sample": clock.bar_start_sample(bar),
+                        "start_seconds": str(clock.bar_start_seconds(bar)),
+                        "point": point.model_dump(mode="json"),
+                    }
+                elif position is not None:
+                    data["query"] = {
+                        "position": str(position),
+                        "bar": clock.meter.bar_for_position(position),
+                        "point": clock.position_time_point(position).model_dump(
+                            mode="json"
+                        ),
+                    }
+                elif seconds is not None:
+                    resolved = clock.position_at_seconds(seconds)
+                    point = clock.position_time_point(resolved)
+                    data["query"] = {
+                        "seconds": str(seconds),
+                        "position": str(resolved),
+                        "bar": clock.meter.bar_for_position(resolved),
+                        "frame": point.frame,
+                        "sample": point.sample,
+                    }
+                elif frame is not None:
+                    resolved_seconds = clock.frame_to_seconds(frame)
+                    resolved_position = clock.position_at_seconds(resolved_seconds)
+                    data["query"] = {
+                        "frame": frame,
+                        "seconds": str(resolved_seconds),
+                        "sample": clock.seconds_to_sample(resolved_seconds),
+                        "position": str(resolved_position),
+                        "bar": clock.meter.bar_for_position(resolved_position),
+                    }
+                elif sample is not None:
+                    resolved_seconds = clock.sample_to_seconds(sample)
+                    resolved_position = clock.position_at_seconds(resolved_seconds)
+                    data["query"] = {
+                        "sample": sample,
+                        "seconds": str(resolved_seconds),
+                        "frame": clock.seconds_to_frame(resolved_seconds),
+                        "position": str(resolved_position),
+                        "bar": clock.meter.bar_for_position(resolved_position),
+                    }
+                else:
+                    data["summary"] = score.clock_summary(
+                        fps=fps, sample_rate=sample_rate
+                    )
+                    data["bars"] = [
+                        clock.bar_time_point(bar.number).model_dump(mode="json")
+                        for bar in score.meter.bars_until(score.length)
+                    ]
+            elif action == "performance":
+                data = {
+                    "source": source_meta,
+                    "summary": scoring_performance.performance_summary(
+                        score, performance
+                    ),
+                    "performance": performance.model_dump(mode="json"),
+                }
+            elif action in ("render_plan", "render-plan"):
+                plan = score_plan_from_options(score, performance, opts)
+                include_plan = opts.get("include_plan", False)
+                if not isinstance(include_plan, bool):
+                    raise ValueError("Scoring option include_plan must be a boolean")
+                data = {
+                    "source": source_meta,
+                    "summary": score_plan_summary(plan),
+                }
+                if include_plan:
+                    data["plan"] = plan.model_dump(mode="json")
+            else:
+                raise ValueError(
+                    "Score query action must be summary, show, voices, voice, notes, "
+                    "chords, sections, clock, performance or render_plan"
+                )
+        elif kind == "instruments":
+            instrument_id = opts.get("instrument")
+            if instrument_id is not None:
+                if not isinstance(instrument_id, str) or not instrument_id:
+                    raise ValueError("Instrument id must be a nonempty string")
+                entry = instrument_index.entry(instrument_id)
+                data = {
+                    "summary": instrument_index.summary(),
+                    "instrument": entry.model_dump(mode="json"),
+                    "permissions": entry.permissions_metadata(),
+                    "preview": instrument_index.preview_for(instrument_id),
+                    "instruction_map": list(
+                        scoring_instruments.instruction_map(entry)
+                    ),
+                }
+            else:
+                family = opts.get("family")
+                engine = opts.get("engine")
+                if family is not None and not isinstance(family, str):
+                    raise ValueError("Instrument family filter must be a string")
+                if engine is not None and not isinstance(engine, str):
+                    raise ValueError("Instrument engine filter must be a string")
+                coverage = opts.get("coverage", False)
+                if not isinstance(coverage, bool):
+                    raise ValueError("Instrument coverage option must be a boolean")
+                rows = instrument_index.entries
+                if family is not None:
+                    rows = tuple(row for row in rows if row.family == family)
+                if engine is not None:
+                    rows = tuple(row for row in rows if row.engine == engine)
+                data = {
+                    "summary": instrument_index.summary(),
+                    "count": len(rows),
+                    "filters": {"family": family, "engine": engine},
+                    "instruments": [
+                        {
+                            "id": row.id,
+                            "name": row.name,
+                            "family": row.family,
+                            "engine": row.engine,
+                            "program": row.program,
+                            "drum_kit": row.drum_kit,
+                            "articulations": [item.name for item in row.articulations],
+                            "dependencies": list(row.dependencies),
+                        }
+                        for row in rows
+                    ],
+                }
+                if coverage:
+                    data["coverage"] = scoring_instruments.gm_coverage(
+                        instrument_index
+                    )
         elif kind == "search":
             from .search import build_index, query_search
 
@@ -306,6 +1026,8 @@ def serve(store: Store):
             "detach",
             "delete",
             "component",
+            "scene_patch",
+            "score_patch",
         ] = "apply",
         branch: str | None = None,
         component: str | None = None,
@@ -321,8 +1043,143 @@ def serve(store: Store):
         reset: list[str] | None = None,
         speech_seconds: list | None = None,
         dry_run: bool = False,
+        scene: str | None = None,
+        patches: dict | None = None,
+        score: str | None = None,
+        target: Literal["score", "performance"] = "score",
     ) -> dict[str, Any]:
-        """Apply a batch as one revision, undo/redo, manage a branch, or build/apply/update/reapply/reset/detach/delete a component instance atomically with optional dry_run and expected revision."""
+        """Apply a batch as one revision, undo/redo, manage a branch, build/apply/update/reapply/reset/detach/delete a component instance atomically, patch project-local scene JSON properties with action='scene_patch' (scene and patches), or patch score/performance JSON properties with action='score_patch' (score, patches, target), with optional dry_run and expected revision."""
+        if action == "scene_patch":
+            if operations or branch is not None:
+                raise ValueError("Scene patches cannot include project operations or branches")
+            if any(
+                value is not None
+                for value in (
+                    component,
+                    instance,
+                    preset,
+                    selection,
+                    params,
+                    tokens,
+                    inputs,
+                    reset,
+                    speech_seconds,
+                )
+            ) or component_action is not None:
+                raise ValueError("Scene patches cannot include component edit fields")
+            if not isinstance(scene, str) or not scene:
+                raise ValueError("Scene patch requires a scene path")
+            if not isinstance(patches, dict) or not patches:
+                raise ValueError("Scene patch requires a non-empty patches object")
+            target = local(scene)
+            if not target.is_file():
+                raise FileNotFoundError(f"Scene not found: {scene}")
+            with FileLock(str(target) + ".lock", timeout=10):
+                loaded = scene_schema.load_scene(target)
+                patched = scene_patch.patch_scene_many(loaded, patches)
+                if expected_revision is not None:
+                    current = store.load()
+                    if current.revision != expected_revision:
+                        raise ConflictError(
+                            f"Expected revision {expected_revision}, found {current.revision}"
+                        )
+                changed = patched != loaded
+                if changed and not dry_run:
+                    scene_schema.dump_scene(patched, target)
+            result: dict[str, Any] = {
+                "scene": str(target.relative_to(root)),
+                "paths": list(patches),
+                "changed": changed,
+                "revision": store.load().revision,
+            }
+            if dry_run:
+                result["dry_run"] = True
+            return result
+        if action == "score_patch":
+            if operations or branch is not None:
+                raise ValueError("Score patches cannot include project operations or branches")
+            if any(
+                value is not None
+                for value in (
+                    component,
+                    instance,
+                    preset,
+                    selection,
+                    params,
+                    tokens,
+                    inputs,
+                    reset,
+                    speech_seconds,
+                    scene,
+                )
+            ) or component_action is not None:
+                raise ValueError("Score patches cannot include scene or component edit fields")
+            if not isinstance(score, str) or not score:
+                raise ValueError("Score patch requires a score path")
+            if not isinstance(patches, dict) or not patches:
+                raise ValueError("Score patch requires a non-empty patches object")
+            if target not in ("score", "performance"):
+                raise ValueError("Score patch target must be score or performance")
+            target_path = local(score)
+            if not target_path.is_file():
+                raise FileNotFoundError(f"Score document not found: {score}")
+            model = (
+                scoring_models.Score
+                if target == "score"
+                else scoring_models.Performance
+            )
+            with FileLock(str(target_path) + ".lock", timeout=10):
+                source_text = target_path.read_text(encoding="utf8")
+                try:
+                    source_document = json.loads(
+                        source_text, parse_constant=reject_json_constant
+                    )
+                except json.JSONDecodeError as exc:
+                    raise ValueError(
+                        f"Invalid {target} JSON in {score}: {exc}"
+                    ) from exc
+                if not isinstance(source_document, dict):
+                    raise ValueError(f"{target} document must be a JSON object")
+                original = model.model_validate(source_document)
+                document = copy.deepcopy(source_document)
+                for path, value in patches.items():
+                    if not isinstance(path, str) or not path:
+                        raise ValueError("Score patch paths must be nonempty strings")
+                    patch_json_document(document, path, value)
+                try:
+                    updated = model.model_validate(document)
+                except Exception as exc:
+                    raise ValueError(f"Patched {target} is invalid: {exc}") from exc
+                if expected_revision is not None:
+                    current = store.load()
+                    if current.revision != expected_revision:
+                        raise ConflictError(
+                            f"Expected revision {expected_revision}, found {current.revision}"
+                        )
+                changed = updated != original
+                if changed and not dry_run:
+                    temporary = target_path.with_suffix(target_path.suffix + ".tmp")
+                    temporary.write_text(
+                        json.dumps(
+                            updated.model_dump(mode="json"),
+                            ensure_ascii=False,
+                            sort_keys=True,
+                            indent=2,
+                        )
+                        + "\n",
+                        encoding="utf8",
+                    )
+                    temporary.replace(target_path)
+            result = {
+                "document": str(target_path.relative_to(root)),
+                "target": target,
+                "paths": list(patches),
+                "changed": changed,
+                "revision": store.load().revision,
+            }
+            if dry_run:
+                result["dry_run"] = True
+            return result
         component_actions = {"update", "reapply", "reset", "detach", "delete"}
         is_component = (
             component is not None
@@ -454,8 +1311,88 @@ def serve(store: Store):
         window: FrameRange | None = None,
         solo: str | None = None,
         overwrite: bool = False,
+        diagnostic: Literal["scene", "remotion", "score"] | None = None,
+        options: dict | None = None,
     ) -> dict[str, Any]:
-        """Resolve source reads or generate an optional PNG, WAV or loudness report."""
+        """Resolve source reads, generate an optional PNG, WAV or loudness report, or run optional scene, Remotion or score diagnostics without modifying projects or executing Remotion project code."""
+        if diagnostic is not None:
+            opts = options or {}
+            if not isinstance(opts, dict):
+                raise ValueError("Diagnostic options must be an object")
+            if diagnostic == "scene":
+                spec = opts.get("scene")
+                if not isinstance(spec, str) or not spec:
+                    raise ValueError("Scene diagnostic requires options.scene path or id")
+                directory = opts.get("directory", ".")
+                if not isinstance(directory, str):
+                    raise ValueError("Scene directory must be a project-relative path")
+                base = local(directory)
+                if not base.is_dir():
+                    raise NotADirectoryError(f"Scene directory does not exist: {directory}")
+                scene_obj, scene_file = scene_target(spec, base)
+                props = opts.get("props")
+                if props is not None and not isinstance(props, dict):
+                    raise ValueError("Scene props must be a JSON object")
+                resolved = scene_schema.resolve_props(scene_obj, props)
+                effective = scene_schema.effective_metadata(scene_obj, resolved).model_dump(
+                    mode="json"
+                )
+                report: dict[str, Any] = {
+                    "valid": True,
+                    "id": scene_obj.id,
+                    "schema_version": scene_obj.schema_version,
+                    "scene": str(scene_file.relative_to(root)),
+                    "layers": len(list(scene_schema.iter_layers(scene_obj.layers))),
+                    "resolved_props": resolved,
+                    "effective_metadata": effective,
+                    "metadata": scene_patch.scene_metadata_report(scene_obj),
+                }
+                frame = opts.get("frame")
+                if frame is not None:
+                    if isinstance(frame, bool) or not isinstance(frame, (int, float)):
+                        raise ValueError("Scene diagnostic frame must be a number")
+                    with SceneEvaluator(scene_obj, props=resolved, root=root) as evaluator:
+                        evaluator.validate_assets()
+                        array = evaluator.frame(frame)
+                        report["frame"] = {
+                            "frame": frame,
+                            "shape": list(array.shape),
+                            "mean": round(float(array.mean()), 6),
+                            "alpha_mean": round(float(array[..., 3].mean()), 6)
+                            if array.ndim == 3 and array.shape[2] == 4
+                            else None,
+                            "warnings": list(evaluator.warnings),
+                        }
+                return report
+            if diagnostic == "score":
+                score, performance, source_meta = load_score_source(opts)
+                plan = score_plan_from_options(score, performance, opts)
+                fps = rational_option(opts, "fps") or Fraction(30)
+                sample_rate = score_int_option(opts, "sample_rate", minimum=1) or 48000
+                return {
+                    "valid": True,
+                    "source": source_meta,
+                    "score_id": score.id,
+                    "clock": score.clock_summary(fps=fps, sample_rate=sample_rate),
+                    "plan": score_plan_summary(plan),
+                    "diagnostics": [
+                        item.model_dump(mode="json") for item in plan.diagnostics
+                    ],
+                }
+            directory = opts.get("directory", ".")
+            entry = opts.get("entry", "index.tsx")
+            if not isinstance(directory, str) or not isinstance(entry, str):
+                raise ValueError("Remotion directory and entry must be strings")
+            project_dir = local(directory)
+            if not project_dir.is_dir():
+                raise NotADirectoryError(
+                    f"Remotion project directory does not exist: {directory}"
+                )
+            info = scene_remotion.runtime_diagnostics(project_dir, entry=entry)
+            info["project"] = str(project_dir.relative_to(root))
+            info["trusted"] = scene_remotion.is_trusted(project_dir, entry=entry)
+            info["project_execution"] = "none"
+            return info
         return review(
             store.load(),
             root,
@@ -474,9 +1411,14 @@ def serve(store: Store):
         window: FrameRange | None = None,
         preview: bool = False,
         overwrite: bool = False,
+        kind: Literal["sequence", "scene", "remotion", "score"] = "sequence",
+        source: str | None = None,
+        options: dict | None = None,
     ) -> dict[str, Any]:
-        """Queue an MP4 from the current immutable revision. Poll jobs for completion."""
-        project = store.load()
+        """Queue an MP4 from the current immutable revision, a native scene preview/bounce, a trusted Remotion composition render, or a score audio bounce/delivery through the scoring renderer. Poll jobs for completion."""
+        opts = options or {}
+        if not isinstance(opts, dict):
+            raise ValueError("Render options must be an object")
         destination = local(output)
         job = uuid4().hex
         stop = Event()
@@ -485,25 +1427,420 @@ def serve(store: Store):
         def noticed(info):
             progress.update(info)
 
-        def run():
-            stats = {}
-            result = export(
-                project,
-                sequence,
-                destination,
-                root=root,
-                window=window,
-                preview=preview,
-                stats=stats,
-                cancelled=stop,
-                overwrite=overwrite,
-                progress=noticed,
+        project = store.load()
+        revision = project.revision
+        if kind == "sequence":
+            if source is not None or opts:
+                raise ValueError("Sequence renders do not accept source or options")
+
+            def run():
+                stats = {}
+                result = export(
+                    project,
+                    sequence,
+                    destination,
+                    root=root,
+                    window=window,
+                    preview=preview,
+                    stats=stats,
+                    cancelled=stop,
+                    overwrite=overwrite,
+                    progress=noticed,
+                )
+                return {
+                    "output": str(destination),
+                    "frames": result.window.length,
+                    "cache": stats,
+                }
+
+        elif kind == "scene":
+            if window is not None:
+                raise ValueError("Scene renders use options.start/end rather than window")
+            if not isinstance(source, str) or not source:
+                raise ValueError("Scene render requires a source scene path or id")
+            directory = opts.get("directory", ".")
+            if not isinstance(directory, str):
+                raise ValueError("Scene directory must be a project-relative path")
+            base = local(directory)
+            if not base.is_dir():
+                raise NotADirectoryError(f"Scene directory does not exist: {directory}")
+            scene_obj, _ = scene_target(source, base)
+            props = opts.get("props")
+            if props is not None and not isinstance(props, dict):
+                raise ValueError("Scene render props must be a JSON object")
+            resolved_props = scene_schema.resolve_props(scene_obj, props)
+            fmt = opts.get("format", "video")
+            if fmt not in ("still", "frames", "video", "overlay", "audio"):
+                raise ValueError(
+                    "Scene render format must be still, frames, video, overlay or audio"
+                )
+            allowed = {
+                "still": {"frame", "width", "height", "transparent"},
+                "frames": {"start", "end", "pattern", "width", "height", "transparent"},
+                "video": {"mux_audio"},
+                "overlay": {"start", "end", "codec", "with_audio", "opaque", "width", "height"},
+                "audio": {"codec"},
+            }[fmt] | {"props", "format", "directory"}
+            unknown = sorted(set(opts) - allowed)
+            if unknown:
+                raise ValueError(f"Unknown scene render option: {unknown[0]}")
+
+            def integer(key, default=None, minimum=0):
+                value = opts.get(key, default)
+                if value is None:
+                    return None
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise ValueError(f"Scene render option {key} must be an integer")
+                if value < minimum:
+                    raise ValueError(
+                        f"Scene render option {key} must be at least {minimum}"
+                    )
+                return value
+
+            def boolean(key, default=False):
+                value = opts.get(key, default)
+                if not isinstance(value, bool):
+                    raise ValueError(f"Scene render option {key} must be a boolean")
+                return value
+
+            def text(key, default=None):
+                value = opts.get(key, default)
+                if value is None:
+                    return None
+                if not isinstance(value, str) or not value:
+                    raise ValueError(f"Scene render option {key} must be a nonempty string")
+                return value
+
+            width = integer("width", minimum=1)
+            height = integer("height", minimum=1)
+            start = integer("start", 0)
+            end = integer("end")
+            transparent = boolean("transparent", False)
+            frame = integer("frame", 0)
+            pattern = text("pattern")
+            codec = text("codec")
+            mux_audio = boolean("mux_audio", True)
+            with_audio = boolean("with_audio", False)
+            opaque = boolean("opaque", False)
+            if fmt in ("frames", "overlay") and end is not None and end <= start:
+                raise ValueError("Frame range [start, end) must be nonempty")
+
+            def run():
+                if fmt == "still":
+                    result = scene_render.render_still(
+                        scene_obj,
+                        destination,
+                        props=resolved_props,
+                        frame=frame,
+                        root=root,
+                        width=width,
+                        height=height,
+                        transparent=transparent,
+                        overwrite=overwrite,
+                        cancelled=stop,
+                        progress=noticed,
+                    )
+                elif fmt == "frames":
+                    result = scene_render.render_frames(
+                        scene_obj,
+                        destination,
+                        props=resolved_props,
+                        start=start,
+                        end=end,
+                        pattern=pattern or scene_render.DEFAULT_FRAME_PATTERN,
+                        root=root,
+                        width=width,
+                        height=height,
+                        transparent=transparent,
+                        overwrite=overwrite,
+                        cancelled=stop,
+                        progress=noticed,
+                    )
+                elif fmt == "audio":
+                    result = scene_render.render_audio(
+                        scene_obj,
+                        destination,
+                        props=resolved_props,
+                        root=root,
+                        codec=codec or "pcm_s16le",
+                        overwrite=overwrite,
+                        cancelled=stop,
+                        progress=noticed,
+                    )
+                elif fmt == "overlay":
+                    result = scene_render.render_overlay(
+                        scene_obj,
+                        destination,
+                        props=resolved_props,
+                        start=start,
+                        end=end,
+                        root=root,
+                        width=width,
+                        height=height,
+                        transparent=not opaque,
+                        codec=codec or "prores4444",
+                        with_audio=with_audio,
+                        overwrite=overwrite,
+                        cancelled=stop,
+                        progress=noticed,
+                    )
+                else:
+                    result = scene_render.render_video(
+                        scene_obj,
+                        destination,
+                        props=resolved_props,
+                        root=root,
+                        mux_audio=mux_audio,
+                        preview=preview,
+                        overwrite=overwrite,
+                        cancelled=stop,
+                        progress=noticed,
+                    )
+                return scene_render_payload(result)
+
+        elif kind == "remotion":
+            if window is not None:
+                raise ValueError("Remotion renders use options.frame_range rather than window")
+            if not isinstance(source, str) or not source:
+                raise ValueError("Remotion render requires a source project directory")
+            unknown = sorted(
+                set(opts)
+                - {
+                    "composition",
+                    "entry",
+                    "props",
+                    "codec",
+                    "pixel_format",
+                    "opaque",
+                    "muted",
+                    "frame_range",
+                    "timeout",
+                }
             )
-            return {"output": str(destination), "frames": result.window.length, "cache": stats}
+            if unknown:
+                raise ValueError(f"Unknown Remotion render option: {unknown[0]}")
+            project_dir = local(source)
+            if not project_dir.is_dir():
+                raise NotADirectoryError(f"Remotion project directory does not exist: {source}")
+            composition = opts.get("composition")
+            if not isinstance(composition, str) or not composition:
+                raise ValueError("Remotion render requires options.composition")
+            entry = opts.get("entry", "index.tsx")
+            if not isinstance(entry, str) or not entry:
+                raise ValueError("Remotion entry must be a nonempty string")
+            props = opts.get("props") or {}
+            if not isinstance(props, dict):
+                raise ValueError("Remotion render props must be a JSON object")
+            codec = opts.get("codec", "prores4444")
+            pixel_format = opts.get("pixel_format", "yuva444p10le")
+            if not isinstance(codec, str) or not codec:
+                raise ValueError("Remotion codec must be a nonempty string")
+            if not isinstance(pixel_format, str) or not pixel_format:
+                raise ValueError("Remotion pixel_format must be a nonempty string")
+            opaque = opts.get("opaque", False)
+            muted = opts.get("muted", False)
+            if not isinstance(opaque, bool) or not isinstance(muted, bool):
+                raise ValueError("Remotion opaque and muted options must be booleans")
+            frame_range = opts.get("frame_range")
+            if frame_range is not None:
+                if (
+                    not isinstance(frame_range, (list, tuple))
+                    or len(frame_range) != 2
+                    or any(
+                        isinstance(value, bool) or not isinstance(value, int)
+                        for value in frame_range
+                    )
+                ):
+                    raise ValueError("Remotion frame_range must be two integers")
+                if frame_range[0] < 0 or frame_range[1] <= frame_range[0]:
+                    raise ValueError("Remotion frame_range must be a nonempty [start, end)")
+                frame_range = (frame_range[0], frame_range[1])
+            timeout = opts.get("timeout", 600.0)
+            if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+                raise ValueError("Remotion timeout must be a number")
+            timeout = float(timeout)
+            if not math.isfinite(timeout) or timeout <= 0:
+                raise ValueError("Remotion timeout must be positive and finite")
+            if not destination.parent.is_dir():
+                raise ValueError(f"Output directory does not exist: {destination.parent}")
+            if destination.exists() and not overwrite:
+                raise FileExistsError(destination)
+            if not scene_remotion.is_trusted(project_dir, entry=entry):
+                raise ValueError(
+                    "Remotion project is not trusted; trust it explicitly with the CLI first"
+                )
+
+            def run():
+                return scene_remotion.render_composition(
+                    project_dir,
+                    composition,
+                    destination,
+                    entry=entry,
+                    props=props,
+                    timeout=timeout,
+                    cancelled=stop.is_set,
+                    codec=codec,
+                    pixel_format=pixel_format,
+                    transparent=not opaque,
+                    muted=muted,
+                    frame_range=frame_range,
+                    overwrite=overwrite,
+                )
+
+        elif kind == "score":
+            if window is not None:
+                raise ValueError("Score renders use options start/end rather than window")
+            unknown = sorted(
+                set(opts)
+                - {
+                    "score",
+                    "exercise",
+                    "performance",
+                    "seed",
+                    "fps",
+                    "sample_rate",
+                    "resolution",
+                    "plan_id",
+                    "start_sample",
+                    "end_sample",
+                    "start_position",
+                    "end_position",
+                    "preroll_samples",
+                    "worker_buffer",
+                    "include_worker",
+                    "delivery",
+                    "format",
+                    "base_name",
+                }
+            )
+            if unknown:
+                raise ValueError(f"Unknown score render option: {unknown[0]}")
+            score_opts = dict(opts)
+            if source is not None:
+                if not isinstance(source, str) or not source:
+                    raise ValueError(
+                        "Score render source must be a project-relative score path"
+                    )
+                if score_opts.get("score") is not None:
+                    raise ValueError(
+                        "Specify the score file via source or options.score, not both"
+                    )
+                score_opts["score"] = source
+            score, performance, source_meta = load_score_source(score_opts)
+            seed = opts.get("seed", 1)
+            if isinstance(seed, bool) or not isinstance(seed, int):
+                raise ValueError("Score render seed must be an integer")
+            plan = score_plan_from_options(score, performance, opts)
+            delivery = opts.get("delivery", False)
+            if not isinstance(delivery, bool):
+                raise ValueError("Score render delivery option must be a boolean")
+            explicit_format = opts.get("format")
+            if explicit_format is not None and explicit_format not in ("wav", "flac"):
+                raise ValueError("Score render format must be wav or flac")
+            if delivery:
+                fmt = explicit_format or "wav"
+                base_name = opts.get("base_name", "master")
+                if (
+                    not isinstance(base_name, str)
+                    or not base_name
+                    or "/" in base_name
+                    or "\\" in base_name
+                    or base_name in (".", "..")
+                ):
+                    raise ValueError("Score delivery base_name must be a safe filename")
+                if not destination.parent.is_dir():
+                    raise ValueError(
+                        f"Output directory does not exist: {destination.parent}"
+                    )
+                if destination.exists():
+                    if not destination.is_dir():
+                        raise NotADirectoryError(
+                            f"Score delivery output is not a directory: {destination}"
+                        )
+                    if not overwrite and any(destination.iterdir()):
+                        raise FileExistsError(destination)
+            else:
+                suffix = destination.suffix.lower()
+                if suffix not in (".wav", ".flac"):
+                    raise ValueError("Score render output must end with .wav or .flac")
+                fmt = suffix[1:]
+                if explicit_format is not None and explicit_format != fmt:
+                    raise ValueError(
+                        "Score render format must match the output suffix"
+                    )
+                base_name = "master"
+                if destination.exists() and not overwrite:
+                    raise FileExistsError(destination)
+                if not destination.parent.is_dir():
+                    raise ValueError(
+                        f"Output directory does not exist: {destination.parent}"
+                    )
+
+            def run():
+                if stop.is_set():
+                    raise InterruptedError("Render cancelled")
+                progress.update(phase="rendering", total=plan.cue_length_samples)
+                result = scoring_render.render_plan_audio(plan, seed=seed)
+                if stop.is_set():
+                    raise InterruptedError("Render cancelled")
+                summary = scoring_render.render_plan_summary(result)
+                if delivery:
+                    report = scoring_render.export_delivery(
+                        result,
+                        destination,
+                        base_name=base_name,
+                        format=fmt,
+                        score=score,
+                        performance=performance,
+                    )
+                    progress.update(
+                        phase="finished",
+                        rendered=plan.cue_length_samples,
+                        total=plan.cue_length_samples,
+                    )
+                    return {
+                        "output": str(destination),
+                        "kind": "score_delivery",
+                        "source": source_meta,
+                        "plan_id": plan.id,
+                        "summary": summary,
+                        "report": report.model_dump(mode="json"),
+                        "written": {
+                            "master": report.master_file,
+                            "manifest": report.manifest_file,
+                            "directory": str(destination),
+                        },
+                    }
+                checksum, size = scoring_audio_io.write_audio_file(
+                    destination,
+                    result.master,
+                    format=fmt,
+                    sample_rate=plan.sample_rate,
+                )
+                progress.update(
+                    phase="finished",
+                    rendered=plan.cue_length_samples,
+                    total=plan.cue_length_samples,
+                )
+                return {
+                    "output": str(destination),
+                    "kind": "score",
+                    "source": source_meta,
+                    "plan_id": plan.id,
+                    "format": fmt,
+                    "frames": int(result.master.shape[0]),
+                    "sample_rate": plan.sample_rate,
+                    "checksum": checksum,
+                    "bytes": size,
+                    "summary": summary,
+                }
+
+        else:
+            raise ValueError("Render kind must be sequence, scene, remotion or score")
 
         with guard:
-            tasks[job] = (pool.submit(run), stop, project.revision, progress)
-        return {"id": job, "revision": project.revision}
+            tasks[job] = (pool.submit(run), stop, revision, progress)
+        return {"id": job, "revision": revision}
 
     @app.tool()
     def jobs(job_id: str | None = None, cancel: bool = False) -> dict[str, Any]:

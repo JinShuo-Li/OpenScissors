@@ -19,6 +19,7 @@ from .library import catalog, ingest, proxy, relink
 from .media import probe, render
 from .model import Project, Sequence
 from .plan import plan
+from .scoring import cli as scoring_cli
 from .skills import get_skill, list_skills
 from .store import ConflictError, Store
 from .timing import FrameRange
@@ -222,6 +223,7 @@ def _parser() -> argparse.ArgumentParser:
     motion.add_commands(commands)
     packaging.add_commands(commands)
     player.add_commands(commands)
+    scoring_cli.add_commands(commands)
     tune.add_commands(commands)
     workers.add_commands(commands)
     commands.add_parser("mcp", help="Serve this project over MCP stdio")
@@ -571,6 +573,8 @@ def _execute(args: argparse.Namespace) -> dict:
             return interchange.execute(store, args)
         case "motion":
             return motion.execute(store, args)
+        case "scoring":
+            return scoring_cli.execute(store, args)
         case "live":
             return live.execute(store, args)
         case "release":
