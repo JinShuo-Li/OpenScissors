@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced bilingual phrase grouping and two-line wrapping.",
+  "params": {"primary_style": "BilingualPrimary", "secondary_style": "BilingualSecondary", "cue_prefix": "bilingual", "max_gap_ms": 700, "max_duration_ms": 4000, "max_words": 12, "split_on_punctuation": true, "split_speakers": true, "line_width_fraction": 0.86, "max_lines": 2, "max_reading_cps": 17.0},
+  "tokens": {}
+}

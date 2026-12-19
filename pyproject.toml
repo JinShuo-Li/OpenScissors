@@ -28,4 +28,15 @@ select = ["E4","E7","E9","F","I","B","UP"]
 openscissors = "openscissors.cli:main"
 
 [tool.setuptools.package-data]
-openscissors = ["viewer.html", "compare.html", "starter/*.json", "starter/*.tsx"]
+openscissors = [
+    "viewer.html",
+    "compare.html",
+    "starter/*.json",
+    "starter/*.tsx",
+    "packages/*/*/component.toml",
+    "packages/*/*/params.py",
+    "packages/*/*/build.py",
+    "packages/*/*/SKILL.md",
+    "packages/*/*/presets/*.json",
+    "packages/*/*/examples/*.json",
+]

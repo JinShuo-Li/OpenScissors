@@ -67,12 +67,30 @@ class Store:
     def commit(self, *ops: Operation, expected: int | None = None) -> Project:
         with self.lock:
             doc = self._read(expected)
-            result = apply(doc.current, *ops)
+            result = apply(doc.current, *ops, root=self.path.parent)
             if result == doc.current:
                 return result
             return self._write(
                 Document(current=result, undo=(*doc.undo, doc.current)[-HISTORY_LIMIT:])
             )
+
+    def commit_component(self, edit, *, expected: int | None = None):
+        """Plan and commit one component edit atomically, returning its report."""
+        from .components import plan_component
+
+        with self.lock:
+            doc = self._read(expected)
+            plan = plan_component(doc.current, self.path.parent, edit)
+            if plan.project == doc.current:
+                result = doc.current
+                report = {**plan.report, "revision": doc.current.revision, "changed": False}
+                return result, report
+            result = _change(plan.project, revision=doc.current.revision + 1)
+            self._write(
+                Document(current=result, undo=(*doc.undo, doc.current)[-HISTORY_LIMIT:])
+            )
+            report = {**plan.report, "revision": result.revision, "changed": True}
+            return result, report
 
     def create_branch(self, name: str, *, expected: int | None = None) -> Project:
         """Snapshot the current revision into a disposable candidate branch."""
@@ -109,7 +127,7 @@ class Store:
                 raise ConflictError(
                     f"Expected revision {expected}, found {branch.revision}"
                 )
-            result = apply(branch, *ops)
+            result = apply(branch, *ops, root=self.path.parent)
             if result == branch:
                 return result
             branches = {**doc.branches, name: result}

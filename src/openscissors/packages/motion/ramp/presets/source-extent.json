@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Slow to half speed on beat knots while preserving source extent.",
+  "params": {"mode": "source_extent", "rates": [], "slow_rate": 0.5, "edge_rate": 1.0, "max_knots": 4, "beat_indices": [], "target_frames": null, "interpolation": "blend", "ripple": true},
+  "tokens": {}
+}

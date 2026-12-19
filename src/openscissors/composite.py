@@ -82,9 +82,38 @@ def grade(image, g, root, exposure, saturation):
 
 
 def _mix(a, b, alpha):
-    if isinstance(alpha, float):
-        return cv2.addWeighted(a, 1 - alpha, b, alpha, 0)
+    if np.ndim(alpha) == 0:
+        return cv2.addWeighted(a, 1 - float(alpha), b, float(alpha), 0)
     return cv2.blendLinear(a, b, 1 - alpha, alpha)
+
+
+@lru_cache(maxsize=1)
+def _linear_tables():
+    ramp = np.arange(256, dtype=np.float32) / 255
+    linear = np.where(ramp <= 0.04045, ramp / 12.92, ((ramp + 0.055) / 1.055) ** 2.4)
+    return linear.astype(np.float32), ramp
+
+
+def _mix_linear(a, b, alpha):
+    """Blend in linear light, returning display-encoded 8-bit pixels."""
+    to_linear, display = _linear_tables()
+    left = to_linear[a]
+    right = to_linear[b]
+    if isinstance(alpha, np.ndarray):
+        weight = alpha[:, :, None] if alpha.ndim == 2 else alpha
+        mixed = left * (1 - weight) + right * weight
+    else:
+        if alpha <= 0:
+            return a.copy()
+        if alpha >= 1:
+            return b.copy()
+        mixed = left * (1 - np.float32(alpha)) + right * np.float32(alpha)
+    encoded = np.where(
+        mixed <= 0.0031308,
+        mixed * 12.92,
+        1.055 * np.power(np.maximum(mixed, 0), 1 / 2.4) - 0.055,
+    )
+    return np.uint8(np.clip(encoded * 255 + 0.5, 0, 255))
 
 
 @lru_cache(maxsize=64)
@@ -275,12 +304,13 @@ def layer(base, src, p, n, root):
     return _mix(base, image, alpha)
 
 
-def transition(a, b, kind, t, color="#000000", *, feather=0.0):
+def transition(a, b, kind, t, color="#000000", *, feather=0.0, blend="display"):
+    mix = _mix_linear if blend == "linear" else _mix
     if kind == "dip":
-        return _mix(np.full_like(a, rgba(color)[:3]), a if t < 0.5 else b, abs(2 * t - 1))
+        return mix(np.full_like(a, rgba(color)[:3]), a if t < 0.5 else b, abs(2 * t - 1))
     if kind == "luma":
         mask = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
-        return _mix(a, b, np.clip((mask + 1.2 * t - 1) * 5, 0, 1))
+        return mix(a, b, np.clip((mask + 1.2 * t - 1) * 5, 0, 1))
     if kind in ("wipe", "push"):
         height, width = a.shape[:2]
         cut = round(t * width)
@@ -297,11 +327,11 @@ def transition(a, b, kind, t, color="#000000", *, feather=0.0):
         if kind == "wipe":
             mask = np.clip((cut - x) / soft + 0.5, 0, 1)
             mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
-            return _mix(a, b, mask)
+            return mix(a, b, mask)
         seam = width - cut
         shifted_a = np.roll(a, -cut, axis=1)
         shifted_b = np.roll(b, seam, axis=1)
         mask = np.clip((x - seam) / soft + 0.5, 0, 1)
         mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
-        return _mix(shifted_a, shifted_b, mask)
-    return _mix(a, b, t)
+        return mix(shifted_a, shifted_b, mask)
+    return mix(a, b, t)

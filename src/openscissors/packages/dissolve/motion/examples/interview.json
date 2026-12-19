@@ -1,0 +1,88 @@
+{
+  "description": "Six-frame linear-light dissolve on a cut with sufficient handles.",
+  "project": {
+    "assets": [
+      {
+        "id": "cam-a",
+        "path": "cama.mov",
+        "duration": 3,
+        "streams": [
+          "video",
+          "audio"
+        ]
+      },
+      {
+        "id": "cam-b",
+        "path": "camb.mov",
+        "duration": 3,
+        "streams": [
+          "video",
+          "audio"
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left",
+                "asset": "cam-a",
+                "span": {
+                  "start": 0,
+                  "end": 36
+                }
+              },
+              {
+                "id": "right",
+                "asset": "cam-b",
+                "source_in": "1/2",
+                "span": {
+                  "start": 36,
+                  "end": 72
+                }
+              }
+            ]
+          },
+          {
+            "id": "A1",
+            "kind": "audio",
+            "clips": [
+              {
+                "id": "mic",
+                "asset": "cam-a",
+                "span": {
+                  "start": 0,
+                  "end": 72
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "dissolve.motion",
+    "preset": "six-frame",
+    "instance": "dissolve-cut",
+    "selection": {
+      "sequence": "main",
+      "tracks": [
+        "V1"
+      ]
+    }
+  },
+  "expected": {
+    "transition_frames": 6,
+    "blend": "linear",
+    "cut_frames": [
+      36
+    ]
+  }
+}

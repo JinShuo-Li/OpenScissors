@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Tight social captions with short lines and a higher reading ceiling.",
+  "params": {"primary_style": "BilingualPrimary", "secondary_style": "BilingualSecondary", "cue_prefix": "bilingual", "max_gap_ms": 450, "max_duration_ms": 2200, "max_words": 6, "split_on_punctuation": true, "split_speakers": true, "line_width_fraction": 0.7, "max_lines": 2, "max_reading_cps": 22.0},
+  "tokens": {}
+}

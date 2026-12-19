@@ -7,13 +7,207 @@ from pathlib import Path
 
 from . import motion
 from .captions import encode, read_cues
-from .edit import Batch, Captions, Register
+from .components import (
+    Registry,
+    get_component,
+    list_components,
+    plan_component,
+)
+from .edit import Batch, Captions, ComponentEdit, Register
 from .library import catalog, ingest, proxy, relink
 from .media import probe, render
 from .model import Project, Sequence
 from .plan import plan
 from .store import ConflictError, Store
 from .timing import FrameRange
+
+
+def _json_argument(value, label: str, expected_type=None):
+    if value is None:
+        return None
+    text = value.strip()
+    if text.startswith("@"):
+        raw = Path(text[1:]).read_text(encoding="utf8")
+    elif not text.startswith(("{", "[")):
+        path = Path(text)
+        if path.is_file():
+            raw = path.read_text(encoding="utf8")
+        else:
+            raw = text
+    else:
+        raw = text
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON for {label}: {exc}") from exc
+    if expected_type is not None and not isinstance(parsed, expected_type):
+        raise ValueError(f"{label} must be a JSON {expected_type.__name__}")
+    return parsed
+
+
+def _add_component_options(parser: argparse.ArgumentParser, *, reset_paths=False):
+    parser.add_argument("--selection", help="ComponentSelection JSON object or @file")
+    parser.add_argument("--preset")
+    parser.add_argument("--params", help="Parameter overrides as JSON object or @file")
+    parser.add_argument("--tokens", help="Token overrides as JSON object or @file")
+    parser.add_argument("--inputs", help="Component inputs as JSON object or @file")
+    parser.add_argument("--speech-seconds", help="Speech regions JSON list of [start,end] pairs")
+    parser.add_argument("--sequence", help="Selection sequence ID (default main)")
+    parser.add_argument("--track", "--tracks", dest="tracks", action="append", default=None)
+    parser.add_argument("--clip", "--clips", dest="clips", action="append", default=None)
+    parser.add_argument("--asset", "--assets", dest="assets", action="append", default=None)
+    parser.add_argument(
+        "--role",
+        "--roles",
+        dest="roles",
+        action="append",
+        default=None,
+        metavar="NAME=VALUE",
+        help="Selection role mapping; repeat for multiple roles",
+    )
+    parser.add_argument(
+        "--observation",
+        "--observations",
+        dest="observations",
+        action="append",
+        default=None,
+        help="Observation ID to include; repeat for multiple",
+    )
+    parser.add_argument(
+        "--occurrence",
+        "--occurrences",
+        dest="occurrences",
+        action="append",
+        default=None,
+        metavar="OBSERVATION=INDEX",
+        help="Explicit occurrence index for repeated observations",
+    )
+    parser.add_argument(
+        "--range",
+        dest="window",
+        nargs=2,
+        metavar=("START", "END"),
+        help="Selection range in frames, seconds, timecode or @marker",
+    )
+    parser.add_argument("--expected", type=int, help="Reject stale revisions")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Plan the component edit without committing it",
+    )
+    if reset_paths:
+        parser.add_argument(
+            "--reset",
+            dest="reset_paths",
+            nargs="+",
+            action="extend",
+            default=[],
+            metavar="PATH",
+            help="Field path, prefix or * pattern to regenerate; repeatable",
+        )
+
+
+def _component_selection(args, project):
+    ingredients = any(
+        [
+            args.selection,
+            args.tracks,
+            args.clips,
+            args.assets,
+            args.roles,
+            args.observations,
+            args.occurrences,
+            args.window is not None,
+            args.sequence is not None,
+        ]
+    )
+    if not ingredients:
+        return None
+    if args.selection:
+        if any(
+            [
+                args.tracks,
+                args.clips,
+                args.assets,
+                args.roles,
+                args.observations,
+                args.occurrences,
+                args.window is not None,
+                args.sequence is not None,
+            ]
+        ):
+            raise ValueError(
+                "Use --selection or individual selection flags, not both"
+            )
+        return _json_argument(args.selection, "selection", dict)
+    sequence = args.sequence or "main"
+    selection = {
+        "sequence": sequence,
+        "tracks": list(args.tracks or []),
+        "clips": list(args.clips or []),
+        "assets": list(args.assets or []),
+        "roles": {},
+        "observations": list(args.observations or []),
+        "occurrences": {},
+    }
+    for item in args.roles or []:
+        if "=" not in item:
+            raise ValueError("Role mappings must use NAME=VALUE")
+        name, value = item.split("=", 1)
+        name, value = name.strip(), value.strip()
+        if not name or not value:
+            raise ValueError("Role mappings must use NAME=VALUE")
+        selection["roles"][name] = value
+    for item in args.occurrences or []:
+        if "=" not in item:
+            raise ValueError("Occurrence overrides must use OBSERVATION=INDEX")
+        name, value = item.split("=", 1)
+        try:
+            index = int(value.strip())
+        except ValueError:
+            raise ValueError("Occurrence index must be an integer") from None
+        if not name.strip():
+            raise ValueError("Occurrence overrides must use OBSERVATION=INDEX")
+        selection["occurrences"][name.strip()] = index
+    if args.window is not None:
+        seq = project.sequence(sequence)
+        selection["range"] = {
+            "start": seq.resolve_time(args.window[0]),
+            "end": seq.resolve_time(args.window[1]),
+        }
+    return selection
+
+
+def _component_payload(args, *, action, component=None, instance=None):
+    payload = {"op": "component", "action": action}
+    if component is not None:
+        payload["component"] = component
+    if instance is not None:
+        payload["instance"] = instance
+    if getattr(args, "preset", None) is not None:
+        payload["preset"] = args.preset
+    if getattr(args, "params", None) is not None:
+        payload["params"] = _json_argument(args.params, "params", dict)
+    if getattr(args, "tokens", None) is not None:
+        payload["tokens"] = _json_argument(args.tokens, "tokens", dict)
+    if getattr(args, "inputs", None) is not None:
+        payload["inputs"] = _json_argument(args.inputs, "inputs", dict)
+    if getattr(args, "speech_seconds", None) is not None:
+        parsed = _json_argument(args.speech_seconds, "speech_seconds", list)
+        payload["speech_seconds"] = parsed
+    if getattr(args, "reset_paths", None):
+        payload["reset"] = list(args.reset_paths)
+    return payload
+
+
+def _component_edit(args, project, *, action, component=None, instance=None):
+    payload = _component_payload(
+        args, action=action, component=component, instance=instance
+    )
+    selection = _component_selection(args, project)
+    if selection is not None:
+        payload["selection"] = selection
+    return ComponentEdit.model_validate(payload)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -95,6 +289,48 @@ def _parser() -> argparse.ArgumentParser:
     bpromote.add_argument("name")
     bpromote.add_argument("--expected", type=int)
     bpromote.add_argument("--remove", action="store_true")
+    components = commands.add_parser(
+        "components",
+        aliases=["component"],
+        help="Discover, inspect and apply typed editing components",
+    )
+    csub = components.add_subparsers(dest="components_action", required=True)
+    clist = csub.add_parser("list", help="List component packages by intent or search")
+    clist.add_argument("search", nargs="?", default="")
+    clist.add_argument("--intent")
+    cshow = csub.add_parser("show", help="Show component manifest, schema, presets, examples, Skill and cost")
+    cshow.add_argument("component")
+    cshow.add_argument(
+        "--include",
+        action="append",
+        dest="include",
+        default=None,
+        help="Comma-separated fields among schema,presets,examples,skill,cost",
+    )
+    cschema = csub.add_parser("schema", help="Print a component's parameter schema")
+    cschema.add_argument("component")
+    cskill = csub.add_parser("skill", help="Print a component's SKILL.md guidance")
+    cskill.add_argument("component")
+    capply = csub.add_parser("apply", help="Build and apply a new or existing component instance")
+    capply.add_argument("component", nargs="?", default=None)
+    capply.add_argument("--instance", help="Instance ID or existing instance to reapply")
+    _add_component_options(capply)
+    cupdate = csub.add_parser("update", help="Rebuild an instance with new params, tokens or selection")
+    cupdate.add_argument("instance")
+    _add_component_options(cupdate)
+    creapply = csub.add_parser("reapply", help="Rebuild an existing instance preserving manual overrides")
+    creapply.add_argument("instance")
+    _add_component_options(creapply)
+    creset = csub.add_parser("reset", help="Regenerate owned fields, optionally limited to paths")
+    creset.add_argument("instance")
+    creset.add_argument("paths", nargs="*", metavar="PATH")
+    _add_component_options(creset, reset_paths=True)
+    cdetach = csub.add_parser("detach", help="Drop ownership while keeping generated records")
+    cdetach.add_argument("instance")
+    _add_component_options(cdetach)
+    cdelete = csub.add_parser("delete", help="Restore owned objects and remove the instance")
+    cdelete.add_argument("instance")
+    _add_component_options(cdelete)
     check = commands.add_parser(
         "verify", help="Check live media against stored or recorded fingerprints"
     )
@@ -378,6 +614,82 @@ def _execute(args: argparse.Namespace) -> dict:
                 return {"branch": args.name, "revision": project.revision}
             project = store.promote(args.name, expected=args.expected, remove=args.remove)
             return {"branch": args.name, "revision": project.revision}
+        case "components" | "component":
+            action = args.components_action
+            if action == "list":
+                return {
+                    "components": list_components(
+                        store.path.parent, args.search, args.intent
+                    )
+                }
+            if action == "show":
+                include = None
+                if args.include:
+                    include = [
+                        item.strip()
+                        for group in args.include
+                        for item in group.split(",")
+                        if item.strip()
+                    ]
+                return get_component(args.component, store.path.parent, include)
+            if action == "schema":
+                detail = get_component(args.component, store.path.parent, ["schema"])
+                return {
+                    "id": detail["id"],
+                    "version": detail["version"],
+                    "schema": detail["schema"],
+                }
+            if action == "skill":
+                registry = Registry(store.path.parent)
+                return {
+                    "id": args.component,
+                    "skill": registry.skill(args.component),
+                }
+            project = store.load()
+            if args.expected is not None and project.revision != args.expected:
+                from .store import ConflictError
+
+                raise ConflictError(
+                    f"Expected revision {args.expected}, found {project.revision}"
+                )
+            if action == "apply":
+                edit = _component_edit(
+                    args,
+                    project,
+                    action="apply",
+                    component=args.component,
+                    instance=args.instance,
+                )
+            elif action in ("update", "reapply"):
+                edit = _component_edit(
+                    args, project, action=action, instance=args.instance
+                )
+            elif action == "reset":
+                if args.paths and not args.reset_paths:
+                    args.reset_paths = list(args.paths)
+                elif args.paths and args.reset_paths:
+                    raise ValueError(
+                        "Pass reset paths either positionally or with --reset, not both"
+                    )
+                edit = _component_edit(
+                    args, project, action="reset", instance=args.instance
+                )
+            elif action in ("detach", "delete"):
+                edit = _component_edit(
+                    args, project, action=action, instance=args.instance
+                )
+            else:
+                raise ValueError(f"Unknown component action: {action}")
+            if args.dry_run:
+                planned = plan_component(project, store.path.parent, edit)
+                return {
+                    "revision": project.revision,
+                    "dry_run": True,
+                    "changed": planned.project != project,
+                    **planned.report,
+                }
+            _, report = store.commit_component(edit, expected=args.expected)
+            return report
         case "verify":
             import json
 

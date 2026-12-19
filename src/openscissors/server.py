@@ -8,7 +8,14 @@ from uuid import uuid4
 from mcp.server.fastmcp import FastMCP
 
 from .analysis import analyze_asset as run_analysis
-from .edit import Batch, Register, UpdateAsset, apply
+from .components import (
+    get_component,
+    inspect_instances,
+    list_components,
+    plan_component,
+    source_handles,
+)
+from .edit import Batch, ComponentEdit, Register, UpdateAsset, apply
 from .inspection import View
 from .inspection import inspect as review
 from .library import catalog
@@ -16,7 +23,7 @@ from .media import probe
 from .media import render as export
 from .multicam import Multicam, sync
 from .observations import query_observations, timeline_observations
-from .store import Store
+from .store import ConflictError, Store
 from .timing import FrameRange
 from .tracking import track_region
 
@@ -78,15 +85,24 @@ def serve(store: Store):
                         local(lut)
 
     @app.tool()
-    def discover(operation: str | None = None) -> dict[str, Any]:
-        """List edit operations or fetch the schema of one operation."""
-        return {
+    def discover(
+        operation: str | None = None,
+        component: str | None = None,
+        include: list[str] | None = None,
+        intent: str | None = None,
+    ) -> dict[str, Any]:
+        """List edit operations and components by intent, or fetch one operation schema or component detail (schema, presets, examples, Skill and cost on demand)."""
+        base = {
             "operations": _schema(operation),
             "time": "Half-open sequence frames, rational source seconds",
             "review": ["plan", "peek", "sheet", "scopes", "listen", "measure"],
             "observations": ["word", "speech", "beat", "shot"],
             "analysis": ["speech", "beats", "onsets", "shots"],
         }
+        if component:
+            detail = get_component(component, root, include)
+            return {**base, **detail, "component": detail}
+        return {**base, "components": list_components(root, intent=intent)}
 
     @app.tool()
     def query(
@@ -101,12 +117,15 @@ def serve(store: Store):
             "branches",
             "observations",
             "analysis",
+            "components",
+            "instances",
+            "handles",
         ] = "project",
         sequence: str = "main",
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip."""
         project = store.load()
         opts = options or {}
         if kind == "branches":
@@ -164,6 +183,29 @@ def serve(store: Store):
             data = run_analysis(
                 project, root, asset, analysis_kind, cache=cache, **options
             )
+        elif kind == "components":
+            data = {
+                "components": list_components(
+                    root,
+                    search=opts.get("search", search),
+                    intent=opts.get("intent"),
+                )
+            }
+        elif kind == "instances":
+            data = inspect_instances(
+                project,
+                search=opts.get("search", search),
+                instance=opts.get("instance"),
+                component=opts.get("component"),
+            )
+        elif kind == "handles":
+            data = source_handles(
+                project,
+                sequence=sequence,
+                search=opts.get("search", search),
+                clip_id=opts.get("clip_id"),
+                asset_id=opts.get("asset_id"),
+            )
         else:
             data = project.model_dump(mode="json")
         return {"revision": project.revision, **data}
@@ -172,10 +214,105 @@ def serve(store: Store):
     def edit(
         operations: list[dict] | None = None,
         expected_revision: int | None = None,
-        action: Literal["apply", "undo", "redo", "branch", "promote", "discard"] = "apply",
+        action: Literal[
+            "apply",
+            "undo",
+            "redo",
+            "branch",
+            "promote",
+            "discard",
+            "update",
+            "reapply",
+            "reset",
+            "detach",
+            "delete",
+            "component",
+        ] = "apply",
         branch: str | None = None,
+        component: str | None = None,
+        component_action: Literal[
+            "apply", "update", "reapply", "reset", "detach", "delete"
+        ] | None = None,
+        instance: str | None = None,
+        preset: str | None = None,
+        selection: dict | None = None,
+        params: dict | None = None,
+        tokens: dict | None = None,
+        inputs: dict | None = None,
+        reset: list[str] | None = None,
+        speech_seconds: list | None = None,
+        dry_run: bool = False,
     ) -> dict[str, Any]:
-        """Apply a batch as one revision, undo/redo, or manage a candidate branch."""
+        """Apply a batch as one revision, undo/redo, manage a branch, or build/apply/update/reapply/reset/detach/delete a component instance atomically with optional dry_run and expected revision."""
+        component_actions = {"update", "reapply", "reset", "detach", "delete"}
+        is_component = (
+            component is not None
+            or instance is not None
+            or component_action is not None
+            or action in component_actions
+            or action == "component"
+        )
+        if is_component:
+            if branch is not None:
+                raise ValueError(
+                    "Component edits target the active project; do not pass a branch"
+                )
+            if operations:
+                raise ValueError("Component edits cannot include batch operations")
+            if action in ("undo", "redo", "branch", "promote", "discard"):
+                raise ValueError(f"Action {action} cannot be combined with a component edit")
+            chosen = component_action or (
+                "apply" if action in ("apply", "component") else action
+            )
+            if chosen not in (
+                "apply",
+                "update",
+                "reapply",
+                "reset",
+                "detach",
+                "delete",
+            ):
+                raise ValueError(f"Unknown component action: {chosen}")
+            payload: dict[str, Any] = {"op": "component", "action": chosen}
+            if component is not None:
+                payload["component"] = component
+            if instance is not None:
+                payload["instance"] = instance
+            if preset is not None:
+                payload["preset"] = preset
+            if selection is not None:
+                payload["selection"] = selection
+            if params is not None:
+                payload["params"] = params
+            if tokens is not None:
+                payload["tokens"] = tokens
+            if inputs is not None:
+                payload["inputs"] = inputs
+            if reset is not None:
+                payload["reset"] = reset
+            if speech_seconds is not None:
+                payload["speech_seconds"] = speech_seconds
+            edit_obj = ComponentEdit.model_validate(payload)
+            old = store.load()
+            if expected_revision is not None and old.revision != expected_revision:
+                raise ConflictError(
+                    f"Expected revision {expected_revision}, found {old.revision}"
+                )
+            if dry_run:
+                planned = plan_component(old, root, edit_obj)
+                scoped(planned.project)
+                return {
+                    "revision": old.revision,
+                    "dry_run": True,
+                    "changed": planned.project != old,
+                    **planned.report,
+                }
+            planned = plan_component(old, root, edit_obj)
+            scoped(planned.project)
+            project, report = store.commit_component(
+                edit_obj, expected=expected_revision
+            )
+            return report
         if action in ("undo", "redo"):
             if operations or branch is not None:
                 raise ValueError("History actions cannot include edits or branches")
@@ -208,7 +345,7 @@ def serve(store: Store):
                         local(op.asset.path)
                     if op.asset.proxy:
                         local(op.asset.proxy)
-            scoped(apply(old, *ops))
+            scoped(apply(old, *ops, root=root))
             if branch not in store.branches():
                 store.create_branch(branch, expected=expected_revision)
             project = store.branch_commit(branch, *ops, expected=expected_revision)
@@ -223,7 +360,7 @@ def serve(store: Store):
                     local(op.asset.path)
                 if op.asset.proxy:
                     local(op.asset.proxy)
-        candidate = apply(old, *ops)
+        candidate = apply(old, *ops, root=root)
         scoped(candidate)
         project = store.commit(
             *ops, expected=old.revision if expected_revision is None else expected_revision

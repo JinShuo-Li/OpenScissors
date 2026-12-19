@@ -1,0 +1,14 @@
+id = "audio.duck"
+version = "1.0.0"
+title = "Music ducking"
+summary = "Lower a music bed around speech with editable gain keys, lead-in, hold and release."
+intents = ["duck music", "lower music under speech", "dialogue mix", "music automation"]
+selection = ["audio tracks", "voice role", "music role", "speech observations"]
+builder = "build.py"
+params = "params.py"
+providers = ["vad", "word-timestamps"]
+presets = ["default", "interview", "gentle", "strong"]
+project_versions = [1]
+outputs = ["gain-keys", "mix"]
+cost = { class = "local", render = "unsampled", notes = "Pure envelope build; rendering reuses existing audio graph" }
+skill = "SKILL.md"

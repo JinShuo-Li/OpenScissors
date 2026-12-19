@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Gentle bed reduction for music-led interviews.",
+  "params": {
+    "lead_ms": 120,
+    "attack_ms": 120,
+    "reduction_db": 5,
+    "hold_ms": 300,
+    "release_ms": 700
+  },
+  "tokens": {}
+}

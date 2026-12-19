@@ -1,0 +1,15 @@
+id = "captions.bilingual"
+version = "1.0.0"
+title = "Bilingual captions"
+summary = "Group word observations into phrase cues, protect names, numbers and units, break lines from measured glyph widths and emit two independently styled language cues with source-word links."
+intents = ["bilingual captions", "subtitles", "translate captions", "dual language titles", "word-linked captions"]
+selection = ["word observations", "tracks or clip window", "translations input"]
+builder = "build.py"
+params = "params.py"
+providers = ["word-timestamps", "speech"]
+presets = ["default", "compact", "lecture", "punchy"]
+project_versions = [1]
+outputs = ["caption cues", "caption styles", "source-word links", "layout metadata"]
+tokens = { caption = { primary_font = "DejaVu Sans", secondary_font = "DejaVu Sans", primary_color = "#FFFFFF", secondary_color = "#FFE082", outline_color = "#000000", shadow_color = "#00000080", primary_size = 52, secondary_size = 38, outline_width = 3.0, shadow = 1.0, primary_margin = 108, secondary_margin = 48, primary_bold = false, secondary_bold = false, primary_font_file = "", secondary_font_file = "", primary_font_index = 0, secondary_font_index = 0 } }
+cost = { class = "local", render = "text layout only", notes = "Measures installed glyphs with Pillow/fontconfig; burns through libass" }
+skill = "SKILL.md"

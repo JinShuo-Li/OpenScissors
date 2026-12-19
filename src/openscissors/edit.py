@@ -3,7 +3,7 @@
 from fractions import Fraction
 from typing import Annotated, Literal, Self, TypeVar
 
-from pydantic import Field, StrictBool, StrictInt, TypeAdapter, model_validator
+from pydantic import Field, JsonValue, StrictBool, StrictInt, TypeAdapter, model_validator
 
 from .captions import Cue, Style
 from .colors import Opaque
@@ -12,6 +12,7 @@ from .model import (
     Anchor,
     Asset,
     Clip,
+    ComponentSelection,
     GroupTransition,
     Id,
     Kind,
@@ -223,6 +224,79 @@ class RangeEdit(Record):
         return self
 
 
+class ComponentEdit(Record):
+    """Build, update, reset, detach or delete a versioned component instance."""
+
+    op: Literal["component"] = "component"
+    component: str | None = Field(default=None, pattern=r"^[a-z0-9_][a-z0-9_.-]*$")
+    preset: str | None = None
+    instance: Id | None = None
+    selection: ComponentSelection = ComponentSelection()
+    params: dict[str, JsonValue] = {}
+    tokens: dict[str, JsonValue] = {}
+    inputs: dict[str, JsonValue] = {}
+    speech_seconds: tuple[tuple[Rational, Rational], ...] = ()
+    action: Literal["apply", "update", "reapply", "reset", "detach", "delete"] = "apply"
+    reset: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def check_request(self) -> Self:
+        for first, last in self.speech_seconds:
+            if last <= first:
+                raise ValueError("speech_seconds regions require end after start")
+        if self.action in ("detach", "delete", "update", "reapply", "reset"):
+            if self.instance is None:
+                raise ValueError(f"Component action {self.action} requires an instance")
+        if self.action == "apply" and self.component is None and self.instance is None:
+            raise ValueError("Component apply requires a component or instance")
+        return self
+
+
+class RetimeSegment(Record):
+    """One editable constant-or-linear speed piece replacing a clip range."""
+
+    id: Id
+    span: FrameRange
+    source_in: Rational = Field(ge=0)
+    rate: Rational
+    end_rate: Rational | None = None
+    picture: Picture | None = None
+
+    @model_validator(mode="after")
+    def check_rate(self) -> Self:
+        if self.rate == 0:
+            raise ValueError("Retime segment rate cannot be zero")
+        if self.end_rate is not None and self.rate * self.end_rate <= 0:
+            raise ValueError("Retime segment rates must share direction")
+        return self
+
+
+class RetimeSegments(OnClip):
+    """Replace one clip (optionally with owned sibling segments) by retime pieces."""
+
+    op: Literal["retime_segments"] = "retime_segments"
+    segments: tuple[RetimeSegment, ...] = Field(min_length=1)
+    replace: tuple[Id, ...] = ()
+    ripple: StrictBool = False
+
+    @model_validator(mode="after")
+    def check_segments(self) -> Self:
+        ids = [segment.id for segment in self.segments]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Retime segment IDs must be unique")
+        if len(set(self.replace)) != len(self.replace):
+            raise ValueError("Retime replacement IDs must be unique")
+        if self.clip_id in self.replace:
+            raise ValueError("Retime replacement IDs exclude the target clip_id")
+        ordered = sorted(self.segments, key=lambda segment: segment.span.start)
+        if tuple(ordered) != self.segments:
+            raise ValueError("Retime segments must be ordered")
+        for left, right in zip(self.segments, self.segments[1:], strict=False):
+            if left.span.end > right.span.start:
+                raise ValueError("Retime segments cannot overlap")
+        return self
+
+
 class ObservationEdit(Record):
     """Add, replace or remove one source observation by ID."""
 
@@ -322,6 +396,8 @@ Operation = Annotated[
     | RangeEdit
     | ObservationEdit
     | AnalysisEdit
+    | ComponentEdit
+    | RetimeSegments
     | Bind
     | Visual
     | Crossfade
@@ -511,7 +587,9 @@ def _range_track(seq: Sequence, track: Track, op: RangeEdit) -> Track:
 
 
 def _edit_track(
-    seq: Sequence, track: Track, op: Lock | Place | Splice | Clear | OnClip
+    seq: Sequence,
+    track: Track,
+    op: Lock | Place | Splice | Clear | OnClip | RetimeSegments,
 ) -> Track:
     if isinstance(op, Lock):
         return _change(track, locked=op.locked)
@@ -594,6 +672,49 @@ def _edit_track(
                 clips.append(_slice(clip, clip.span.start, right.span.end, seq.fps))
             case Replace():
                 clips.append(_change(clip, asset=op.asset, source_in=op.source_in))
+            case RetimeSegments():
+                removed = {clip.id, *op.replace}
+                present = {c.id for c in [clip, *clips]}
+                missing = sorted(removed - present)
+                if missing:
+                    raise ValueError(f"Unknown retime segment to replace: {missing[0]}")
+                old_clips = [c for c in [clip, *clips] if c.id in removed]
+                old_ids = {c.id for c in old_clips}
+                bases = {c.id: c for c in old_clips}
+                old_end = max(c.span.end for c in old_clips)
+                fresh = []
+                for index, segment in enumerate(op.segments):
+                    base = bases.get(segment.id, clip)
+                    anchor = base.anchor if index == 0 or segment.id in bases else None
+                    transition = base.transition if (segment.id in bases or index == 0) else None
+                    fresh.append(
+                        _change(
+                            base,
+                            id=segment.id,
+                            span=segment.span,
+                            source_in=segment.source_in,
+                            rate=segment.rate,
+                            end_rate=segment.end_rate,
+                            anchor=anchor,
+                            transition=transition,
+                            picture=segment.picture or base.picture,
+                        )
+                    )
+                clips = [c for c in clips if c.id not in old_ids]
+                if op.ripple:
+                    delta = max(s.span.end for s in fresh) - old_end
+                    if delta:
+                        shifted = []
+                        for other in clips:
+                            if other.span.start >= old_end:
+                                moved = _move(other, other.span.start + delta)
+                                if moved.span.start < 0:
+                                    raise ValueError("Ripple would move a clip before frame zero")
+                                shifted.append(moved)
+                            else:
+                                shifted.append(other)
+                        clips = shifted
+                clips.extend(fresh)
             case Remove():
                 if op.ripple:
                     for i in range(index, len(clips)):
@@ -603,7 +724,7 @@ def _edit_track(
     return _change(track, clips=sorted(clips, key=lambda c: c.span.start))
 
 
-def _apply(project: Project, op: Operation) -> Project:
+def _apply(project: Project, op: Operation, *, root=None) -> Project:
     if isinstance(op, Register):
         return _change(project, assets=(*project.assets, op.asset))
     if isinstance(op, UpdateAsset):
@@ -614,6 +735,10 @@ def _apply(project: Project, op: Operation) -> Project:
         )
     if isinstance(op, CreateSequence):
         return _change(project, sequences=(*project.sequences, op.value))
+    if isinstance(op, ComponentEdit):
+        from .components import plan_component
+
+        return plan_component(project, root or ".", op).project
     if isinstance(op, ObservationEdit):
         observations = list(project.observations)
         index = next(
@@ -741,12 +866,19 @@ def _apply(project: Project, op: Operation) -> Project:
     )
 
 
-def apply(project: Project, *operations: Operation) -> Project:
-    """Apply ordered edits as a single revision or raise without modifying the input."""
+def _apply_batch(project: Project, operations, *, root=None) -> Project:
+    if not operations:
+        return project
     result = project
     for index, op in enumerate(Batch.validate_python(operations)):
         try:
-            result = _apply(result, op)
+            result = _apply(result, op, root=root)
         except ValueError as exc:
             raise ValueError(f"Operation {index} ({op.op}): {exc}") from exc
+    return result
+
+
+def apply(project: Project, *operations: Operation, root=None) -> Project:
+    """Apply ordered edits as a single revision or raise without modifying the input."""
+    result = _apply_batch(project, operations, root=root)
     return _change(result, revision=project.revision + 1) if result != project else project

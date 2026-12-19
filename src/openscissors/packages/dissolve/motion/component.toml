@@ -1,0 +1,14 @@
+id = "dissolve.motion"
+version = "1.0.0"
+title = "Motion dissolve"
+summary = "Place an eased dissolve across a cut while preserving cut timing, duration, audio continuity and source-handle limits."
+intents = ["dissolve cut", "cross dissolve", "soft transition", "motion transition"]
+selection = ["video tracks", "clips", "cut range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "six-frame", "soft", "quick"]
+project_versions = [1]
+outputs = ["clip transitions", "handle report"]
+cost = { class = "local", render = "transition window", notes = "No retiming or audio changes" }
+skill = "SKILL.md"

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Conservative interview tightening that protects handoffs, laughter and breaths.",
+  "params": {
+    "max_gap_ms": 800,
+    "target_gap_ms": 380,
+    "handle_ms": 190,
+    "fade_ms": 20,
+    "keep_speaker_handoffs": true,
+    "keep_laughter": true,
+    "keep_breaths": true,
+    "keep_marked_pauses": true,
+    "room_tone": true
+  },
+  "tokens": {}
+}

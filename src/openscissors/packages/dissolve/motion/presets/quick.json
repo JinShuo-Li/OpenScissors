@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Four-frame linear-light dissolve for tight handles.",
+  "params": {"frames": 4, "ease": "linear", "blend": "linear", "feather": 0, "allow_shorter": true},
+  "tokens": {}
+}

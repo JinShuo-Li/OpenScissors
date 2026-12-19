@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Six-frame linear-light dissolve centered on each cut.",
+  "params": {"frames": 6, "ease": "linear", "blend": "linear", "feather": 0, "allow_shorter": true},
+  "tokens": {}
+}

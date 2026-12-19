@@ -196,3 +196,108 @@ def timeline_observations(
         "window": window.model_dump(mode="json") if window else None,
         "occurrences": rows,
     }
+
+
+def resolve_observations(
+    project: Project,
+    *,
+    sequence: str = "main",
+    kinds: tuple[str, ...] | list[str] | None = None,
+    assets: tuple[str, ...] | list[str] | None = None,
+    track_ids: tuple[str, ...] | list[str] | None = None,
+    clip_ids: tuple[str, ...] | list[str] | None = None,
+    observation_ids: tuple[str, ...] | list[str] | None = None,
+    occurrence_map: dict[str, int] | None = None,
+    occurrence: int | None = None,
+    allow_stale: bool = False,
+) -> dict:
+    """Resolve selected source observations into unambiguous timeline rows.
+
+    A repeated source occurrence is rejected unless the caller narrows the
+    selected clips/tracks or names an occurrence index explicitly.
+    """
+    seq = project.sequence(sequence)
+    by_id = {item.id: item for item in project.observations}
+    if observation_ids is not None:
+        requested = list(dict.fromkeys(observation_ids))
+        for name in requested:
+            if name not in by_id:
+                raise ValueError(f"Unknown observation: {name}")
+        candidates = [by_id[name] for name in requested]
+    else:
+        candidates = list(project.observations)
+        if kinds is not None:
+            wanted = set(kinds)
+            candidates = [item for item in candidates if item.kind in wanted]
+        if assets is not None:
+            wanted_assets = set(assets)
+            candidates = [item for item in candidates if item.asset in wanted_assets]
+
+    wanted_tracks = set(track_ids) if track_ids is not None else None
+    wanted_clips = set(clip_ids) if clip_ids is not None else None
+    rows = []
+    stale = []
+    skipped = []
+    for observation in candidates:
+        if is_stale(project, observation):
+            if not allow_stale:
+                stale.append(observation.id)
+                if observation_ids is not None:
+                    raise ValueError(
+                        f"Observation {observation.id} is stale; its source changed"
+                    )
+                continue
+        mapped = occurrences(project, observation, sequence=sequence, allow_stale=allow_stale)
+        if wanted_tracks is not None:
+            mapped = [row for row in mapped if row["track"] in wanted_tracks]
+        if wanted_clips is not None:
+            mapped = [row for row in mapped if row["clip"] in wanted_clips]
+        if not mapped:
+            skipped.append(observation.id)
+            continue
+        chosen = None
+        if occurrence_map and observation.id in occurrence_map:
+            index = occurrence_map[observation.id]
+        elif occurrence is not None:
+            index = occurrence
+        else:
+            index = None
+        if index is not None:
+            if not 0 <= index < len(mapped):
+                raise ValueError(
+                    f"Occurrence {index} out of range for observation {observation.id}"
+                )
+            chosen = mapped[index]
+        elif len(mapped) > 1:
+            where = ", ".join(
+                f"{item['clip']}@[{item['start']},{item['end']})" for item in mapped
+            )
+            raise ValueError(
+                f"Observation {observation.id} maps to {len(mapped)} occurrences ({where}); "
+                "specify clip_id or occurrence"
+            )
+        else:
+            chosen = mapped[0]
+        rows.append(
+            {
+                **chosen,
+                "text": observation.text,
+                "speaker": observation.speaker,
+                "confidence": observation.confidence,
+                "manual": observation.manual,
+                "provider": observation.provider,
+                "version": observation.version,
+                "settings": observation.settings,
+                "source_start": observation.start,
+                "source_end": observation.end,
+                "source": observation.reference(),
+                "reference": observation.reference(),
+            }
+        )
+    rows.sort(key=lambda row: (row["start"], row["end"] is None, row["end"] or 0, row["observation"]))
+    return {
+        "occurrences": rows,
+        "stale": stale,
+        "skipped": skipped,
+        "sequence": seq.id,
+    }

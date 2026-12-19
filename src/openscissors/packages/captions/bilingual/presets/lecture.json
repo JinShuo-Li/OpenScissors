@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Longer phrases suited to lecture and presentation narration.",
+  "params": {"primary_style": "BilingualPrimary", "secondary_style": "BilingualSecondary", "cue_prefix": "bilingual", "max_gap_ms": 900, "max_duration_ms": 5500, "max_words": 16, "split_on_punctuation": true, "split_speakers": true, "line_width_fraction": 0.88, "max_lines": 3, "max_reading_cps": 16.0},
+  "tokens": {}
+}

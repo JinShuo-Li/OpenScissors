@@ -1,0 +1,14 @@
+id = "dialogue.tighten"
+version = "1.0.0"
+title = "Dialogue tightening"
+summary = "Compress long inter-sentence gaps toward a target while keeping pauses, handoffs, laughter, breaths and protected media."
+intents = ["tighten dialogue", "remove long pauses", "compress interview gaps", "dialogue pace"]
+selection = ["timeline tracks", "speech observations", "word timestamps", "protected ranges"]
+builder = "build.py"
+params = "params.py"
+providers = ["vad", "word-timestamps", "speaker-labels"]
+presets = ["default", "interview", "tight", "gentle"]
+project_versions = [1]
+outputs = ["range edit", "grouped cuts", "room-tone handles"]
+cost = { class = "local", render = "sequence", notes = "One atomic linked range extraction across selected tracks" }
+skill = "SKILL.md"

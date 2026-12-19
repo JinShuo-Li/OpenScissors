@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Gentle pacing for long-form interviews.",
+  "params": {
+    "max_gap_ms": 1100,
+    "target_gap_ms": 520,
+    "handle_ms": 260,
+    "fade_ms": 30,
+    "keep_speaker_handoffs": true,
+    "keep_laughter": true,
+    "keep_breaths": true,
+    "keep_marked_pauses": true,
+    "room_tone": true
+  },
+  "tokens": {}
+}

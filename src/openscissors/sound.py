@@ -343,7 +343,7 @@ def duck_envelope(
     if missing_lead_in and envelope and envelope[0][0] > 0:
         envelope.insert(0, (Fraction(0), Fraction(0)))
     simplified = []
-    for index, (moment, level) in enumerate(envelope):
+    for moment, level in envelope:
         if not simplified:
             simplified.append((moment, level))
             continue
@@ -477,3 +477,32 @@ def graph(
     )
     nodes.append(mixed + ",".join(chain) + "[a]")
     return ";".join(nodes)
+
+
+def merge_gain_envelopes(
+    base: tuple[GainKey, ...] | list[GainKey],
+    added: tuple[GainKey, ...] | list[GainKey],
+    sample_rate: int = 48000,
+) -> tuple[GainKey, ...]:
+    """Add two dB envelopes on the exact sample clock without losing either layer."""
+    if sample_rate <= 0:
+        raise ValueError("sample_rate must be positive")
+    base_keys = list(base)
+    added_keys = list(added)
+    if not base_keys:
+        return tuple(added_keys)
+    if not added_keys:
+        return tuple(base_keys)
+    points = sorted(
+        set(sample_boundaries(base_keys, sample_rate))
+        | set(sample_boundaries(added_keys, sample_rate))
+    )
+    if any(b <= a for a, b in zip(points, points[1:], strict=False)):
+        raise ValueError("Gain keys must be separated by at least one sample")
+    keys = []
+    for sample in points:
+        total = gain_db_at(base_keys, sample, sample_rate) + gain_db_at(
+            added_keys, sample, sample_rate
+        )
+        keys.append(GainKey(at=Fraction(sample, sample_rate), gain_db=round(total, 9)))
+    return tuple(keys)

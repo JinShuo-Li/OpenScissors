@@ -98,9 +98,51 @@ This log records what each working session completed and what comes next.
   mask-key replacement and CLI/MCP options (`tests/test_tracking_robustness.py`).
 - Full suite: 165 passed.
 
+### Session 2026-12-19 — Slice E completion
+- Frozen component package format v1 and declarative registry: `component.toml`
+  manifests, typed strict `Params` models, lazy isolated params/builder module
+  loading only on schema/build, bundled + local + search-path discovery, path
+  guards, static preset packages, preset/example/Skill data, selection
+  shorthand/roles/occurrences, `TaskRequest`, `InspectionHint` and `Proposal`
+  validation (`src/openscissors/components.py`, `tests/test_components.py`).
+- Field ownership and actions: generated/original path records with id/name
+  selectors, manual edit detection, apply/update/reapply/reset/detach/delete,
+  path/prefix/`*`/all reset patterns, modified-object and style/clip reference
+  preservation, single-revision atomic commits, dry-run and expected-revision
+  conflicts, live override reports (`inspect_instances`), source handle
+  availability query (`tests/test_component_packages.py`,
+  `tests/test_component_surfaces.py`).
+- Brand and style tokens: builtin < preset < `STUDIO.md` < instance overrides,
+  JSON/front-matter/TOML/Markdown STUDIO parsing with backtick unwrapping,
+  caption color/font aliases with explicit secondary precedence.
+- Core editing primitives for components: linear-light transition blend
+  (`composite._mix_linear`, `Transition.blend="linear_light"` alias) and
+  `RetimeSegments`/`RetimeSegment` (sibling replacement, optional ripple,
+  property preservation, exact integration validation)
+  (`tests/test_component_core_edits.py`).
+- Six reference packages with presets, examples and Skills:
+  `audio.duck`, `dialogue.tighten`, `dissolve.motion`, `motion.ramp`,
+  `color.match`, `captions.bilingual`; fallbacks/tasks/hints, protected-range
+  and handle handling, missing translation/font/glyph fallbacks, media decode
+  for color matching, glyph-measured wrapping and style collision checks.
+- CLI `components list/show/schema/skill/apply/update/reapply/reset/detach/delete`
+  and MCP discovery/query/edit integration while preserving the six existing
+  MCP tools; real stdio MCP coverage (`src/openscissors/cli.py`,
+  `src/openscissors/server.py`, `tests/test_component_surfaces.py`).
+- Documentation: `COMPONENTS.md`; README link and examples.
+- Full suite: 204 passed; ruff checks passed on all changed files.
+- Known limits: `dialogue.tighten` emits a destructive linked `RangeEdit` and
+  therefore records no reversible owned fields (undo, not delete, restores
+  extracted frames); held-out real-footage comparisons for the six components
+  remain to be collected and are labelled as pending in `ROADMAP.md`; exact
+  font fallback families and shaping quality depend on installed host fonts.
+
 ### Next actions
-- Slice E: typed component registry and package format, selection resolution,
-  field ownership/reapply preserving manual edits, brand/style tokens, CLI and
-  MCP surfaces, and the six reference components with presets and Skills.
-- Then Slice F full 48-component catalog and the motion, scoring, tuning and
-  Slice G tracks in dependency order.
+- Slice F: expand the catalog to the full M4 inventory, add optional ASR,
+  speaker attribution and visual search providers, workflow Skills and brand
+  packs with examples/failure cases; keep variants from counting toward 48.
+- Motion and scoring tracks: Remotion API inventory/coverage, native scenes,
+  composition runtime/worker boundaries, synth/sampler/mixer, score/performance
+  representation, one-clock mapping and tuning workbench (`tune` commands).
+- Slice G: live preview, shared timeline edits, relinkable delivery, NLE
+  interchange, managed color and platform packaging.

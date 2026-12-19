@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Shorter phrases for vertical or compact frames.",
+  "params": {"primary_style": "BilingualPrimary", "secondary_style": "BilingualSecondary", "cue_prefix": "bilingual", "max_gap_ms": 550, "max_duration_ms": 2800, "max_words": 8, "split_on_punctuation": true, "split_speakers": true, "line_width_fraction": 0.78, "max_lines": 2, "max_reading_cps": 19.0},
+  "tokens": {}
+}

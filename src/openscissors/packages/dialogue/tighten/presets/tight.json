@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Tighter pace for short-form dialogue.",
+  "params": {
+    "max_gap_ms": 650,
+    "target_gap_ms": 280,
+    "handle_ms": 140,
+    "fade_ms": 15,
+    "keep_speaker_handoffs": true,
+    "keep_laughter": true,
+    "keep_breaths": true,
+    "keep_marked_pauses": true,
+    "room_tone": true
+  },
+  "tokens": {}
+}

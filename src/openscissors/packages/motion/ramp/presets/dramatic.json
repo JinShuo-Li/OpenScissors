@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Deeper slow-motion accent at selected beats.",
+  "params": {"mode": "source_extent", "rates": [], "slow_rate": 0.25, "edge_rate": 1.0, "max_knots": 3, "beat_indices": [], "target_frames": null, "interpolation": "flow", "ripple": true},
+  "tokens": {}
+}

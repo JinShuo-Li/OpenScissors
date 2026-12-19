@@ -209,12 +209,20 @@ class Transition(Record):
     frames: Count = 6
     color: Opaque = "#000000"
     ease: Ease = "linear"
+    blend: Literal["display", "linear"] = "display"
     feather: float = Field(
         default=0,
         ge=0,
         le=0.5,
         description="Edge softness as a fraction of the canvas's shorter side for wipe and push",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blend_alias(cls, data):
+        if isinstance(data, dict) and data.get("blend") == "linear_light":
+            return {**data, "blend": "linear"}
+        return data
 
 
 @lru_cache(maxsize=128)

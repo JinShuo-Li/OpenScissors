@@ -2,14 +2,32 @@
 
 import shutil
 from pathlib import Path
-from typing import Self
+from typing import Annotated, Self
 
 import pysubs2 as subs
 from fontTools.ttLib import TTFont, TTLibError
 from pydantic import Field, model_validator
 
 from .colors import Color, rgba
-from .timing import Clock, Count, Frame, FrameRange, Record
+from .timing import Clock, Count, Frame, FrameRange, Rational, Record
+
+ReferenceId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$")]
+
+
+class CueWord(Record):
+    """A source-word provenance link preserved on generated captions."""
+
+    observation: ReferenceId
+    asset: ReferenceId
+    start: Rational = Field(ge=0)
+    end: Rational = Field(ge=0)
+    text: str = ""
+
+    @model_validator(mode="after")
+    def check_span(self) -> Self:
+        if self.end <= self.start:
+            raise ValueError("Cue word links require end after start")
+        return self
 
 
 class Style(Record):
@@ -49,7 +67,9 @@ class Cue(Record):
     emphasis: tuple[Emphasis, ...] = ()
     position: tuple[int, int] | None = None
     fade_ms: tuple[Frame, Frame] = (0, 0)
+    source_words: tuple[CueWord, ...] = ()
 
+    id: ReferenceId | None = None
     span: FrameRange
     text: str = Field(min_length=1)
     style: str = "Default"

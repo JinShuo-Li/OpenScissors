@@ -238,3 +238,37 @@ to be collected and labelled separately.
 | Sample-timed editable gain envelopes | Done | `GainKey`, `Mix.gain_keys` on clips, tracks and master, `sample_boundaries`, `gain_db_at` and `duck_envelope` (`DuckEnvelope`) in `src/openscissors/sound.py`; piecewise-linear dB envelopes quantize to absolute samples and render through one `aevalsrc` + `amultiply` node per bus while manual `gain_db` stays a separate filter layer; overlapping ducks merge by strongest reduction and media-edge clamping reports missing lead-in; the worked speech case produces keys at 0.90/0.98/3.75/4.35 s and sample boundaries 43200/47040/180000/208800 (`tests/test_gain_envelope.py`). |
 | Protected ranges and linked range edits | Done | `Protect` (`protect`) and `RangeEdit` (`range`, `extract`/`lift`) in `src/openscissors/edit.py`; range extraction slices surviving clip pieces with exact source time, stable piece IDs and synchronized ripple across selected tracks; protected range coverage snapshots reject direct overlap as well as destructive clip edits, ripple shifts and linked track movements while leaving scoped other tracks editable; JSON schema round-trips through the shared batch interface (`tests/test_protected_ranges.py`). |
 | Resumable scale-aware region tracking | Done | `Key` mask_w/mask_h channels with positive normalized bounds in `src/openscissors/effects.py` and animated mask dimensions in `src/openscissors/composite.py`; `track_region` in `src/openscissors/tracking.py` supports `uniform`, `center` and HSV histogram-backprojection weighting, RANSAC similarity scale estimation via `estimateAffinePartial2D`, multiple `--resume-at FRAME [X Y W H]` anchors that skip occlusion gaps, per-segment/resume metadata with compatible `lost_at`, and replacement of all mask_ keys in the tracked range; CLI and MCP expose weighting, scale, step and resume anchors (`tests/test_tracking_robustness.py`, `tests/test_media.py`). |
+
+### Slice E — Prove components (complete, 2026-12-19)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Minimal typed registry, frozen package format and declarative discovery | Done | `src/openscissors/components.py` (`Manifest`, `Registry`, `inspect_package`, `RegistryEntry`, `ComponentPlan`), `COMPONENTS.md`; bundled, `<root>/.osc/components` and search-path packages; manifest/preset/example/Skill reads never import package Python, and params/builder modules load lazily only for schema or build with isolated module cache/path guards; static preset packages supported (`tests/test_components.py`). Package format v1 frozen 2026-12-19. |
+| Selection resolution, observations and proposal contract | Done | `BuildContext` (`tracks`/`track`/`track_for_role`/`clips`/`observations`/`token`/`own`/`current`/`original`/`existing_paths`/`existing_under`), selection shorthand roles, duplicate/role/occurrence validation, observation occurrence ambiguity errors, strict `Params` JSON schema on demand, `TaskRequest`/`InspectionHint`/`Proposal` validation and `handle_availability` in `src/openscissors/components.py` and `src/openscissors/model.py` (`tests/test_components.py`, `tests/test_component_surfaces.py`). |
+| Field ownership, manual-edit preservation and component actions | Done | `OwnedField` and `ComponentInstance` in `src/openscissors/model.py`; slash paths with id/name selectors; apply/update/reapply/reset/detach/delete; manual current-vs-generated detection; reset path/prefix/`*`/all; delete restores unmodified fields/objects while preserving modified fields, referenced styles/clips and missing-parent cases; detach drops bookkeeping only; atomic `Store.commit_component`, no-op revision preservation, dry-run and expected-revision conflicts; override reports and live instance inspection (`src/openscissors/components.py`, `src/openscissors/store.py`, `tests/test_component_packages.py`, `tests/test_component_surfaces.py`). |
+| Brand and style tokens with STUDIO.md precedence | Done | Token layers builtin manifest < preset < `STUDIO.md` < instance overrides; JSON/YAML-like front-matter/TOML/Markdown parsers with backtick unwrapping; caption color/font aliases and explicit secondary brand precedence (`src/openscissors/components.py`, `tests/test_components.py`, `tests/test_component_packages.py`). |
+| CLI and MCP component surfaces | Done | CLI `components list/show/schema/skill/apply/update/reapply/reset/detach/delete` with selection flags, dry-run and expected revisions; MCP `discover` component intent/detail, `query` components/handles/instances-overrides, `edit` component actions, preserving exactly the six MCP tools (`discover`, `query`, `edit`, `inspect`, `render`, `jobs`); real stdio MCP and CLI tests (`src/openscissors/cli.py`, `src/openscissors/server.py`, `tests/test_component_surfaces.py`). |
+| Core editing support for components | Done | Linear-light transition mixing with cached sRGB transfer tables and `Transition.blend="linear_light"` alias (`src/openscissors/composite.py`, `src/openscissors/effects.py`); `RetimeSegment`/`RetimeSegments` sibling replacement, optional ripple, property preservation and exact integral validation (`src/openscissors/edit.py`); `tests/test_component_core_edits.py`. |
+| Six reference components with presets, examples, Skills, fallbacks and inspection hints | Done | Bundled packages under `src/openscissors/packages/` for `audio.duck`, `dialogue.tighten`, `dissolve.motion`, `motion.ramp`, `color.match`, `captions.bilingual`, each with `component.toml`, typed `params.py`, `build.py`, `presets/*.json`, `examples/*.json` and `SKILL.md`; tests cover example expected metadata, preset schemas, ownership flows, protected-range/handle fallbacks, missing translation/font/glyph behavior, media decode and multi-target matching (`tests/test_component_packages.py`); documentation in `COMPONENTS.md`. |
+
+Synthetic fixtures and examples establish component behavior, ownership,
+round-trips and fallback handling. The exit criterion's held-out real-footage
+comparison has not yet been collected; no real-media quality or preference
+claim is made here, and that evaluation remains pending alongside the Slice F
+catalog expansion. Known limit: `dialogue.tighten` emits a destructive linked
+`RangeEdit` record and owns no reversible fields, so undo—not component
+delete—restores extracted frames.
+
+### Slice F — Expand the catalog (pending)
+
+The full M4 catalog, optional ASR/speaker/visual providers, workflow Skills and
+brand packs are not yet implemented. Inventory and progress will be recorded
+here as packages land; color variants do not count toward the 48-component
+target.
+
+### Motion, scoring, tuning and Slice G (pending)
+
+Remotion compatibility coverage and native scene work, the scoring/music
+representation and instrument ecosystem, the `tune` workbench commands, and
+Slice G workstation delivery items remain pending and will be tracked in
+dependency order.

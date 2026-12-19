@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Eight-frame smoothed linear-light dissolve.",
+  "params": {"frames": 8, "ease": "smooth", "blend": "linear", "feather": 0, "allow_shorter": true},
+  "tokens": {}
+}

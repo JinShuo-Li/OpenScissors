@@ -12,7 +12,10 @@ and fonts covering the languages you use.
 
 See [Color, type and motion](MOTION.md) for CSS colors, project fonts,
 animation curves and optional React/Remotion authoring.
-See the [M4 implementation proposal](M4.md) for the planned component catalog and Skills.
+See [Typed components and field ownership](COMPONENTS.md) for the frozen package
+format, component actions, brand tokens and the six bundled reference
+components. See the [M4 implementation proposal](M4.md) for the planned
+component catalog and Skills.
 
 ## Run a four-second edit
 
@@ -120,6 +123,8 @@ openscissors view timeline.html
 openscissors inspect sheet cuts.png --range 0 4s
 openscissors inspect listen microphone.wav --solo A1
 openscissors inspect measure
+openscissors components list
+openscissors components show captions.bilingual --include schema,presets,skill
 openscissors -p project.osc.json mcp
 ```
 

@@ -1,0 +1,14 @@
+id = "motion.ramp"
+version = "1.0.0"
+title = "Beat-aligned motion ramp"
+summary = "Fit a piecewise-linear speed curve on beat knots, integrate the source mapping and emit editable retime segments."
+intents = ["speed ramp", "time remap", "beat sync", "slow motion accent"]
+selection = ["video clip", "beat observations", "clip range"]
+builder = "build.py"
+params = "params.py"
+providers = ["beat-grid", "musical-tempo"]
+presets = ["default", "source-extent", "output-length", "dramatic"]
+project_versions = [1]
+outputs = ["retime segments", "speed curve metadata"]
+cost = { class = "local", render = "retime segments", notes = "Pitch-preserving audio uses existing atempo path" }
+skill = "SKILL.md"

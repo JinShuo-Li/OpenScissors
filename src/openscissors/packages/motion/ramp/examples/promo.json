@@ -1,0 +1,35 @@
+{
+  "description": "Beat-aligned half-speed accent with source extent preserved and editable segments.",
+  "project": {
+    "assets": [
+      {"id": "action", "path": "action.mov", "duration": 6, "streams": ["video", "audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "tracks": [
+          {"id": "V1", "kind": "video", "clips": [{"id": "shot", "asset": "action", "span": {"start": 0, "end": 48}}]},
+          {"id": "A1", "kind": "audio", "clips": [{"id": "music", "asset": "action", "span": {"start": 0, "end": 48}}]}
+        ]
+      }
+    ],
+    "observations": [
+      {"id": "b1", "kind": "beat", "asset": "action", "start": "1/2"},
+      {"id": "b2", "kind": "beat", "asset": "action", "start": "1"},
+      {"id": "b3", "kind": "beat", "asset": "action", "start": "3/2"}
+    ]
+  },
+  "request": {
+    "component": "motion.ramp",
+    "preset": "source-extent",
+    "instance": "ramp-shot",
+    "selection": {"sequence": "main", "tracks": ["V1"], "clips": ["shot"]},
+    "params": {"rates": [1.0, 0.5, 1.0]}
+  },
+  "expected": {
+    "mode": "source_extent",
+    "segments_are_editable_clips": true,
+    "pitch_preserving": true
+  }
+}

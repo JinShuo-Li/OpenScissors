@@ -143,6 +143,7 @@ def compose(seq, n, layers, read, root):
                 eased,
                 gt.transition.color,
                 feather=gt.transition.feather,
+                blend=gt.transition.blend,
             )
     canvas = _blank(seq)
 
@@ -162,6 +163,7 @@ def compose(seq, n, layers, read, root):
                         progress((j + 1) / (length + 1), b.transition.ease),
                         b.transition.color,
                         feather=b.transition.feather,
+                        blend=b.transition.blend,
                     )
                     break
         else:

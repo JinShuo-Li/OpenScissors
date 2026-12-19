@@ -1,0 +1,68 @@
+{
+  "description": "Match a warm, darker target solid to a lighter reference solid.",
+  "project": {
+    "assets": [
+      {
+        "id": "ref-solid",
+        "kind": "solid",
+        "solid": "#C8B4A0"
+      },
+      {
+        "id": "target-solid",
+        "kind": "solid",
+        "solid": "#907060"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "ref-clip",
+                "asset": "ref-solid",
+                "span": {
+                  "start": 0,
+                  "end": 12
+                }
+              },
+              {
+                "id": "target-clip",
+                "asset": "target-solid",
+                "span": {
+                  "start": 12,
+                  "end": 24
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "color.match",
+    "preset": "default",
+    "instance": "camera-match",
+    "selection": {
+      "sequence": "main",
+      "roles": {
+        "reference": "ref-clip",
+        "target": "target-clip"
+      }
+    },
+    "params": {
+      "sample_frames": 1
+    }
+  },
+  "expected": {
+    "target_count": 1,
+    "reference_clip": "ref-clip"
+  }
+}

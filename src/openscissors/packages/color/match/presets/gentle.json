@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Apply half-strength corrections to preserve intentional lighting differences.",
+  "params": {"match_exposure": true, "match_balance": true, "match_saturation": true, "exposure_strength": 0.5, "balance_strength": 0.5, "saturation_strength": 0.5, "sample_frames": 5, "exclude_shadows": 0.02, "exclude_highlights": 0.98, "exclude_clipped": true, "max_exposure_stops": 4.0, "min_gain": 0.125, "max_gain": 8.0, "max_saturation": 4.0},
+  "tokens": {}
+}

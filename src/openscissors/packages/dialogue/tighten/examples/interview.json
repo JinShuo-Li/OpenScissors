@@ -1,0 +1,41 @@
+{
+  "description": "Tighten an eligible pause while keeping a speaker handoff and a marked pause.",
+  "project": {
+    "assets": [
+      {"id": "cam", "path": "cam.mov", "duration": 12, "streams": ["video", "audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 30,
+        "tracks": [
+          {"id": "V1", "kind": "video", "clips": [{"id": "v", "asset": "cam", "span": {"start": 0, "end": 360}}]},
+          {"id": "A1", "kind": "audio", "clips": [{"id": "a", "asset": "cam", "span": {"start": 0, "end": 360}}]}
+        ],
+        "protected": [
+          {"id": "intro", "span": {"start": 0, "end": 30}, "label": "opening greeting", "tracks": ["A1", "V1"]}
+        ],
+        "markers": [
+          {"id": "pause-marker", "kind": "event", "at": 200, "text": "marked pause"}
+        ]
+      }
+    ],
+    "observations": [
+      {"id": "w1", "kind": "word", "asset": "cam", "start": "0", "end": "1", "text": "Hello", "speaker": "A"},
+      {"id": "w2", "kind": "word", "asset": "cam", "start": "3", "end": "7/2", "text": "again", "speaker": "A"},
+      {"id": "w3", "kind": "word", "asset": "cam", "start": "24/5", "end": "53/10", "text": "Next", "speaker": "B"},
+      {"id": "w4", "kind": "word", "asset": "cam", "start": "9", "end": "19/2", "text": "sentence", "speaker": "B"}
+    ]
+  },
+  "request": {
+    "component": "dialogue.tighten",
+    "preset": "interview",
+    "instance": "tighten-main",
+    "selection": {"sequence": "main", "tracks": ["V1", "A1"]}
+  },
+  "expected": {
+    "removed_frames": 49,
+    "kept_speaker_handoffs": 1,
+    "kept_marked_pauses": 1
+  }
+}

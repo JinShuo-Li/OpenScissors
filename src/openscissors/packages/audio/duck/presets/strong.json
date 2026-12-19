@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Stronger reduction with a longer release for dense speech.",
+  "params": {
+    "lead_ms": 100,
+    "attack_ms": 60,
+    "reduction_db": 11,
+    "hold_ms": 300,
+    "release_ms": 900
+  },
+  "tokens": {}
+}

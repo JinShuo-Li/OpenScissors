@@ -1,0 +1,14 @@
+id = "color.match"
+version = "1.0.0"
+title = "Camera color match"
+summary = "Measure a selected reference and target region, then emit independent exposure, neutral-balance and saturation corrections on each target clip."
+intents = ["match cameras", "shot matching", "white balance", "exposure match", "color correction"]
+selection = ["reference clip or role", "target clips or role", "optional region range"]
+builder = "build.py"
+params = "params.py"
+providers = ["raw-frame-statistics"]
+presets = ["default", "exposure-only", "balance-only", "gentle"]
+project_versions = [1]
+outputs = ["picture grade stage fields", "shot statistics metadata"]
+cost = { class = "local", render = "sampled source frames", notes = "Reads a handful of decoded frames per clip; no cache mutation" }
+skill = "SKILL.md"
