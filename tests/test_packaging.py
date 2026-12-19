@@ -84,6 +84,12 @@ def _synthetic_package(base: Path) -> Path:
     (starter / "tsconfig.json").write_text(
         '{"compilerOptions": {"strict": true}}\n', encoding="utf8"
     )
+    for name in packaging.REQUIRED_PACKAGE_ASSETS:
+        target = package / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            "{}" if name.endswith(".json") else "export {};\n", encoding="utf8"
+        )
     return package
 
 
@@ -132,6 +138,7 @@ def test_completeness_real_package_and_source_resolution():
         "starter": 3,
         "html": 2,
         "core_files": len(packaging.REQUIRED_CORE_FILES),
+        "assets": len(packaging.REQUIRED_PACKAGE_ASSETS),
     }
     details = report["details"]
     assert Path(details["package_root"]) == REPO_PACKAGE
@@ -334,6 +341,13 @@ def test_release_directory_layout_metadata_and_checksums(release):
         "workers",
         "player",
         "packaging",
+        "live",
+        "collab",
+        "color_management",
+        "scene.schema",
+        "scene.remotion",
+        "scoring.cli",
+        "scoring.render",
     ]
     assert smoke["cli_schema"]["ok"] is True
     assert "$defs" in smoke["cli_schema"]["keys"]

@@ -64,6 +64,16 @@ REQUIRED_CORE_FILES = (
     "workers.py",
     "player.py",
     "packaging.py",
+    "live.py",
+    "collab.py",
+    "color_management.py",
+)
+REQUIRED_PACKAGE_ASSETS = (
+    "scene/remotion_inventory.json",
+    "scene/sdk/index.ts",
+    "scene/sdk/player.js",
+    "scene/sdk/remotion_worker.mjs",
+    "scene/sdk/scene.ts",
 )
 REQUIRED_PACKAGE_FILES = ("component.toml", "params.py", "build.py", "SKILL.md")
 REQUIRED_STARTER_FILES = ("package.json", "index.tsx", "tsconfig.json")
@@ -372,6 +382,14 @@ def check_completeness(
         if path.is_file():
             _read_json(path, problems, f"starter {name}")
     details["starter"] = {"count": len(starter_names), "files": starter_names}
+    assets = {}
+    for name in REQUIRED_PACKAGE_ASSETS:
+        path = package_root / name
+        if not path.is_file():
+            problems.append(f"Missing package asset: {name}")
+            continue
+        assets[name] = {"bytes": path.stat().st_size, "sha256": _sha256_file(path)}
+    details["assets"] = assets
     details["html"] = html
     details["core_files"] = core_files
     details["package_root"] = str(package_root)
@@ -385,6 +403,7 @@ def check_completeness(
             "starter": len(starter_names),
             "html": len(html),
             "core_files": len(core_files),
+            "assets": len(assets),
         },
         "problems": problems,
         "warnings": warnings,
@@ -1112,7 +1131,9 @@ def smoke_verify(
     import_script = (
         "import json, pathlib, sys; "
         "import openscissors; "
-        "mods = ['delivery', 'interchange', 'workers', 'player', 'packaging']; "
+        "mods = ['delivery', 'interchange', 'workers', 'player', 'packaging', "
+        "'live', 'collab', 'color_management', 'scene.schema', 'scene.remotion', "
+        "'scoring.cli', 'scoring.render']; "
         "import importlib; "
         "[importlib.import_module('openscissors.' + name) for name in mods]; "
         "print(json.dumps({'file': str(pathlib.Path(openscissors.__file__).resolve()), "

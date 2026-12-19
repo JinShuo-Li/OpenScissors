@@ -41,4 +41,8 @@ openscissors = [
     "packages/*/*/SKILL.md",
     "packages/*/*/presets/*.json",
     "packages/*/*/examples/*.json",
+    "scene/remotion_inventory.json",
+    "scene/sdk/*.ts",
+    "scene/sdk/*.js",
+    "scene/sdk/*.mjs",
 ]
