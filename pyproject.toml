@@ -33,6 +33,8 @@ openscissors = [
     "compare.html",
     "starter/*.json",
     "starter/*.tsx",
+    "brands/*.json",
+    "skills/*.md",
     "packages/*/*/component.toml",
     "packages/*/*/params.py",
     "packages/*/*/build.py",
