@@ -189,6 +189,13 @@ class Transition(Record):
     kind: Literal["dissolve", "wipe", "luma", "dip", "push"] = "dissolve"
     frames: Count = 6
     color: Opaque = "#000000"
+    ease: Ease = "linear"
+    feather: float = Field(
+        default=0,
+        ge=0,
+        le=0.5,
+        description="Edge softness as a fraction of the canvas's shorter side for wipe and push",
+    )
 
 
 @lru_cache(maxsize=128)

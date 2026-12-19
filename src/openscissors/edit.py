@@ -12,6 +12,7 @@ from .model import (
     Anchor,
     Asset,
     Clip,
+    GroupTransition,
     Id,
     Kind,
     Marker,
@@ -182,6 +183,13 @@ class Select(Record):
     remove: bool = False
 
 
+class GroupTransitionEdit(Record):
+    op: Literal["group_transition"] = "group_transition"
+    sequence: Id = "main"
+    transition: GroupTransition
+    remove: bool = False
+
+
 class Mixdown(Record):
     op: Literal["mix"] = "mix"
     sequence: Id = "main"
@@ -236,6 +244,7 @@ Operation = Annotated[
     | Background
     | Mark
     | Select
+    | GroupTransitionEdit
     | Bind
     | Visual
     | Crossfade
@@ -445,6 +454,11 @@ def _apply(project: Project, op: Operation) -> Project:
         if not op.remove:
             selections.append(op.selection)
         seq = _change(seq, selections=selections)
+    elif isinstance(op, GroupTransitionEdit):
+        transitions = [g for g in seq.transitions if g.id != op.transition.id]
+        if not op.remove:
+            transitions.append(op.transition)
+        seq = _change(seq, transitions=transitions)
     elif isinstance(op, AddTrack):
         tracks.append(Track(id=op.track, kind=op.kind))
     else:

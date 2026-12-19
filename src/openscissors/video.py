@@ -13,6 +13,7 @@ import av
 import cv2
 import numpy as np
 
+from .animation import ease
 from .colors import rgba
 from .composite import layer, transition
 from .layers import raster_signature, rasterize
@@ -90,11 +91,60 @@ def source_frame(reader: Reader, c: Clip, seq: Sequence, n: int):
     return reader.sample(min(left, right), c.interpolation)
 
 
-def compose(seq, n, layers, read, root):
+def _blank(seq):
     canvas = np.zeros((seq.height, seq.width, 3), np.uint8)
-
     if seq.background != "#000000":
         canvas[:] = rgba(seq.background)[:3]
+    return canvas
+
+
+def compose(seq, n, layers, read, root):
+    tracks = [t for t in seq.tracks if t.kind == "video" and not t.muted]
+    track_clips = {
+        track.id: clips for track, clips in zip(tracks, layers, strict=True)
+    }
+
+    def progress(raw, curve):
+        return max(0.0, min(1.0, ease(raw, curve)))
+
+    def group_frame(track_ids, anchor):
+        frame = _blank(seq)
+        for track in tracks:
+            if track.id not in track_ids:
+                continue
+            anchor_clip = next(
+                (
+                    c
+                    for c in track_clips.get(track.id, ())
+                    if c.enabled and c.span.start <= anchor < c.span.end
+                ),
+                None,
+            )
+            if anchor_clip is not None:
+                frame = layer(
+                    frame,
+                    read(anchor_clip, n),
+                    anchor_clip.picture,
+                    n - anchor_clip.span.start,
+                    root,
+                )
+        return frame
+
+    for gt in seq.transitions:
+        if gt.start <= n < gt.end:
+            eased = progress(
+                (n - gt.start + 1) / (gt.transition.frames + 1),
+                gt.transition.ease,
+            )
+            return transition(
+                group_frame(set(gt.outgoing), gt.at - 1),
+                group_frame(set(gt.incoming), gt.at),
+                gt.transition.kind,
+                eased,
+                gt.transition.color,
+                feather=gt.transition.feather,
+            )
+    canvas = _blank(seq)
 
     def paint(c):
         return layer(canvas, read(c, n), c.picture, n - c.span.start, root)
@@ -109,8 +159,9 @@ def compose(seq, n, layers, read, root):
                         paint(a),
                         paint(b),
                         b.transition.kind,
-                        (j + 1) / (length + 1),
+                        progress((j + 1) / (length + 1), b.transition.ease),
                         b.transition.color,
+                        feather=b.transition.feather,
                     )
                     break
         else:
@@ -130,14 +181,39 @@ def region_spec(
 ):
     """Return layer clips, media paths and the content-addressed cache digest."""
     root = Path(root)
-    layers = [
-        [c for c, _, _ in region_reads(t, region)]
-        for t in seq.tracks
-        if t.kind == "video" and not t.muted
+    tracks = [t for t in seq.tracks if t.kind == "video" and not t.muted]
+    layers = [[c for c, _, _ in region_reads(t, region)] for t in tracks]
+    hits = [
+        gt
+        for gt in seq.transitions
+        if max(gt.start, region.start) < min(gt.end, region.end)
     ]
+    if hits:
+        index = {track.id: position for position, track in enumerate(tracks)}
+        for gt in hits:
+            for names, anchor in ((gt.outgoing, gt.at - 1), (gt.incoming, gt.at)):
+                for name in names:
+                    position = index.get(name)
+                    if position is None:
+                        continue
+                    track = tracks[position]
+                    clip = next(
+                        (
+                            c
+                            for c in track.clips
+                            if c.enabled and c.span.start <= anchor < c.span.end
+                        ),
+                        None,
+                    )
+                    if clip is None:
+                        continue
+                    clips = layers[position]
+                    if all(c.id != clip.id for c in clips):
+                        clips.append(clip)
+                        clips.sort(key=lambda c: c.span.start)
     paths = {}
     key = [
-        "rgb-v4",
+        "rgb-v5",
         seq.background,
         seq.width,
         seq.height,
@@ -174,6 +250,8 @@ def region_spec(
                     asset.info.rotation,
                 )
             )
+    for gt in hits:
+        key.append(("group", gt.model_dump_json()))
     digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
     return layers, paths, digest
 

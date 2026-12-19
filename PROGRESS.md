@@ -65,3 +65,23 @@ This log records what each working session completed and what comes next.
 ### Next actions
 - Slice C: native stills, solids and cards; rounded PiP, shadows and layer
   blur; eased and feathered transitions; sequence-level group transitions.
+
+### Session 2026-12-19 — Slice C completion
+- Native stills, solids and cards with Pillow rasterization, reusable RGBA
+  buffer LRU and content-addressed signatures; probing, manifest, portable,
+  verify, library, cache and server handling for embedded assets
+  (`tests/test_native_layers.py`, commit `47548fe`).
+- Rounded picture corners, layer blur and canvas-space drop shadows
+  (`tests/test_picture_polish.py`, commit `9a0c5af`).
+- Transition easing reused from `animation.Ease`, feathered wipe/push edges
+  and sequence-level `GroupTransition` cuts between explicit video-track
+  groups with `GroupTransitionEdit`, anchor-clip handle validation, cache keys
+  and soft-segment rendering (`tests/test_transitions_advanced.py`,
+  `tests/test_segmented.py`). Group transitions compose outgoing and incoming
+  layers from clips at `at-1` and `at`, so moving from a four-up grid to a
+  full-screen next shot does not duplicate footage or move unrelated layers.
+
+### Next actions
+- Slice D: observations (words, speech, beats, shots), JSON/SRT/VTT import and
+  local onset/cut/VAD analysis, sample-timed editable gain envelopes,
+  protected ranges with linked range edits, and resumable scale-aware tracking.

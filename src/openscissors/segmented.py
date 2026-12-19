@@ -64,11 +64,8 @@ def _boundaries(seq: Sequence, window: FrameRange) -> list[int]:
         for point in (left, right):
             if window.start < point < window.end:
                 points.add(point)
-    for transition in getattr(seq, "transitions", ()):
-        length = transition.frames
-        left = transition.at - length // 2
-        right = transition.at + (length - length // 2)
-        for point in (left, right):
+    for transition in seq.transitions:
+        for point in (transition.start, transition.end):
             if window.start < point < window.end:
                 points.add(point)
     return sorted(points)
@@ -78,11 +75,14 @@ def _has_transition(seq: Sequence, segment: FrameRange) -> bool:
     for left, right in transition_windows(seq):
         if max(left, segment.start) < min(right, segment.end):
             return True
+    for gt in seq.transitions:
+        if max(gt.start, segment.start) < min(gt.end, segment.end):
+            return True
     return False
 
 
 def _eligible_segment(project: Project, seq: Sequence, segment: FrameRange, root: Path) -> bool:
-    if getattr(seq, "transitions", ()) or seq.background != "#000000":
+    if seq.background != "#000000":
         return False
     if segment.length < 2 or _has_transition(seq, segment):
         return False

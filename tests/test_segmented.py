@@ -8,8 +8,17 @@ import pytest
 
 from openscissors import FrameRange, Project, Sequence
 from openscissors.captions import Cue
-from openscissors.edit import AddTrack, Captions, Crossfade, Place, Register, apply
+from openscissors.edit import (
+    AddTrack,
+    Captions,
+    Crossfade,
+    GroupTransitionEdit,
+    Place,
+    Register,
+    apply,
+)
 from openscissors.media import probe, render
+from openscissors.model import GroupTransition
 from openscissors.segmented import partition
 
 pytestmark = pytest.mark.skipif(
@@ -286,3 +295,51 @@ def test_segmented_benchmark_reports_counts_offsets_images_and_throughput(tmp_pa
     assert comparison["audio_lag_samples"] == 0
     assert comparison["audio_samples"]["full"] >= 96 * 2000
     assert comparison["audio_mean_abs_diff"] < 500
+
+
+def test_group_transition_windows_force_software_segments(hybrid, tmp_path):
+    project = apply(
+        Project(
+            assets=hybrid.assets,
+            sequences=[Sequence(id="main", width=64, height=48, fps=24)],
+        ),
+        AddTrack(track="V1", kind="video"),
+        Place(track="V1", clip={"id": "base", "asset": "red", "span": {"start": 0, "end": 24}}),
+        Place(
+            track="V1",
+            clip={
+                "id": "tail",
+                "asset": "blue",
+                "span": {"start": 24, "end": 48},
+                "source_in": "1/2",
+            },
+        ),
+        GroupTransitionEdit(
+            transition=GroupTransition(
+                id="cut",
+                at=24,
+                transition={"kind": "dissolve", "frames": 8},
+                outgoing=("V1",),
+                incoming=("V1",),
+            )
+        ),
+    )
+    segments = partition(
+        project, project.sequence("main"), FrameRange(start=0, end=48), tmp_path
+    )
+    assert [(s.start, s.end, s.native) for s in segments] == [
+        (0, 20, True),
+        (20, 24, False),
+        (24, 28, False),
+        (28, 48, True),
+    ]
+    full = tmp_path / "group-full.mp4"
+    stored = tmp_path / "group-hybrid.mp4"
+    stats = {}
+    render(project, "main", full, root=tmp_path, segmented=False)
+    render(project, "main", stored, root=tmp_path, stats=stats)
+    assert stats["mode"] == "segmented"
+    assert count(stored) == (48, 24)
+    a, b = raw(stored), raw(full)
+    assert a.shape == b.shape
+    assert float(np.mean(np.abs(a - b))) < 8

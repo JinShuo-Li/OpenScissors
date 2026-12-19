@@ -218,3 +218,13 @@ addressed in slices B and C below.
 Synthetic measurements only; real-media throughput and image differences remain
 to be collected and labelled separately.
 
+### Slice C — Remove promo workarounds (complete, 2026-12-19)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Native stills, solids, cards and reusable RGBA buffers | Done | `Asset.kind` media/image/solid/card with embedded solid and card definitions in `src/openscissors/effects.py`; Pillow probing with EXIF transpose and animated-image rejection in `src/openscissors/media.py`; normalized card rasterizer and content-keyed LRU RGBA buffers in `src/openscissors/layers.py`; manifest, portable, verify, library, cache and server paths handle embedded assets (`tests/test_native_layers.py`). Commit `47548fe`. |
+| Aspect-independent cards and reframing | Done | The same card asset rasterizes at 160×90 and 90×160 without rebaking; raster signatures are aspect-specific and buffer reuse is verified by identity (`tests/test_native_layers.py::test_solid_and_card_render_and_cache_buffers_are_reusable`). |
+| Rounded PiP, drop shadows and layer blur | Done | `Picture.corner_radius`, `Picture.drop_shadow` (`Shadow`) and `Picture.blur` in `src/openscissors/effects.py`; rounded alpha mask applied in source space, premultiplied canvas-space Gaussian blur, shifted/blurred alpha shadow composited beneath the layer in `src/openscissors/composite.py`; inset fast path disabled when polish is present (`tests/test_picture_polish.py`). Commit `9a0c5af`. |
+| Eased and feathered transitions | Done | `Transition.ease` reuses `animation.Ease` (including Bezier and Spring) and `Transition.feather` softens wipe/push edges in canvas-space with exact endpoints in `src/openscissors/composite.py` and `video.compose`; `tests/test_transitions_advanced.py` verifies smooth easing, soft wipe/push seams and hard-wipe regression. |
+| Sequence-level transitions between explicit layer groups | Done | `GroupTransition` on `Sequence.transitions` (`src/openscissors/model.py`) and `GroupTransitionEdit` (`group_transition`) in `src/openscissors/edit.py`; validation checks cut bounds, track membership, overlapping windows, crossing non-member layers, clip-transition overlap and exact outgoing/incoming handle shortfalls; `video.compose` builds outgoing/incoming group frames from anchor clips at `at-1`/`at`, applies eased/feathered transitions and adds group cache keys; native/segmented renderers treat group windows as software spans (`tests/test_transitions_advanced.py`, `tests/test_segmented.py`). A four-track grid crossfades to the next shot on V1 while V1's new clip keeps its original start and V2–V4 are untouched. |
+

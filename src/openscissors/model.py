@@ -108,6 +108,30 @@ class SavedSelection(Record):
     label: str = ""
 
 
+class GroupTransition(Record):
+    """A sequence-level cut between explicit video-track layer groups."""
+
+    id: Id
+    at: Frame
+    transition: Transition
+    outgoing: tuple[Id, ...] = Field(min_length=1)
+    incoming: tuple[Id, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_groups(self) -> Self:
+        _unique(self.outgoing, "outgoing group track")
+        _unique(self.incoming, "incoming group track")
+        return self
+
+    @property
+    def start(self) -> int:
+        return self.at - self.transition.frames // 2
+
+    @property
+    def end(self) -> int:
+        return self.at + (self.transition.frames - self.transition.frames // 2)
+
+
 class Anchor(Record):
     target: Id
     offset: int = 0
@@ -248,6 +272,7 @@ class Sequence(Clock):
     background: Opaque = "#000000"
     cues: tuple[Cue, ...] = ()
     selections: tuple[SavedSelection, ...] = ()
+    transitions: tuple[GroupTransition, ...] = ()
     styles: tuple[Style, ...] = (Style(),)
     master: Mix = Mix()
     lufs: float | None = Field(default=None, ge=-70, le=-5)
@@ -262,7 +287,9 @@ class Sequence(Clock):
         _unique((t.id for t in self.tracks), "track")
         _unique((c.id for t in self.tracks for c in t.clips), "clip")
         _unique(
-            [m.id for m in self.markers] + [c.id for t in self.tracks for c in t.clips],
+            [m.id for m in self.markers]
+            + [c.id for t in self.tracks for c in t.clips]
+            + [g.id for g in self.transitions],
             "timeline item",
         )
         audio = {t.id for t in self.tracks if t.kind == "audio"}
@@ -270,6 +297,11 @@ class Sequence(Clock):
             if t.duck_by and (t.id not in audio or t.duck_by not in audio - {t.id}):
                 raise ValueError("Sidechain must reference another audio track")
         _unique((s.id for s in self.selections), "selection")
+        _unique((g.id for g in self.transitions), "group transition")
+        ordered = sorted(self.transitions, key=lambda g: (g.start, g.end))
+        for left, right in zip(ordered, ordered[1:], strict=False):
+            if right.start < left.end:
+                raise ValueError("Group transition windows overlap")
         _unique((s.name for s in self.styles), "caption style")
         names = {s.name for s in self.styles}
         for cue in self.cues:
@@ -412,6 +444,8 @@ class Project(Record):
                                 clip.span.start,
                             ),
                         ):
+                            if unbounded(c):
+                                continue
                             if not _handle_ok(c, n, seq.fps, duration(c), edge):
                                 raise ValueError(
                                     handle_error(
@@ -438,4 +472,104 @@ class Project(Record):
                         or (clip.source_in == end == length)
                     ):
                         raise ValueError(f"Clip {clip.id} exceeds asset {clip.asset}")
+            tracks = {track.id: track for track in seq.tracks}
+            for gt in seq.transitions:
+                start, end = gt.start, gt.end
+                if start < 0 or gt.at <= 0 or gt.at >= seq.duration_frames:
+                    raise ValueError(
+                        f"Group transition {gt.id} cut must lie inside the sequence"
+                    )
+                if end > seq.duration_frames:
+                    raise ValueError(f"Group transition {gt.id} exceeds sequence duration")
+                for name in (*gt.outgoing, *gt.incoming):
+                    track = tracks.get(name)
+                    if track is None or track.kind != "video":
+                        raise ValueError(
+                            f"Group transition {gt.id} references unknown video track: {name}"
+                        )
+                allowed = set(gt.outgoing) | set(gt.incoming)
+                for track in seq.tracks:
+                    if track.kind != "video" or track.muted:
+                        continue
+                    for clip in track.clips:
+                        if not clip.enabled:
+                            continue
+                        if clip.span.start < end and clip.span.end > start:
+                            if track.id not in allowed:
+                                raise ValueError(
+                                    f"Layer track {track.id} crosses group transition "
+                                    f"{gt.id} without group membership"
+                                )
+                            if clip.transition:
+                                left = clip.transition.frames // 2
+                                window = (
+                                    clip.span.start - left,
+                                    clip.span.start + clip.transition.frames - left,
+                                )
+                                if max(start, window[0]) < min(end, window[1]):
+                                    raise ValueError(
+                                        f"Group transition {gt.id} overlaps a clip transition"
+                                    )
+                for name in gt.outgoing:
+                    clip = next(
+                        (
+                            c
+                            for c in tracks[name].clips
+                            if c.enabled and c.span.start <= gt.at - 1 < c.span.end
+                        ),
+                        None,
+                    )
+                    if clip is None:
+                        continue
+                    if clip.span.start > start:
+                        raise ValueError(
+                            f"Group transition {gt.id} starts before outgoing clip {clip.id}"
+                        )
+                    if not unbounded(clip) and end > clip.span.end:
+                        need = end - clip.span.end
+                        if not _handle_ok(
+                            clip, end, seq.fps, duration(clip), clip.span.start
+                        ):
+                            raise ValueError(
+                                handle_error(
+                                    clip,
+                                    clip.span.end,
+                                    1,
+                                    need,
+                                    seq.fps,
+                                    duration(clip),
+                                    clip.span.start,
+                                )
+                            )
+                for name in gt.incoming:
+                    clip = next(
+                        (
+                            c
+                            for c in tracks[name].clips
+                            if c.enabled and c.span.start <= gt.at < c.span.end
+                        ),
+                        None,
+                    )
+                    if clip is None:
+                        continue
+                    if end > clip.span.end:
+                        raise ValueError(
+                            f"Group transition {gt.id} ends after incoming clip {clip.id}"
+                        )
+                    if not unbounded(clip) and start < clip.span.start:
+                        need = clip.span.start - start
+                        if not _handle_ok(
+                            clip, start, seq.fps, duration(clip), clip.span.end
+                        ):
+                            raise ValueError(
+                                handle_error(
+                                    clip,
+                                    clip.span.start,
+                                    -1,
+                                    need,
+                                    seq.fps,
+                                    duration(clip),
+                                    clip.span.end,
+                                )
+                            )
         return self

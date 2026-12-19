@@ -273,15 +273,33 @@ def layer(base, src, p, n, root):
     return _mix(base, image, alpha)
 
 
-def transition(a, b, kind, t, color="#000000"):
+def transition(a, b, kind, t, color="#000000", *, feather=0.0):
     if kind == "dip":
         return _mix(np.full_like(a, rgba(color)[:3]), a if t < 0.5 else b, abs(2 * t - 1))
     if kind == "luma":
         mask = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
         return _mix(a, b, np.clip((mask + 1.2 * t - 1) * 5, 0, 1))
     if kind in ("wipe", "push"):
-        cut = round(t * a.shape[1])
-        if kind == "push":
-            return np.concatenate((a[:, cut:], b[:, :cut]), axis=1)
-        return np.concatenate((b[:, :cut], a[:, cut:]), axis=1)
+        height, width = a.shape[:2]
+        cut = round(t * width)
+        if not feather:
+            if kind == "push":
+                return np.concatenate((a[:, cut:], b[:, :cut]), axis=1)
+            return np.concatenate((b[:, :cut], a[:, cut:]), axis=1)
+        if cut <= 0:
+            return a.copy()
+        if cut >= width:
+            return b.copy()
+        soft = feather * min(height, width)
+        x = np.arange(width, dtype=np.float32)[None, :]
+        if kind == "wipe":
+            mask = np.clip((cut - x) / soft + 0.5, 0, 1)
+            mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
+            return _mix(a, b, mask)
+        seam = width - cut
+        shifted_a = np.roll(a, -cut, axis=1)
+        shifted_b = np.roll(b, seam, axis=1)
+        mask = np.clip((x - seam) / soft + 0.5, 0, 1)
+        mask = np.broadcast_to(mask, (height, width)).astype(np.float32).copy()
+        return _mix(shifted_a, shifted_b, mask)
     return _mix(a, b, t)

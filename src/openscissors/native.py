@@ -41,6 +41,11 @@ def _rectangle(picture: Picture, p: Plan):
 
 
 def eligible(project, seq: Sequence, p: Plan, root: Path) -> bool:
+    if any(
+        max(gt.start, p.window.start) < min(gt.end, p.window.end)
+        for gt in getattr(seq, "transitions", ())
+    ):
+        return False
     if (
         seq.background != "#000000"
         or seq.cues
