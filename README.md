@@ -13,7 +13,7 @@ and fonts covering the languages you use.
 See [Color, type and motion](MOTION.md) for CSS colors, project fonts,
 animation curves and optional React/Remotion authoring.
 See [Typed components and field ownership](COMPONENTS.md) for the frozen package
-format, component actions and the 48 bundled catalog components. See
+format, component actions and the 48 bundled catalog components (with per-component evidence and failure modes in [CATALOG.md](CATALOG.md)). See
 [Editorial Skills and brand packs](SKILLS.md) for workflow/craft/task Skills,
 bundled brand packs and `STUDIO.md` precedence, and
 [Tuning workbench](TUNING.md) for sweeps, blind comparisons, recordings,
