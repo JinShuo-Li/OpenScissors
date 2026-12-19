@@ -167,6 +167,10 @@ def serve(store: Store):
         destination = local(output)
         job = uuid4().hex
         stop = Event()
+        progress = {"phase": "queued", "rendered": 0, "total": None}
+
+        def noticed(info):
+            progress.update(info)
 
         def run():
             stats = {}
@@ -180,11 +184,12 @@ def serve(store: Store):
                 stats=stats,
                 cancelled=stop,
                 overwrite=overwrite,
+                progress=noticed,
             )
             return {"output": str(destination), "frames": result.window.length, "cache": stats}
 
         with guard:
-            tasks[job] = (pool.submit(run), stop, project.revision)
+            tasks[job] = (pool.submit(run), stop, project.revision, progress)
         return {"id": job, "revision": project.revision}
 
     @app.tool()
@@ -195,11 +200,11 @@ def serve(store: Store):
         with guard:
             selected = {job_id: tasks[job_id]} if job_id else tasks.copy()
         result = {}
-        for key, (future, stop, revision) in selected.items():
+        for key, (future, stop, revision, progress) in selected.items():
             if cancel:
                 stop.set()
                 future.cancel()
-            entry = {"revision": revision}
+            entry = {"revision": revision, "progress": dict(progress)}
             if future.cancelled():
                 entry["status"] = "cancelled"
             elif not future.done():

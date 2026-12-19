@@ -172,6 +172,7 @@ def render(
     stats: dict | None = None,
     cancelled=None,
     overwrite: bool = False,
+    progress=None,
     _intermediate: bool = False,
 ) -> Plan:
     """Render a snapshot to an MP4. Resolve relative media paths against root."""
@@ -185,6 +186,11 @@ def render(
         raise IsADirectoryError(f"Output is a directory: {output}")
     if not output.parent.is_dir():
         raise ValueError(f"Output directory does not exist: {output.parent}")
+    total = p.window.length
+
+    def report(phase: str, rendered: int) -> None:
+        if progress is not None:
+            progress({"phase": phase, "rendered": rendered, "total": total})
     project, seq = resolve_nested(project, project.sequence(sequence), Path(root), cancelled)
     paths = {a.id: Path(root) / a.path for a in project.assets}
     inputs = {}
@@ -200,6 +206,8 @@ def render(
     from .video import frames
 
     native = not preview and not _intermediate and eligible(project, seq, p, Path(root))
+    if native:
+        args.extend(["-progress", "pipe:1", "-nostats"])
     if not native:
         args.extend(
             [
@@ -270,7 +278,31 @@ def render(
             )
             stage_fonts(seq, Path(root), Path(tmp) / "fonts")
             args[-1:-1] = ["-vf", "ass=text.ass:fontsdir=fonts"]
-        with subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log, cwd=tmp) as proc:
+        with subprocess.Popen(
+            args,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE if native else None,
+            stderr=log,
+            cwd=tmp,
+        ) as proc:
+            reader = None
+            if native and proc.stdout is not None:
+
+                def pump():
+                    for raw in proc.stdout:
+                        line = raw.decode(errors="replace").strip()
+                        if line.startswith("frame="):
+                            try:
+                                count = int(line.split("=", 1)[1])
+                            except ValueError:
+                                continue
+                            report("encoding", max(0, min(total, count)))
+
+                from threading import Thread
+
+                reader = Thread(target=pump, daemon=True)
+                reader.start()
+                report("encoding", 0)
             try:
                 with proc.stdin as pipe:
                     if native:
@@ -281,20 +313,22 @@ def render(
                                 proc.wait(timeout=0.25)
                             except subprocess.TimeoutExpired:
                                 continue
-                    stream = (
-                        ()
-                        if native
-                        else frames(project, seq, p.window, Path(root), preview, stats)
-                    )
-                    for data in stream:
-                        if cancelled and cancelled.is_set():
-                            raise InterruptedError("Render cancelled")
-                        pipe.write(data)
+                    else:
+                        report("rendering", 0)
+                        stream = frames(project, seq, p.window, Path(root), preview, stats)
+                        for index, data in enumerate(stream, 1):
+                            if cancelled and cancelled.is_set():
+                                raise InterruptedError("Render cancelled")
+                            pipe.write(data)
+                            report("rendering", index)
             except BrokenPipeError:
                 pass
             except BaseException:
                 proc.kill()
                 raise
+            finally:
+                if reader is not None:
+                    reader.join(timeout=1)
             if proc.wait():
                 log.seek(0)
                 raise ValueError(
@@ -304,4 +338,5 @@ def render(
             os.replace(destination, output)
         else:
             os.link(destination, output)
+    report("finished", total)
     return p

@@ -83,6 +83,16 @@ def _parser() -> argparse.ArgumentParser:
         "preview", help="Render with proxies and a reusable region cache"
     )
     preview.add_argument("output", type=Path)
+    export.add_argument(
+        "--progress",
+        action="store_true",
+        help="Write JSON-lines render progress to stderr",
+    )
+    preview.add_argument(
+        "--progress",
+        action="store_true",
+        help="Write JSON-lines render progress to stderr",
+    )
     viewer = commands.add_parser(
         "view", help="Create an offline timeline viewer with a preview MP4"
     )
@@ -102,6 +112,27 @@ def _parser() -> argparse.ArgumentParser:
             help="Half-open range in frames, seconds, timecode or @marker",
         )
     return parser
+
+
+def _progress_printer():
+    last_phase = None
+    last_step = -1
+    interval = 0
+
+    def callback(info):
+        nonlocal last_phase, last_step, interval
+        total = info["total"]
+        step = max(1, total // 20) if total else 1
+        if total != interval:
+            interval = total
+        rendered = info["rendered"]
+        bucket = rendered // step
+        if info["phase"] != last_phase or bucket != last_step or rendered == total:
+            last_phase = info["phase"]
+            last_step = bucket
+            print(json.dumps(info), file=sys.stderr, flush=True)
+
+    return callback
 
 
 def _execute(args: argparse.Namespace) -> dict:
@@ -218,6 +249,7 @@ def _execute(args: argparse.Namespace) -> dict:
                 resolved = plan(project.sequence(args.sequence), window)
                 return {"revision": project.revision, "plan": resolved.model_dump(mode="json")}
             stats = {}
+            callback = _progress_printer() if args.progress else None
             resolved = render(
                 project,
                 args.sequence,
@@ -227,6 +259,7 @@ def _execute(args: argparse.Namespace) -> dict:
                 preview=args.command == "preview",
                 stats=stats,
                 overwrite=args.overwrite,
+                progress=callback,
             )
             return {
                 "revision": project.revision,
