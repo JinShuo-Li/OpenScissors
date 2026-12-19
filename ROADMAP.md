@@ -1,6 +1,6 @@
 # OpenScissors development roadmap
 
-**Proposal based on main at b7f8139.** This is an implementation order, with exit criteria instead of dates. [Field notes](IMPROVEMENTS.md) describe the production problems. [M4](M4.md) defines the component inventory. This roadmap changes the order in which we tackle them. All commands prefixed with `tune` below are proposals.
+**Development proposal.** The original editing baseline is b7f8139. Motion and scoring extend the plan at 6cfd922. This is an implementation order, with exit criteria instead of dates. [Field notes](IMPROVEMENTS.md) describe the production problems. [M4](M4.md) defines the component inventory. This roadmap changes the order in which we tackle them. New workflows and `tune` commands below are proposals.
 
 ## Product test
 
@@ -25,6 +25,93 @@ Use a second, quieter interview to expose failures concealed by fast montage. Ke
 Partition the requested range at changes in layer visibility, rates, transitions and effects. Include transition handles and temporal context. Keep one continuous audio graph and a single final presentation clock. Apply subtitle burn-in downstream where possible. Compare the segmented path to the existing full compositor across cuts, fractional rates and partial requests. Measure frame counts, audio offsets, image differences and throughput. Provide a fallback for unsupported combinations.
 
 Expose cache inventory and a dry-run cleanup first. Protect active jobs and current, undo and redo references. Treat motion-media as durable media. Keep deletion of durable media separate from cache eviction.
+
+## Motion and music across A–G
+
+Start both tracks in A. Use one project, transport, asset store, undo history and job system. Keep scores and compositions editable through the existing CLI and MCP surfaces. The viewer edits the same records as an agent. These tracks have their own acceptance criteria alongside the 48 M4 components.
+
+| Slice | Motion | Scoring to picture | Shared evidence |
+| --- | --- | --- | --- |
+| A | Pin a Remotion release and inventory its public surface. Capture both bundled title examples and a nested project. | Collect a licensed test bank, a dry piano cue, a string phrase and a drum pattern. | Save reference frames, stems, dependencies and cold-start costs. |
+| B | Seek and loop a composition with editable props. | Audition notes and loop bars against picture with a click. | Scrub in either view and measure seek cost, latency and drift. |
+| C | Rebuild both titles as native, reusable scenes. | Edit notes, tempo and patches, then bounce a synchronized stem. | Run the 32-second test below on a machine without Node. |
+| D | Bind a transition to a marker, beat or audio feature. | Fit a cue to picture edits and expose alternative tempo maps. | Moving a cut preserves protected keys, notes and dialogue. |
+| E | Package typed scenes, migration rules and fallback renders. | Package playable instruments, articulations and editable arrangement recipes. | Reopen offline and replace a missing dependency explicitly. |
+| F | Close coverage gaps with native implementations and managed adapters. | Expand orchestration, notation, recording, plug-ins and mixing. | Independent agents revise unseen projects using published Skills. |
+| G | Deliver the studio, embeddable player and render workers. | Deliver session exchange, low-latency playback, stems and portable freezes. | Hand off a complete edit, revise it on another machine and document losses. |
+
+### One clock and one revision test
+
+Store picture events in the existing rational timeline and musical positions in rational quarter notes. Map bars through a meter map, then integrate the tempo map to obtain time. Specify the domain of tempo ramps. Start with constant sections. Convert to frames and samples only at output boundaries, with documented rounding. Preserve source MIDI resolution on import. Distinguish an observed beat in a recording from a beat authored in a score.
+
+Write an original 16-bar cue in 4/4 at 120 BPM, starting at frame zero. At 30 fps and 48 kHz, bar 9 starts at frame 480 and sample 768000, and the cue lasts 32 seconds. Bind the grid expansion and string entrance to bar 9. Move that cut 12 frames later while keeping the ending fixed. A valid candidate fits the first eight bars into 16.4 seconds and the last eight into 15.6 seconds. Check the new hit at sample 787200 and the endpoint at 1536000. Compare a tempo change with rewriting the pickup. Preserve the violin dynamics, manual animation curve and microphone timing.
+
+Store each lock as picture time, musical position or an explicit link between them. Show conflicting anchors and candidate changes before applying a reflow. Allow the editor to leave a conflict unresolved. Repeat with 7/8, a pickup, 30000/1001 fps, a sustained pedal across the cut and a seek into a reverb tail.
+
+## Motion authoring and Remotion coverage
+
+Today `motion init/list/bake` bridges external compositions to durable media. Keep existing projects working. Aim for complete workflow coverage and track native independence separately. OpenScissors should own scene authoring, preview, rendering and delivery. A clean core install must support native projects end to end.
+
+**Native path.** Store typed, versioned scenes with stable layer IDs, parameters, assets and local clocks. Compile them into the existing planner and compositor. Evaluate a frame from its time, seed and declared inputs. Include parent offsets and clipping in nested sequences. Keep stateful simulations behind explicit preroll or checkpoints. Provide Python builders and a TypeScript authoring SDK that emits the same records. Let agents inspect and patch individual properties without rewriting source.
+
+**Compatibility path.** Preserve original TSX, assets, lockfile and editable input props. Discover compositions and metadata through a managed, version-pinned React/Remotion worker with its own Node and browser dependencies. Offer explicit installation, environment diagnostics and a user-provided runtime. Treat discovery as code execution. Require trust for external projects, isolate the worker, restrict file and network access and keep secrets out of the environment. Never install or execute a downloaded example as a side effect of opening a project.
+
+Translate supported constructs into editable native layers with a conversion report. Arbitrary React hooks, DOM measurements, shaders and third-party components can require their original runtime. Keep such subtrees live where separable, otherwise render the enclosing composition. Save alpha, audio, timing, source fingerprint and a durable fallback. Show stale renders and allow rebaking after edits. A frozen image provides playback only.
+
+| Capability family | Deliverable and reference exercise |
+| --- | --- |
+| Composition and timing | Registration, folders, schemas, defaults, dynamic metadata, nested sequences, series, loops, freeze, trims, time remapping and transitions. Check negative offsets, overlaps and final frames. |
+| Design and movement | Layout, transforms, masks, blending, gradients, paths, SVG, typography, font loading, text measurement, captions, interpolation, springs, easing, noise and seeded randomness. Compare bilingual titles across aspect ratios. |
+| Media and data | Video, stills, animated images, audio, synchronized playback, waveform and spectrum, static assets, asynchronous inputs, cancellation and load failures. Test variable-rate sources and missing fonts. |
+| Extensions | Exercise Lottie, Canvas, WebGL/Three.js, maps, charts and third-party packages. Publish the execution mode and editable boundary for each. |
+| Studio and Player | Composition browser, prop inspector, timeline, frame stepping, responsive preview, hot reload, controls, thumbnails, embed API, events and error recovery. Drive two players independently. |
+| Rendering and deployment | Still, frame sequence, transparent video, audio-only and muxed exports. Cover codec settings, bundling, local CLI, programmatic rendering, progress, cancellation, retries and distributed workers including cloud adapters. Compare chunk joins with a continuous render. |
+
+Maintain a machine-readable inventory against the [API](https://www.remotion.dev/docs/api), [Player](https://www.remotion.dev/docs/player), [renderer](https://www.remotion.dev/docs/renderer), CLI, Studio and official packages. Each public item gets a version, test project, execution mode, editable fields, known differences and cost. Report native, managed, frozen and missing counts separately. Recheck on upgrades. Compare selected frames, glyph bounds, alpha edges, sample alignment, interactive events and failure behavior. Require a passing native or managed exercise for every in-scope item before claiming coverage. Publish exclusions. Review [upstream terms](https://www.remotion.dev/license) before distributing any runtime or code.
+
+## Composition workstation
+
+The composer can start from a blank score, MIDI file, played take or picture markers. Keep three linked representations. A score owns sections, motifs, chords, voices, pitches, rests, ties, dynamics and repeats. A performance owns timing offsets, velocity, articulations, continuous controllers, pedal, tuning, bends and seeded variation. A render plan resolves instruments, sample-timed events, processing and buses. Stable IDs allow a new arrangement to preserve a hand-played phrase. Regenerate only the selected bars and voices.
+
+### Writing and performing
+
+- Share selection, transport and undo across an arrangement view, piano roll, drum sequencer, staff view, chord lane and controller lanes. Support concert and written pitch, tempo and meter changes, tuplets, pickup bars, swing, groove templates, quantization strength and humanization with a repeatable seed.
+- Provide step entry, keyboard and MIDI input, count-in, loop takes, punch recording, comping, latency calibration and audio recording. Let users edit a shared pattern or detach one occurrence. Support multitrack MIDI and MusicXML import and export with a loss report for notation, expression and plug-in state.
+- Give agents operations for spotting hits, developing motifs, reharmonizing, voicing chords, writing counterlines, orchestrating and fitting endings. Generate several editable candidates. Offer range, voice-leading, breath, bowing and density hints on request. Keep rests and intentional dissonances editable.
+- Map musical instructions to patch-specific performance controls. For example, use a violin slur, overlapping notes and expression curves for a connected phrase, then switch to spiccato for short accents. Let a performer override bow changes, vibrato or timing. Flag an unavailable articulation and audition a substitute.
+
+### Instrument library
+
+| Layer | Proposed scope | Acceptance exercise |
+| --- | --- | --- |
+| Immediate sound | Ship a small original synth, percussion and click. Target all 128 GM melodic programs and mapped drum kits through a redistributable SoundFont and FluidSynth adapter. | Browse by name or family, audition a common phrase, check drum maps, program changes, sustain and note release. Track coverage separately from sound quality. |
+| Expressive acoustic packs | Use an SFZ adapter such as sfizz. Cover solo and section strings, winds, brass, piano, harp, guitars, bass, orchestral percussion and choir. Include legato, sustained, short, tremolo and pizzicato patches where available. | Compare a solo violin, quartet and ensemble with the same phrase. Check velocity transitions, repetition, release samples and missing mappings. |
+| Additional palettes | Add electric keys, organs, drum machines, pads, leads, sampled textures, erhu, dizi, pipa, guzheng and other regional instruments with appropriate tunings and techniques. | Audition dry and in context. Publish playable ranges, technique demos and memory costs. |
+| External instruments and effects | Add isolated CLAP and VST3 hosts, user banks, sampler zones, synthesis presets and multi-output routing. | Recover from a crashed plug-in, relink a bank and reopen on a computer without the plug-in using a frozen stem. |
+
+Index packs by stable ID, version, checksum, family, range, transposition, tuning, articulation, controller map, velocity layers, round robins, dependencies, resource budget and preview. Record engine, sample, preset, demo and rendered-output permissions separately. Provide local import, explicit optional downloads, offline use and substitutions with a preview. Ship only cleared assets. Publish missing programs and packs until acquired and tested.
+
+### Mixer and delivery
+
+Use a low-latency audio worker for live playback. Keep Python on the control side. Share event ordering, routing and automation with the offline renderer. Support per-track inserts, sends, returns, subgroups, pan, solo, mute, sidechains, EQ, dynamics, reverb, delay, limiting, meters and plug-in delay compensation. Connect the score bus to the existing dialogue and effects mix. Handle preroll, held notes, pedal state, release tails and lookahead on seeks and range renders.
+
+Export a stereo master, aligned dry and wet stems, MIDI, notation and a portable session manifest. Save instrument state and editable sources alongside freezes. Test stem reconstruction before nonlinear master processing with returns counted once. Compare live and offline timing, screen for dropouts at several buffer sizes and measure cold load, polyphony, peak memory and render speed. Label nondeterministic plug-ins. Preserve a playable freeze when exact regeneration is unavailable.
+
+## Agent research and implementation decisions
+
+Agents may inspect upstream projects, compare implementations and prototype adapters. Begin with these source locations. Pin the revision actually tested in each decision record.
+
+| Reference | Question to resolve |
+| --- | --- |
+| [Remotion Sequence](https://github.com/remotion-dev/remotion/blob/d9e394fc688d35288814e18ed7c04a7fd596e373/packages/core/src/Sequence.tsx) | How do nested origin offsets affect a frame requested out of order? Build a three-level fixture. |
+| [LMMS Song](https://github.com/LMMS/lmms/blob/fd73d5d585d4513d1f94ce37a3137e330d2e30e2/src/core/Song.cpp) and [DawDreamer RenderEngine](https://github.com/DBraun/DawDreamer/blob/d36abd99bd6d973ab4ada1bf325353595b3f2e11/Source/RenderEngine.cpp) | Compare interactive tempo changes with offline tempo automation. Test the same cue across block sizes. |
+| [FluidSynth synth API](https://github.com/FluidSynth/fluidsynth/blob/60c84d7c4027cbf13df4c254fe96d5479a39d7d1/include/fluidsynth/synth.h) and [sfizz API](https://github.com/sfztools/sfizz/blob/950be0df7e98f06ef9e8fbda2e706b3b0024249b/src/sfizz.h) | Compare bank loading, note scheduling within blocks, controller handling and memory use on the same phrase. |
+| [MuseScore](https://github.com/musescore/MuseScore) and [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) | Test notation exchange and rendering of transposing parts, tuplets, ties and slurs. |
+| [CLAP](https://github.com/free-audio/clap) and [VST3](https://github.com/steinbergmedia/vst3sdk) | Compare host lifecycle, automation, state restoration, latency reporting and process recovery. |
+
+For each choice, publish source paths, version, license constraints, alternatives, reproducible fixture, measurements, platform support and a recommendation to implement independently, depend on a library, use a worker or defer. Distinguish inspected code from executed experiments. Keep third-party code and media out of the repository until redistribution is cleared. Split accepted work into atomic changes with a fixture and a documented fallback.
+
+Expose inventories through `discover`, score and scene selections through `query`, changes through `edit`, optional diagnostics through `inspect` and previews or bounces through `render` and `jobs`. Add Skills for porting a composition, spotting a cue, orchestrating a phrase and revising a locked cut. Each Skill should demonstrate a partial revision and a recovery path.
 
 ## The tuning workbench
 
@@ -82,10 +169,15 @@ Try reductions of 5, 8 and 11 dB against releases of 300, 600 and 900 ms. Keep t
 
 For the first experiment use three tutorial sources per technique where available and a small pilot of six development and six independent evaluation clips. These are planning quantities. Report counts and individual failures, and expand the sample before making general quality claims.
 
+### Two additional tutorial studies
+
+- **Motion.** Choose a lesson with a nested title and visible keyframes. Record the local frame, easing, spring parameters, font metrics and reveal endpoint. Compare the original runtime and native scene at entry, maximum overshoot, settle and exit. Retest with a longer Chinese title and a vertical crop. Keep the corrected baseline and line breaks.
+- **Scoring.** Choose an orchestration lesson with a visible piano roll and isolated playback. Transcribe the technique onto an original eight-bar phrase. Compare timing overlap, expression curves and articulation independently while holding the patch constant. Then swap banks and adapt the controller mapping. Listen blind in solo and under dialogue. Record whether the attack hits picture, the bow changes sound plausible and the final release leaves space for speech.
+
 ### Reference lessons
 
 - [Blackmagic Design training](https://www.blackmagicdesign.com/products/davinciresolve/training) pairs video training and project downloads for color and Fairlight mixing. Use comparable source and output transforms when evaluating shot matching.
 - [Adobe automatic ducking tutorial](https://helpx.adobe.com/si/premiere-pro/how-to/automatic-audio-ducking.html) and [current control reference](https://helpx.adobe.com/premiere/desktop/add-audio-effects/adjust-volume-and-levels/automatically-duck-audio.html) demonstrate editable keys, detection and fade adjustments.
 - [Adobe time remapping exercise](https://helpx.adobe.com/ph_fil/premiere-pro/how-to/slow-down-video.html) provides an action-footage exercise for locating speed keys and shaping a ramp. Use the supplied stock sample under its stated practice conditions.
 
-The first deliverable is a reproducible comparison of one interview mix and one action cut. Publish the edit decisions, measured differences and unresolved failures with the presets. Keep checks advisory during normal use.
+Start with a reproducible comparison of one interview mix and one action cut. In parallel, capture the nested title and the original cue as shared fixtures. Publish the edit decisions, measured differences and unresolved failures with the presets. Keep checks advisory during normal use.
