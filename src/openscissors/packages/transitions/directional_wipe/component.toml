@@ -1,0 +1,14 @@
+id = "transitions.directional_wipe"
+version = "1.0.0"
+title = "Directional wipe"
+summary = "Wipe between selected cuts in one of four directions with feathered edges, easing and linear or display blending."
+intents = ["directional wipe", "wipe transition", "soft edge wipe", "vertical wipe"]
+selection = ["video tracks", "selected cut clips", "cut range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "right-to-left", "top-to-bottom", "soft-edge"]
+project_versions = [1]
+outputs = ["clip transitions", "handle report"]
+cost = { class = "local", render = "transition window", notes = "No retiming or audio changes" }
+skill = "SKILL.md"

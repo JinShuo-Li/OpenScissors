@@ -1,0 +1,70 @@
+{
+  "description": "Wipe a cut left-to-right over ten frames with a light feathered edge.",
+  "project": {
+    "assets": [
+      {
+        "id": "a",
+        "kind": "solid",
+        "solid": "#337733"
+      },
+      {
+        "id": "b",
+        "kind": "solid",
+        "solid": "#773377"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left",
+                "asset": "a",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "right",
+                "asset": "b",
+                "span": {
+                  "start": 24,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "transitions.directional_wipe",
+    "preset": "default",
+    "instance": "wipe-main",
+    "selection": {
+      "tracks": [
+        "V1"
+      ]
+    }
+  },
+  "expected": {
+    "transition_kind": "wipe",
+    "direction": "left-to-right",
+    "feather": 0.04,
+    "requested_frames": 10,
+    "cut_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "ease": "linear",
+    "blend": "display"
+  }
+}

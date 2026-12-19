@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Ten-frame right-to-left wipe.",
+  "params": {
+    "frames": 10,
+    "direction": "right-to-left",
+    "feather": 0.04,
+    "ease": "linear",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

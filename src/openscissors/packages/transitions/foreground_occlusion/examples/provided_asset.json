@@ -1,0 +1,81 @@
+{
+  "description": "Hide a cut behind a supplied full-frame solid foreground asset.",
+  "project": {
+    "assets": [
+      {
+        "id": "a",
+        "kind": "solid",
+        "solid": "#AA4444"
+      },
+      {
+        "id": "b",
+        "kind": "solid",
+        "solid": "#4444AA"
+      },
+      {
+        "id": "fg",
+        "kind": "solid",
+        "solid": "#000000"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left",
+                "asset": "a",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "right",
+                "asset": "b",
+                "span": {
+                  "start": 24,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "transitions.foreground_occlusion",
+    "preset": "fast",
+    "instance": "occl-provided",
+    "selection": {
+      "tracks": [
+        "V1"
+      ]
+    },
+    "inputs": {
+      "foreground": "fg"
+    }
+  },
+  "expected": {
+    "transition_kind": "foreground_occlusion",
+    "cut_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "track": "Occlusion",
+    "track_created": true,
+    "foreground_source": "provided",
+    "generated_foreground": false,
+    "foreground_asset": "fg",
+    "clip_ids": [
+      "occl-provided-occ-1"
+    ]
+  }
+}

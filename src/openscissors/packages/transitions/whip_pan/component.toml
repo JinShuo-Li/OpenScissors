@@ -1,0 +1,14 @@
+id = "transitions.whip_pan"
+version = "1.0.0"
+title = "Whip pan"
+summary = "Push cuts through the frame in a chosen direction with motion blur and easing for energetic whip-pan transitions."
+intents = ["whip pan", "swish pan", "fast push transition", "motion blur transition"]
+selection = ["video tracks", "selected cut clips", "cut range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "vertical", "fast", "subtle"]
+project_versions = [1]
+outputs = ["clip transitions", "handle report"]
+cost = { class = "local", render = "transition window", notes = "Directional blur is rendered natively in the transition window; no retiming" }
+skill = "SKILL.md"

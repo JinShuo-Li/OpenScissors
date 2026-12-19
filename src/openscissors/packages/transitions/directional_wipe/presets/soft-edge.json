@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Twenty-four-frame linear-light wipe with a broad feathered edge.",
+  "params": {
+    "frames": 24,
+    "direction": "left-to-right",
+    "feather": 0.12,
+    "ease": "smooth",
+    "blend": "linear",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

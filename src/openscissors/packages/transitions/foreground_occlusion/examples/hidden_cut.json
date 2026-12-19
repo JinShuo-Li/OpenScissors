@@ -1,0 +1,73 @@
+{
+  "description": "Hide a cut behind a generated full-frame card panel sweeping across the frame.",
+  "project": {
+    "assets": [
+      {
+        "id": "a",
+        "kind": "solid",
+        "solid": "#AA4444"
+      },
+      {
+        "id": "b",
+        "kind": "solid",
+        "solid": "#4444AA"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left",
+                "asset": "a",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "right",
+                "asset": "b",
+                "span": {
+                  "start": 24,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "transitions.foreground_occlusion",
+    "preset": "default",
+    "instance": "occl-main",
+    "selection": {
+      "tracks": [
+        "V1"
+      ]
+    }
+  },
+  "expected": {
+    "transition_kind": "foreground_occlusion",
+    "cut_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "track": "Occlusion",
+    "track_created": true,
+    "foreground_source": "generated",
+    "generated_foreground": true,
+    "foreground_asset": "occl-main-occluder",
+    "clip_ids": [
+      "occl-main-occ-1"
+    ]
+  }
+}

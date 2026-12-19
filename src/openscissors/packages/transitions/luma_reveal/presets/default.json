@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Twelve-frame linear display-space luma reveal.",
+  "params": {
+    "frames": 12,
+    "ease": "linear",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

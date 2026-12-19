@@ -1,0 +1,14 @@
+id = "transitions.luma_reveal"
+version = "1.0.0"
+title = "Luma reveal"
+summary = "Reveal the incoming shot through a luma-patterned transition that respects source handles and protected ranges."
+intents = ["luma reveal", "luma wipe", "light reveal", "texture transition"]
+selection = ["video tracks", "selected cut clips", "cut range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "soft", "linear-light", "quick"]
+project_versions = [1]
+outputs = ["clip transitions", "handle report"]
+cost = { class = "local", render = "transition window", notes = "No retiming or audio changes" }
+skill = "SKILL.md"

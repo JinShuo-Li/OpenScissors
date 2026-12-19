@@ -1,0 +1,70 @@
+{
+  "description": "Push a cut left-to-right over eight frames with motion blur.",
+  "project": {
+    "assets": [
+      {
+        "id": "a",
+        "kind": "solid",
+        "solid": "#DD8822"
+      },
+      {
+        "id": "b",
+        "kind": "solid",
+        "solid": "#2288DD"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left",
+                "asset": "a",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "right",
+                "asset": "b",
+                "span": {
+                  "start": 24,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "transitions.whip_pan",
+    "preset": "default",
+    "instance": "whip-main",
+    "selection": {
+      "tracks": [
+        "V1"
+      ]
+    }
+  },
+  "expected": {
+    "transition_kind": "push",
+    "direction": "left-to-right",
+    "motion_blur": 0.55,
+    "requested_frames": 8,
+    "cut_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "ease": "in-out",
+    "blend": "display"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Ten-frame left-to-right wipe with a subtle feather.",
+  "params": {
+    "frames": 10,
+    "direction": "left-to-right",
+    "feather": 0.04,
+    "ease": "linear",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

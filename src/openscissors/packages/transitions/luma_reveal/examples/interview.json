@@ -1,0 +1,68 @@
+{
+  "description": "Apply a twelve-frame luma reveal on a clean cut.",
+  "project": {
+    "assets": [
+      {
+        "id": "a",
+        "kind": "solid",
+        "solid": "#AA5533"
+      },
+      {
+        "id": "b",
+        "kind": "solid",
+        "solid": "#3355AA"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left",
+                "asset": "a",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "right",
+                "asset": "b",
+                "span": {
+                  "start": 24,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "transitions.luma_reveal",
+    "preset": "default",
+    "instance": "luma-main",
+    "selection": {
+      "tracks": [
+        "V1"
+      ]
+    }
+  },
+  "expected": {
+    "transition_kind": "luma",
+    "requested_frames": 12,
+    "cut_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "ease": "linear",
+    "blend": "display"
+  }
+}

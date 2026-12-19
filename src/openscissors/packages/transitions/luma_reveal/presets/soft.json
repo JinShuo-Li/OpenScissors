@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Twenty-four-frame smooth reveal for gentle scene changes.",
+  "params": {
+    "frames": 24,
+    "ease": "smooth",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

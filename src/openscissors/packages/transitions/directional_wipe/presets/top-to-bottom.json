@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Twelve-frame vertical wipe with a soft edge.",
+  "params": {
+    "frames": 12,
+    "direction": "top-to-bottom",
+    "feather": 0.06,
+    "ease": "smooth",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

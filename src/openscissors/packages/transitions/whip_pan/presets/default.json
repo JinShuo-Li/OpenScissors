@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Eight-frame eased left-to-right push with moderate motion blur.",
+  "params": {
+    "frames": 8,
+    "direction": "left-to-right",
+    "motion_blur": 0.55,
+    "feather": 0.0,
+    "ease": "in-out",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

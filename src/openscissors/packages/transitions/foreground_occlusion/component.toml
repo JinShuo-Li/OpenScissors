@@ -1,0 +1,14 @@
+id = "transitions.foreground_occlusion"
+version = "1.0.0"
+title = "Foreground occlusion"
+summary = "Hide cuts behind an editable sweeping foreground overlay or generated full-frame panel, with no source-handle requirement on the cut."
+intents = ["foreground occlusion", "object wipe", "hidden cut", "whip occluder"]
+selection = ["source video tracks", "cuts", "optional target overlay track and foreground asset"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "fast", "broad"]
+project_versions = [1]
+outputs = ["overlay track", "overlay clips", "generated card asset"]
+cost = { class = "local", render = "overlay clip with picture keys", notes = "No cut handles required; generated full-frame card stays embedded in the project" }
+skill = "SKILL.md"

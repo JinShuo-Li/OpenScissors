@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Eight-frame restrained push with light blur.",
+  "params": {
+    "frames": 8,
+    "direction": "right-to-left",
+    "motion_blur": 0.3,
+    "feather": 0.04,
+    "ease": "smooth",
+    "blend": "linear",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

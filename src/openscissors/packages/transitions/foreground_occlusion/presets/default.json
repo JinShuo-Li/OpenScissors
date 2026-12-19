@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Four-frame lead, two-frame centered hold and four-frame tail with eased sweeps.",
+  "params": {
+    "lead_frames": 4,
+    "hold_frames": 2,
+    "tail_frames": 4,
+    "ease": "in-out",
+    "color": "#111111"
+  },
+  "tokens": {}
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Twelve-frame linear-light dip to black.",
+  "params": {
+    "frames": 12,
+    "color": "#000000",
+    "ease": "linear",
+    "blend": "linear",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

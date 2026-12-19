@@ -1,0 +1,14 @@
+id = "transitions.dip_to_color"
+version = "1.0.0"
+title = "Dip to color"
+summary = "Dip through a chosen opaque color centered on each cut while honoring source handles, protected ranges and edit continuity."
+intents = ["dip to color", "dip to black", "dip to white", "fade through color"]
+selection = ["video tracks", "selected cut clips", "cut range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "dip-to-black", "dip-to-white", "quick"]
+project_versions = [1]
+outputs = ["clip transitions", "handle report"]
+cost = { class = "local", render = "transition window", notes = "No retiming or audio changes" }
+skill = "SKILL.md"

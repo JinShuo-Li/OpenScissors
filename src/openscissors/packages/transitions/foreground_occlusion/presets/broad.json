@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Slower eight-frame sweeps with a four-frame hold.",
+  "params": {
+    "lead_frames": 8,
+    "hold_frames": 4,
+    "tail_frames": 8,
+    "ease": "smooth",
+    "color": "#222222"
+  },
+  "tokens": {}
+}

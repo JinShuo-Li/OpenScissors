@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Twelve-frame smooth reveal blended in linear light.",
+  "params": {
+    "frames": 12,
+    "ease": "smooth",
+    "blend": "linear",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

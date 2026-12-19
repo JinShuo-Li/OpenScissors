@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Six-frame high-blur whip for energetic montage cuts.",
+  "params": {
+    "frames": 6,
+    "direction": "left-to-right",
+    "motion_blur": 0.8,
+    "feather": 0.0,
+    "ease": "out",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

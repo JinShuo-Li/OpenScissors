@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Four-frame display-space dip to black.",
+  "params": {
+    "frames": 4,
+    "color": "#000000",
+    "ease": "linear",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

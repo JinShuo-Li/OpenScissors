@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Six-frame linear reveal for fast montage cuts.",
+  "params": {
+    "frames": 6,
+    "ease": "linear",
+    "blend": "display",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

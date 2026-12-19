@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Sixteen-frame eased dip to black.",
+  "params": {
+    "frames": 16,
+    "color": "#000000",
+    "ease": "smooth",
+    "blend": "linear",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

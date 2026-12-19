@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Tight two-frame sweep for quick energetic cuts.",
+  "params": {
+    "lead_frames": 2,
+    "hold_frames": 2,
+    "tail_frames": 2,
+    "ease": "linear",
+    "color": "#000000"
+  },
+  "tokens": {}
+}

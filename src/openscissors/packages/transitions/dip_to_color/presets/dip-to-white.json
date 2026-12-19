@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Twelve-frame dip to white for flash-like scene changes.",
+  "params": {
+    "frames": 12,
+    "color": "#FFFFFF",
+    "ease": "in-out",
+    "blend": "linear",
+    "allow_shorter": true
+  },
+  "tokens": {}
+}
