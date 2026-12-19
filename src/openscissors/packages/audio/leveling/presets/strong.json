@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Faster leveling at -16 dBFS with 300 ms windows and wider +/-18 dB limits.",
+  "params": {
+    "target_db": -16.0,
+    "window_ms": 300,
+    "hop_ms": 100,
+    "min_gain_db": -18.0,
+    "max_gain_db": 18.0,
+    "gate_db": -55.0
+  },
+  "tokens": {}
+}

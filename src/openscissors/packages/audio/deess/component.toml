@@ -1,0 +1,13 @@
+id = "audio.deess"
+version = "1.0.0"
+title = "De-essing"
+summary = "Enable the de-esser and attenuate the high shelf while preserving low and mid EQ and all other mix fields."
+intents = ["de ess", "reduce sibilance", "soften harsh s", "dialogue deesser", "voice deess"]
+selection = ["audio tracks", "voice role", "clip selection"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "gentle", "strong"]
+project_versions = [1]
+outputs = ["track mix", "deess", "high shelf"]
+cost = { class = "local", render = "reuses existing audio graph", notes = "Updates track Mix records only; no media is decoded or generated" }
+skill = "SKILL.md"

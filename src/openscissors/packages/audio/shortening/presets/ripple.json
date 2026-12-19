@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Shorten on beat phrases with hard joins and ripple later clips earlier on the track.",
+  "params": {
+    "beats_per_phrase": 1,
+    "fallback_beat_frames": 0,
+    "join_fade_frames": 0,
+    "ripple": true
+  },
+  "tokens": {}
+}

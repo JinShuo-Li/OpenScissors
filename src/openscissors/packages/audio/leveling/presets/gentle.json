@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Gentle level rides at -18 dBFS with slower 500 ms windows and +/-6 dB limits.",
+  "params": {
+    "target_db": -18.0,
+    "window_ms": 500,
+    "hop_ms": 250,
+    "min_gain_db": -6.0,
+    "max_gain_db": 6.0,
+    "gate_db": -50.0
+  },
+  "tokens": {}
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Gentle cleanup with a 60 Hz high-pass, denoise off and a subtle tonal lift.",
+  "params": {
+    "highpass_hz": 60,
+    "denoise": false,
+    "low_eq_db": -0.5,
+    "presence_eq_db": 0.8,
+    "high_eq_db": 0.0
+  },
+  "tokens": {}
+}

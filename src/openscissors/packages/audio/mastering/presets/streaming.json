@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Polished streaming master at -14 LUFS with a small low-shelf cut and presence lift.",
+  "params": {
+    "target_lufs": -14.0,
+    "gain_db": -1.0,
+    "compress": true,
+    "limit": true,
+    "eq_low_db": -1.0,
+    "eq_presence_db": 1.0,
+    "eq_high_db": 0.5
+  },
+  "tokens": {}
+}

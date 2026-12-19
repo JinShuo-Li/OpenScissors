@@ -1,0 +1,13 @@
+id = "audio.cleanup"
+version = "1.0.0"
+title = "Dialogue cleanup"
+summary = "Apply high-pass rumble filtering, spectral denoise and gentle tonal EQ while preserving the rest of each track mix."
+intents = ["clean dialogue", "remove rumble", "reduce hiss", "voice cleanup", "audio cleanup"]
+selection = ["audio tracks", "voice role", "clip selection"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "broadcast", "gentle"]
+project_versions = [1]
+outputs = ["track mix", "highpass", "denoise", "eq"]
+cost = { class = "local", render = "reuses existing audio graph", notes = "Updates track Mix records only; no media is decoded or generated" }
+skill = "SKILL.md"

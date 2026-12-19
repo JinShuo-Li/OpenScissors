@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Use a 12-frame fallback beat grid when no beat observations or inputs are available.",
+  "params": {
+    "beats_per_phrase": 1,
+    "fallback_beat_frames": 12,
+    "join_fade_frames": 2,
+    "ripple": false
+  },
+  "tokens": {}
+}

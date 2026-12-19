@@ -1,0 +1,14 @@
+id = "audio.leveling"
+version = "1.0.0"
+title = "Voice leveling"
+summary = "Measure windowed RMS levels on dialogue clips and write clamped sample-timed gain keys merged with manual automation."
+intents = ["level dialogue", "level voice", "ride levels", "normalize speech", "gain automation"]
+selection = ["audio tracks", "voice role", "audio clips", "precomputed level points"]
+builder = "build.py"
+params = "params.py"
+providers = ["audio-decode", "audio-levels"]
+presets = ["default", "gentle", "podcast", "strong"]
+project_versions = [1]
+outputs = ["gain keys", "clip mix"]
+cost = { class = "local", render = "reuses existing audio graph", notes = "Decodes selected voice clips when no precomputed levels are supplied; writes gain keys only" }
+skill = "SKILL.md"

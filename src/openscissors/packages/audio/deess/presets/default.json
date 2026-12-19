@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "description": "Standard de-essing with a 4 dB high-shelf attenuation.",
+  "params": {
+    "attenuation_db": 4.0
+  },
+  "tokens": {}
+}

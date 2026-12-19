@@ -1,0 +1,14 @@
+id = "audio.shortening"
+version = "1.0.0"
+title = "Phrase-aware music shortening"
+summary = "Shorten a music clip to a target end by dropping whole beat-derived phrases, trimming the residual tail and adding editable join fades."
+intents = ["shorten music", "trim music to end", "cut music bed", "phrase cut", "music edit"]
+selection = ["audio clip", "music role", "beats or beat observations"]
+builder = "build.py"
+params = "params.py"
+providers = ["beat-grid", "beat"]
+presets = ["default", "phrase-pairs", "grid-fallback", "ripple"]
+project_versions = [1]
+outputs = ["retime segments", "clip fades", "timeline"]
+cost = { class = "local", render = "reuses existing edits", notes = "Pure edit build from supplied or observed beats; no media is decoded or generated" }
+skill = "SKILL.md"

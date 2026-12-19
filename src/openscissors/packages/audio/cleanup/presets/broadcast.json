@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Broadcast dialogue cleanup with a 100 Hz high-pass, trimmed low shelf and presence lift.",
+  "params": {
+    "highpass_hz": 100,
+    "denoise": true,
+    "low_eq_db": -2.0,
+    "presence_eq_db": 1.5,
+    "high_eq_db": 1.0
+  },
+  "tokens": {}
+}

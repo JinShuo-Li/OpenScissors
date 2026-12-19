@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "description": "Light de-essing with a 2 dB high-shelf attenuation.",
+  "params": {
+    "attenuation_db": 2.0
+  },
+  "tokens": {}
+}

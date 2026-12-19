@@ -1,0 +1,56 @@
+{
+  "description": "Apply a -14 LUFS streaming master while preserving existing master gain, pan, high-pass and gain keys.",
+  "project": {
+    "assets": [
+      {"id": "mix", "path": "mix.wav", "duration": 3, "streams": ["audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "lufs": -16.0,
+        "master": {
+          "gain_db": -2.0,
+          "pan": 0.1,
+          "highpass": 40,
+          "denoise": true,
+          "deess": true,
+          "fade_in": 4,
+          "fade_out": 3,
+          "gain_keys": [{"at": "0", "gain_db": 1.0}],
+          "compress": false,
+          "limit": false,
+          "eq": [0.0, 0.0, 0.0]
+        },
+        "tracks": [
+          {
+            "id": "A1",
+            "kind": "audio",
+            "clips": [
+              {"id": "mix-clip", "asset": "mix", "span": {"start": 0, "end": 48}}
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "audio.mastering",
+    "preset": "default",
+    "instance": "master-main",
+    "selection": {"tracks": ["A1"]}
+  },
+  "expected": {
+    "sequence": "main",
+    "target_lufs": -14.0,
+    "previous_lufs": -16.0,
+    "master_gain_db": -2.0,
+    "master_compress": true,
+    "master_limit": true,
+    "master_eq": [0.0, 0.0, 0.0],
+    "changed_fields": ["compress", "limit", "lufs"],
+    "loudness_normalized": true,
+    "loudness_valid": true,
+    "fallback": false
+  }
+}

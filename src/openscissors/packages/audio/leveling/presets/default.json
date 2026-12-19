@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Balanced dialogue leveling at -18 dBFS with 400 ms windows and +/-12 dB limits.",
+  "params": {
+    "target_db": -18.0,
+    "window_ms": 400,
+    "hop_ms": 100,
+    "min_gain_db": -12.0,
+    "max_gain_db": 12.0,
+    "gate_db": -50.0
+  },
+  "tokens": {}
+}

@@ -1,0 +1,67 @@
+{
+  "description": "Shorten a 96-frame music bed to end at frame 72 by dropping phrases 12-36 and preserving existing gain and outer fades.",
+  "project": {
+    "assets": [
+      {"id": "music", "path": "music.wav", "duration": 4, "streams": ["audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "tracks": [
+          {
+            "id": "A1",
+            "kind": "audio",
+            "clips": [
+              {
+                "id": "bed",
+                "asset": "music",
+                "span": {"start": 0, "end": 96},
+                "mix": {
+                  "gain_db": -1.0,
+                  "fade_in": 4,
+                  "fade_out": 6,
+                  "highpass": 50
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "audio.shortening",
+    "preset": "default",
+    "instance": "shorten-main",
+    "selection": {"clips": ["bed"]},
+    "inputs": {
+      "beats": [0, 12, 24, 36, 48, 60, 72, 84, 96]
+    },
+    "params": {
+      "target_end_frame": 72
+    }
+  },
+  "expected": {
+    "track": "A1",
+    "clip": "bed",
+    "target_end_frame": 72,
+    "original_length_frames": 96,
+    "target_length_frames": 72,
+    "excess_frames": 24,
+    "removed_frames": 24,
+    "tail_trim_frames": 0,
+    "output_length_frames": 72,
+    "tail_only": false,
+    "fallback": false,
+    "grid_used": false,
+    "missing_beats": false,
+    "beat_source": "inputs",
+    "beat_count": 9,
+    "phrase_count": 8,
+    "removed_phrase_count": 2,
+    "join_fade_frames": 2,
+    "ripple": false,
+    "segment_ids": ["bed", "bed.cut1"]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Beat-by-beat phrase shortening with two-frame join fades and no ripple.",
+  "params": {
+    "beats_per_phrase": 1,
+    "fallback_beat_frames": 0,
+    "join_fade_frames": 2,
+    "ripple": false
+  },
+  "tokens": {}
+}

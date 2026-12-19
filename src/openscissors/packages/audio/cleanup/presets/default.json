@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Standard dialogue cleanup: 80 Hz high-pass, spectral denoise and neutral EQ.",
+  "params": {
+    "highpass_hz": 80,
+    "denoise": true,
+    "low_eq_db": 0,
+    "presence_eq_db": 0,
+    "high_eq_db": 0
+  },
+  "tokens": {}
+}

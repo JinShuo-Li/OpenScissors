@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Standard streaming master: -14 LUFS with compressor, limiter and neutral EQ trims.",
+  "params": {
+    "target_lufs": -14.0,
+    "gain_db": 0.0,
+    "compress": true,
+    "limit": true,
+    "eq_low_db": 0.0,
+    "eq_presence_db": 0.0,
+    "eq_high_db": 0.0
+  },
+  "tokens": {}
+}

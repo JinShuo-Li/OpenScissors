@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Group two beats per phrase and use four-frame join fades for smoother musical cuts.",
+  "params": {
+    "beats_per_phrase": 2,
+    "fallback_beat_frames": 0,
+    "join_fade_frames": 4,
+    "ripple": false
+  },
+  "tokens": {}
+}

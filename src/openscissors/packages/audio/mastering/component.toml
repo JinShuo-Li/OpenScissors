@@ -1,0 +1,13 @@
+id = "audio.mastering"
+version = "1.0.0"
+title = "Stereo mastering"
+summary = "Set a validated loudness target and master bus gain, compressor, limiter and EQ while preserving untouched master settings."
+intents = ["master audio", "final loudness", "loudness target", "master bus", "mix master"]
+selection = ["sequence", "master bus"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "streaming", "broadcast", "gentle"]
+project_versions = [1]
+outputs = ["master mix", "loudness target"]
+cost = { class = "local", render = "reuses existing audio graph", notes = "Updates sequence master Mix and LUFS target only; no media is decoded or generated" }
+skill = "SKILL.md"

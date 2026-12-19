@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Conservative broadcast-style master at -16 LUFS with gentle low-shelf control and presence.",
+  "params": {
+    "target_lufs": -16.0,
+    "gain_db": -2.0,
+    "compress": true,
+    "limit": true,
+    "eq_low_db": -2.0,
+    "eq_presence_db": 1.5,
+    "eq_high_db": 0.0
+  },
+  "tokens": {}
+}

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "description": "Strong de-essing with a 7 dB high-shelf attenuation for very bright dialogue.",
+  "params": {
+    "attenuation_db": 7.0
+  },
+  "tokens": {}
+}

@@ -1,0 +1,46 @@
+{
+  "description": "Clean an interview track while preserving its gain, pan, fades and existing EQ.",
+  "project": {
+    "assets": [
+      {"id": "mic", "path": "voice.wav", "duration": 3, "streams": ["audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "tracks": [
+          {
+            "id": "A1",
+            "kind": "audio",
+            "mix": {
+              "gain_db": -2.0,
+              "pan": 0.2,
+              "highpass": 40,
+              "denoise": false,
+              "eq": [1.0, 0.0, -0.5],
+              "fade_in": 2
+            },
+            "clips": [
+              {"id": "line", "asset": "mic", "span": {"start": 0, "end": 48}}
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "audio.cleanup",
+    "preset": "default",
+    "instance": "cleanup-main",
+    "selection": {"tracks": ["A1"]}
+  },
+  "expected": {
+    "target_count": 1,
+    "applied_count": 1,
+    "changed_count": 1,
+    "fallback": false,
+    "tracks": ["A1"],
+    "highpass_hz": 80,
+    "changed_fields": ["denoise", "highpass"]
+  }
+}

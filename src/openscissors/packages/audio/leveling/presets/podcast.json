@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Podcast dialogue leveling at -16 dBFS with 100 ms hops and a slightly higher gate.",
+  "params": {
+    "target_db": -16.0,
+    "window_ms": 400,
+    "hop_ms": 100,
+    "min_gain_db": -12.0,
+    "max_gain_db": 12.0,
+    "gate_db": -45.0
+  },
+  "tokens": {}
+}

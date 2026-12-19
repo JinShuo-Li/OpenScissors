@@ -1,0 +1,62 @@
+{
+  "description": "Level a voice clip from precomputed RMS points without decoding media, preserving one manual base gain key.",
+  "project": {
+    "assets": [
+      {"id": "mic", "path": "voice.wav", "duration": 2, "streams": ["audio"]}
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "tracks": [
+          {
+            "id": "A1",
+            "kind": "audio",
+            "clips": [
+              {
+                "id": "line",
+                "asset": "mic",
+                "span": {"start": 0, "end": 48},
+                "mix": {
+                  "gain_db": -1.0,
+                  "pan": 0.1,
+                  "gain_keys": [{"at": "0", "gain_db": -1.0}]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "audio.leveling",
+    "preset": "default",
+    "instance": "level-main",
+    "selection": {"tracks": ["A1"], "clips": ["line"]},
+    "inputs": {
+      "levels": {
+        "line": [
+          {"frame": 0, "rms_db": -26.0},
+          {"frame": 12, "rms_db": -10.0},
+          {"frame": 24, "rms_db": -80.0},
+          {"frame": 36, "rms_db": -20.0}
+        ]
+      }
+    }
+  },
+  "expected": {
+    "target_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "tracks": ["A1"],
+    "clips": ["line"],
+    "target_db": -18.0,
+    "base_keys": 1,
+    "added_key_count": 4,
+    "gain_key_count": 4,
+    "gated_windows": 1,
+    "sample_boundaries": [0, 24000, 48000, 72000],
+    "level_source": "inputs"
+  }
+}
