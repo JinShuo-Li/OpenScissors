@@ -23,7 +23,10 @@ for ASR adapters, speaker attribution and visual/transcript search, and
 example projects and their verification scope. See
 [Live preview, collaboration and managed color](LIVE.md) for the opt-in
 loopback preview server, local multi-client editing protocol and explicit
-input/working/display color transforms compiled to `.cube` LUTs.
+input/working/display color transforms compiled to `.cube` LUTs. See
+[Delivery, interchange, workers, player and packaging](DELIVERY.md) for EDL/
+FCPXML/OTIO round trips and loss reports, relinkable bundles, chunked render
+workers, the offline player and deterministic release artifacts.
 
 ## Run a four-second edit
 

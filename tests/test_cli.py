@@ -56,3 +56,44 @@ def test_invalid_batch_reports_error_without_writing(tmp_path, capsys, monkeypat
     assert main(["apply", "-"]) == 1
     assert json.loads(capsys.readouterr().err)["error"] == "command_failed"
     assert path.read_bytes() == original
+
+
+def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys, monkeypatch):
+    from openscissors import cli, delivery, interchange, packaging, player, workers
+
+    parser = cli._parser()
+    assert parser.parse_args(["interchange", "roundtrip", "edl"]).command == "interchange"
+    assert parser.parse_args(["delivery", "verify", "bundle"]).command == "delivery"
+    assert parser.parse_args(["worker", "status", "--state-dir", "s", "job"]).command == "worker"
+    assert parser.parse_args(["player", "verify", "pkg"]).command == "player"
+    assert parser.parse_args(["release", "check"]).command == "release"
+
+    project = tmp_path / "project.osc.json"
+
+    def fake(name):
+        def execute(store, args):
+            return {"command": name, "project": str(store.path)}
+
+        return execute
+
+    for module, name in (
+        (interchange, "interchange"),
+        (delivery, "delivery"),
+        (workers, "worker"),
+        (player, "player"),
+        (packaging, "release"),
+    ):
+        monkeypatch.setattr(module, "execute", fake(name))
+
+    cases = (
+        (["interchange", "roundtrip", "edl"], "interchange"),
+        (["delivery", "verify", "bundle"], "delivery"),
+        (["worker", "status", "--state-dir", "s", "job"], "worker"),
+        (["player", "verify", "pkg"], "player"),
+        (["release", "check"], "release"),
+    )
+    for argv, expected in cases:
+        assert cli.main(["-p", str(project), *argv]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["command"] == expected
+        assert payload["project"] == str(project)

@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import live, motion, tune
+from . import delivery, interchange, live, motion, packaging, player, tune, workers
 from .brands import describe_brand, list_brands
 from .captions import encode, read_cues
 from .components import (
@@ -216,9 +216,14 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="openscissors")
     parser.add_argument("-p", "--project", type=Path, default=Path("project.osc.json"))
     commands = parser.add_subparsers(dest="command", required=True)
+    delivery.add_commands(commands)
+    interchange.add_commands(commands)
     live.add_commands(commands)
     motion.add_commands(commands)
+    packaging.add_commands(commands)
+    player.add_commands(commands)
     tune.add_commands(commands)
+    workers.add_commands(commands)
     commands.add_parser("mcp", help="Serve this project over MCP stdio")
     init = commands.add_parser("init", help="Create an empty main sequence")
     init.add_argument("--fps", default="30", help="Exact rate such as 30000/1001")
@@ -560,12 +565,22 @@ def _execute(args: argparse.Namespace) -> dict:
         return Batch.json_schema()
     store = Store(args.project)
     match args.command:
+        case "delivery":
+            return delivery.execute(store, args)
+        case "interchange":
+            return interchange.execute(store, args)
         case "motion":
             return motion.execute(store, args)
         case "live":
             return live.execute(store, args)
+        case "release":
+            return packaging.execute(store, args)
+        case "player":
+            return player.execute(store, args)
         case "tune":
             return tune.execute(store, args)
+        case "worker":
+            return workers.execute(store, args)
         case "init":
             seq = Sequence(id="main", fps=args.fps, width=args.width, height=args.height)
             project = store.create(Project(sequences=[seq]))

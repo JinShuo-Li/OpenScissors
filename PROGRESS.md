@@ -311,3 +311,25 @@ This log records what each working session completed and what comes next.
   (+838 lines), and the untracked files listed above (plus
   `tests/test_player.py`) are preserved for review on resume. They are not
   verified and must not be committed without tests, lint and review.
+
+### Session 2026-12-19 — Interchange, delivery, workers, player and packaging
+- Integrated `interchange.py` (EDL/FCPXML/OTIO export, import, roundtrip,
+  validation and loss reports), `delivery.py` (deterministic relinkable
+  bundles/archives with tamper/traversal guards), `workers.py` (chunk planning,
+  persisted protocol, local worker/cache/assembly and comparison plus cloud
+  adapter contract), `player.py` (self-contained offline player package) and
+  `packaging.py` (completeness checks, deterministic wheel/archive releases and
+  smoke verification).
+- Wired CLI commands `interchange`, `delivery`, `worker`, `player` and
+  `release` in `src/openscissors/cli.py`; exposed their inventories through
+  MCP `discover` while preserving exactly six MCP tools; documented
+  `DELIVERY.md`.
+- Verification: `tests/test_interchange.py`, `tests/test_delivery.py`,
+  `tests/test_workers.py`, `tests/test_player.py`, `tests/test_packaging.py`
+  (114 passed), plus `tests/test_cli.py` and `tests/test_skills_brands.py`
+  (9 passed); ruff clean on changed files.
+- Known limits: lossless interchange round trips require the OpenScissors
+  extension block; cloud workers are an adapter contract plus deterministic
+  in-memory adapter; player browser DOM playback was not automated; release
+  verification ran on Linux/WSL2 with other platform launchers statically
+  checked.

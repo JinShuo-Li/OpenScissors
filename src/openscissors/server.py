@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from mcp.server.fastmcp import FastMCP
 
+from . import delivery, interchange, packaging, player, workers
 from .analysis import analyze_asset as run_analysis
 from .brands import describe_brand, list_brands
 from .components import (
@@ -107,6 +108,29 @@ def serve(store: Store):
             "search": ["index", "image", "text"],
             "skills": list_skills(),
             "brands": list_brands(root),
+            "interchange": {
+                "formats": interchange.FORMAT_VERSION,
+                "loss_report": interchange.LOSS_REPORT_FORMAT,
+            },
+            "delivery": {
+                "format": delivery.DELIVERY_FORMAT,
+                "archives": sorted(delivery.ARCHIVE_FORMATS),
+            },
+            "workers": {
+                "protocol": workers.PROTOCOL_VERSION,
+                "job": workers.JOB_FORMAT,
+                "worker": workers.WORKER_FORMAT,
+                "adapter": workers.ADAPTER_CONTRACT,
+            },
+            "player": {
+                "format": player.PLAYER_FORMAT,
+                "version": player.PLAYER_VERSION,
+                "manifest": player.MANIFEST_FORMAT,
+            },
+            "release": {
+                "format": packaging.RELEASE_FORMAT,
+                "archives": sorted(packaging.ARCHIVE_FORMATS),
+            },
         }
         if component:
             detail = get_component(component, root, include)

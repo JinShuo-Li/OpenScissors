@@ -294,6 +294,11 @@ def test_mcp_discovers_skills_and_brands(tmp_path):
             discovered = await call("discover")
             assert any(row["name"] == "interview" for row in discovered["skills"])
             assert any(row["id"] == "broadcast" for row in discovered["brands"])
+            assert discovered["interchange"]["formats"]["fcpxml"] == "1.9"
+            assert "zip" in discovered["delivery"]["archives"]
+            assert discovered["workers"]["protocol"] == "openscissors.worker-protocol/1"
+            assert discovered["player"]["format"] == "openscissors.player/1"
+            assert discovered["release"]["format"] == "openscissors.release/1"
             skill_row = await call("discover", skill="promo")
             assert skill_row["skill"]["kind"] == "workflow"
             assert "rhythm.beat_montage" in skill_row["skill"]["body"]
