@@ -38,6 +38,33 @@ one-clock model, editable score/performance plans, mixing, interchange and the
 instrument ecosystem. Research pins, alternatives and measured fixture results
 are recorded in [DECISIONS.md](docs/DECISIONS.md).
 
+## Waterline
+
+A 32-second campus study cut from Shanghai Jiao Tong University's
+[Aerial Footage of SJTU](https://global.sjtu.edu.cn/file/video). Three vertical
+views enter on consecutive harp notes. The score returns to its opening motif
+as the two boats give way to a single scull.
+
+[The example](examples/waterline.py) builds a 1706 × 720 timeline at 30 fps,
+writes the original piano and harp parts to JSON, MIDI and stereo WAV, then
+reopens the saved project for its final render. It uses the built-in instruments,
+card layers and compositor. No Node runtime, external instrument bank or
+network service is needed during the edit.
+
+After installing the package and FFmpeg, run from the repository root with
+a local copy of the [source film](https://global.sjtu.edu.cn/storage/file/2023/06/3eabce8b81fea17698e5991660bfe229.mp4)
+and a CJK serif font. Use a fresh output folder and keep the inputs in place
+for subsequent edits. The example checks the source SHA-256 before cutting.
+
+```bash
+mkdir -p demo/waterline
+cd demo/waterline
+python ../../examples/waterline.py /path/to/aerial.mp4 /path/to/NotoSerifCJK-Regular.ttc
+```
+
+The output is `Waterline.mp4`. Open `project.osc.json` to revise the cut.
+The original film and font remain external to the repository.
+
 ## Run a four-second edit
 
 Use Python 3.11+ and FFmpeg with ffprobe, libx264 and AAC on PATH. From the
