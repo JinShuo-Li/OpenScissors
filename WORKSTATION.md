@@ -249,9 +249,14 @@ The server exposes no generic code runner. Inspection is always optional.
   Close jobs before deleting generated caches. Retain the original media.
 - The baseline targets square-pixel SDR footage with aligned stream starts.
   It selects the first video and audio streams and uses their common duration.
-  Compositing is 8-bit RGB. No managed Log/HDR pipeline, real-time playback
-  guarantee, persistent job daemon or cross-platform performance claim.
-  Reverse seeking and large layer counts can be expensive.
+  Compositing is 8-bit RGB. Managed color is opt-in through explicit
+  input/working/display transforms compiled to `.cube` LUTs, not automatic
+  log/HDR ingestion or scene-referred compositing (see [LIVE.md](LIVE.md)).
+  Live preview, local collaboration, offline/worker delivery and release
+  packaging are described in [LIVE.md](LIVE.md) and [DELIVERY.md](DELIVERY.md).
+  There is no real-time playback guarantee, persistent job daemon or
+  cross-platform performance claim. Reverse seeking and large layer counts can
+  be expensive.
 - The benchmark compared the same two seconds of a 30000/1001 chart through
   MLT and FFmpeg at 720p30. Both produced 60 frames. In this environment the
   audio stream durations were 2.005 and 2.000 seconds respectively. This is

@@ -26,7 +26,15 @@ loopback preview server, local multi-client editing protocol and explicit
 input/working/display color transforms compiled to `.cube` LUTs. See
 [Delivery, interchange, workers, player and packaging](DELIVERY.md) for EDL/
 FCPXML/OTIO round trips and loss reports, relinkable bundles, chunked render
-workers, the offline player and deterministic release artifacts.
+workers, the offline player and deterministic release artifacts. See
+[Native motion scenes](MOTION_NATIVE.md) and
+[Remotion 4.0.549 compatibility coverage](REMOTION_COVERAGE.md) for the typed
+scene engine, Python/TypeScript authoring SDKs, rendering/deployment surfaces,
+the pinned 73-item inventory and trust-gated compatibility worker. See
+[Scoring-to-picture, composition and instruments](SCORING.md) for the rational
+one-clock model, editable score/performance plans, mixing, interchange and the
+instrument ecosystem. Research pins, alternatives and measured fixture results
+are recorded in [DECISIONS.md](DECISIONS.md).
 
 ## Run a four-second edit
 

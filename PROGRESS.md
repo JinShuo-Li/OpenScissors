@@ -333,3 +333,46 @@ This log records what each working session completed and what comes next.
   in-memory adapter; player browser DOM playback was not automated; release
   verification ran on Linux/WSL2 with other platform launchers statically
   checked.
+
+### Session 2026-12-19 — Native motion, Remotion coverage and scoring integration
+- Motion/Remotion workstream verified and integrated: `src/openscissors/scene/`
+  (schema, builders, anim, evaluate, raster, compile, render, deploy, studio,
+  patch, media, `remotion.py`, `remotion_translate.py`,
+  `remotion_inventory.json`, TypeScript SDK/player/worker assets),
+  `src/openscissors/motion.py`, `tests/test_motion_native.py` (15 tests),
+  `tests/test_remotion_coverage.py` (9 tests), `MOTION_NATIVE.md` and
+  `REMOTION_COVERAGE.md`. Inventory totals 73 items: 54 native, 9 managed,
+  5 frozen, 5 missing. Scene assets/SDK now ship through
+  `[tool.setuptools.package-data]` and release completeness checks.
+- Scoring workstream verified and integrated: `src/openscissors/scoring/`
+  (clock, models, performance, reflow, session, compose, instruments, midi,
+  musicxml, synth, mixer, audio_io, audio_worker, render, one_clock,
+  exercises), 41 tests in `tests/test_scoring*.py`, `SCORING.md`. One-clock
+  acceptance values match (bar 9 at frame 480/sample 768000, moved hit at
+  frame 492/sample 787200, endpoint 1536000); instrument index has 161 entries
+  (25 built-in, 128 GM programs, 8 drum kits).
+- Fixed chunked synthesis invariance: `_band_noise` now sums deterministic
+  seeded sinusoids indexed by absolute note sample instead of length-dependent
+  FFT peak-normalized noise. Concatenated worker output across block sizes
+  64/128/256/512/1024 matches the direct render to 4.3e-14 max absolute
+  difference; added
+  `test_audio_worker_block_sizes_match_direct_render`. Result: block-size
+  independence holds to machine precision.
+- Wired host integration: `scoring` top-level CLI command in
+  `src/openscissors/cli.py`; six-tool MCP `discover/query/edit/inspect/render`
+  surfaces for scenes, Remotion diagnostics/trust and scoring in
+  `src/openscissors/server.py` with project-root path validation, non-finite
+  JSON rejection, safe render options and no execution of untrusted Remotion
+  projects; `tests/test_mcp_motion_scoring.py` (2 tests).
+- Updated `ROADMAP.md` (Slices A–G and motion/scoring tables complete),
+  `README.md`, `WORKSTATION.md`, `DECISIONS.md` (executed fixture
+  measurements for all five records), `MOTION_NATIVE.md`,
+  `REMOTION_COVERAGE.md` and `SCORING.md`.
+- Verification: full `pytest -q` passed; changed-file ruff clean. Pre-existing
+  lint findings remain only in untouched files (`segmented.py` and older test
+  files).
+- Next actions: implementation roadmap complete; remaining external validation
+  (licensed SoundFont/SFZ packs, real footage, Node/browser Remotion runtime,
+  third-party plug-in binaries and human listening) is tracked as explicit
+  limitations in `SCORING.md`, `REMOTION_COVERAGE.md`, `DELIVERY.md` and
+  `WORKSTATION.md`.
