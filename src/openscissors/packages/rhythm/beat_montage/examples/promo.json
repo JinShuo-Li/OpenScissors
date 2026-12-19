@@ -1,0 +1,85 @@
+{
+  "description": "Build three beat cuts from two solid sources using explicit beat frames.",
+  "project": {
+    "assets": [
+      {
+        "id": "s1",
+        "kind": "solid",
+        "solid": "#DD4444"
+      },
+      {
+        "id": "s2",
+        "kind": "solid",
+        "solid": "#4444DD"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "base",
+                "asset": "s1",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "rhythm.beat_montage",
+    "preset": "default",
+    "instance": "montage-main",
+    "inputs": {
+      "beats": [
+        0,
+        12,
+        24,
+        36
+      ],
+      "sources": [
+        "s1",
+        "s2"
+      ]
+    }
+  },
+  "expected": {
+    "beat_count": 4,
+    "shot_count": 3,
+    "intervals": [
+      [
+        0,
+        12
+      ],
+      [
+        12,
+        24
+      ],
+      [
+        24,
+        36
+      ]
+    ],
+    "assets": [
+      "s1",
+      "s2",
+      "s1"
+    ],
+    "track": "Montage",
+    "track_created": true,
+    "beat_source": "inputs",
+    "fallback": false
+  }
+}

@@ -1,0 +1,14 @@
+id = "rhythm.subject_follow"
+version = "1.0.0"
+title = "Subject follow"
+summary = "Track a subject and reframe a clip with fill-safe animated picture keys so the subject stays at the chosen anchor."
+intents = ["subject follow", "auto reframe", "follow action", "keep subject centered"]
+selection = ["single video clip", "subject region", "track points or media"]
+builder = "build.py"
+params = "params.py"
+providers = ["optical-flow"]
+presets = ["default", "close", "smoothed"]
+project_versions = [1]
+outputs = ["picture keys", "timeline"]
+cost = { class = "local", render = "existing software/native transforms", notes = "Optical-flow tracking or supplied track points; no generated media" }
+skill = "SKILL.md"

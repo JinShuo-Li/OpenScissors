@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Tighter reframing with a 1.25 base zoom.",
+  "params": {
+    "anchor_x": 0.5,
+    "anchor_y": 0.5,
+    "zoom": 1.25,
+    "fill_frame": true,
+    "sampling_step": 3,
+    "weighting": "histogram",
+    "smoothing_frames": 0
+  },
+  "tokens": {}
+}

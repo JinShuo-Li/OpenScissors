@@ -1243,6 +1243,10 @@ def _cleanup_dropped_created(
             continue
         if kind == "clips" and _clip_referenced(doc, object_path.split("/")[-1]):
             continue
+        if kind == "tracks":
+            exists_clips, clips = get_path_doc(doc, object_path + "/clips")
+            if exists_clips and clips:
+                continue
         try:
             removed.append(remove_object_doc(doc, object_path))
         except KeyError:
@@ -1316,6 +1320,11 @@ def _delete_plan(
         if kind == "clips" and _clip_referenced(doc, object_path.split("/")[-1]):
             preserved.append({"object": object_path, "reason": "referenced"})
             continue
+        if kind == "tracks":
+            exists_clips, clips = get_path_doc(doc, object_path + "/clips")
+            if exists_clips and clips:
+                preserved.append({"object": object_path, "reason": "non-empty"})
+                continue
         try:
             removed = remove_object_doc(doc, object_path)
             removed_objects.append({"path": object_path, "object": removed})

@@ -1,0 +1,14 @@
+id = "rhythm.beat_montage"
+version = "1.0.0"
+title = "Beat montage"
+summary = "Assemble editable shots from source assets on a beat grid, cycling sources with exact source cursors."
+intents = ["beat montage", "music cut", "cut to beat", "promo montage"]
+selection = ["beat observations or explicit beats", "source assets", "optional montage track"]
+builder = "build.py"
+params = "params.py"
+providers = ["beat-grid", "onset"]
+presets = ["default", "half-bar", "fast"]
+project_versions = [1]
+outputs = ["montage track", "clips"]
+cost = { class = "local", render = "reuses existing media", notes = "Ordinary video clips on an owned overlay track" }
+skill = "SKILL.md"

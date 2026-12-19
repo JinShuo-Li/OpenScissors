@@ -1,0 +1,14 @@
+id = "rhythm.stabilize_crop"
+version = "1.0.0"
+title = "Stabilization crop"
+summary = "Smooth a tracked motion trajectory and apply inverse picture keys with enough scale to hide exposed borders."
+intents = ["stabilize", "shaky footage", "camera lock", "smooth motion"]
+selection = ["single video clip", "trajectory or trackable region"]
+builder = "build.py"
+params = "params.py"
+providers = ["optical-flow"]
+presets = ["default", "subtle", "locked-off"]
+project_versions = [1]
+outputs = ["stabilization keys", "timeline"]
+cost = { class = "local", render = "existing software/native transforms", notes = "Optical-flow tracking or supplied trajectory; no generated media" }
+skill = "SKILL.md"

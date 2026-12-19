@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Half-strength correction preserving organic camera motion.",
+  "params": {
+    "strength": 0.5,
+    "zoom": 1.0,
+    "smoothing_frames": 3,
+    "sampling_step": 3,
+    "weighting": "center"
+  },
+  "tokens": {}
+}

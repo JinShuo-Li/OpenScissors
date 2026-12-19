@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Roll up to twelve frames toward the nearest action peak.",
+  "params": {
+    "search_frames": 12,
+    "min_motion": 0.002
+  },
+  "tokens": {}
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Reveal more context with a gentle pull out.",
+  "params": {
+    "start_scale": 1.18,
+    "end_scale": 1.0,
+    "start_x": 0.5,
+    "start_y": 0.5,
+    "end_x": 0.5,
+    "end_y": 0.5,
+    "ease": "smooth",
+    "ensure_fill": true
+  },
+  "tokens": {}
+}

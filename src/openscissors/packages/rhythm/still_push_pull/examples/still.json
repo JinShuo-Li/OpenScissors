@@ -1,0 +1,55 @@
+{
+  "description": "Apply a smooth twelve-percent push to a two-second solid still clip.",
+  "project": {
+    "assets": [
+      {
+        "id": "still",
+        "kind": "solid",
+        "solid": "#557755"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "still",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "rhythm.still_push_pull",
+    "preset": "default",
+    "instance": "push-main",
+    "selection": {
+      "clips": [
+        "shot"
+      ]
+    }
+  },
+  "expected": {
+    "clip": "shot",
+    "track": "V1",
+    "key_count": 6,
+    "direction": "push",
+    "ease": "smooth",
+    "fill_adjusted": false,
+    "fallback": false
+  }
+}

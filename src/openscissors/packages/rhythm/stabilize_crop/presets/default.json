@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Full-strength stabilization with six-frame smoothing.",
+  "params": {
+    "strength": 1.0,
+    "zoom": 1.0,
+    "smoothing_frames": 6,
+    "sampling_step": 3,
+    "weighting": "center"
+  },
+  "tokens": {}
+}

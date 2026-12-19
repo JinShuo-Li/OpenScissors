@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Center the subject with automatic fill-cover and center-weighted tracking.",
+  "params": {
+    "anchor_x": 0.5,
+    "anchor_y": 0.5,
+    "zoom": 1.0,
+    "fill_frame": true,
+    "sampling_step": 3,
+    "weighting": "center",
+    "smoothing_frames": 0
+  },
+  "tokens": {}
+}

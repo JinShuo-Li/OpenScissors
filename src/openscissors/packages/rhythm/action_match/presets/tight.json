@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Subtle four-frame action adjustment.",
+  "params": {
+    "search_frames": 4,
+    "min_motion": 0.002
+  },
+  "tokens": {}
+}

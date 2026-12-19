@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Tightly smoothed lock with extra 1.05 zoom.",
+  "params": {
+    "strength": 1.0,
+    "zoom": 1.05,
+    "smoothing_frames": 12,
+    "sampling_step": 2,
+    "weighting": "histogram"
+  },
+  "tokens": {}
+}

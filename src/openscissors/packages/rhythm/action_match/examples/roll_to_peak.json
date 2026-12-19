@@ -1,0 +1,71 @@
+{
+  "description": "Roll a cut two frames later onto an annotated action peak at frame 14.",
+  "project": {
+    "assets": [
+      {
+        "id": "a",
+        "kind": "solid",
+        "solid": "#CC3333"
+      },
+      {
+        "id": "b",
+        "kind": "solid",
+        "solid": "#3333CC"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "left",
+                "asset": "a",
+                "span": {
+                  "start": 0,
+                  "end": 12
+                }
+              },
+              {
+                "id": "right",
+                "asset": "b",
+                "span": {
+                  "start": 12,
+                  "end": 36
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "rhythm.action_match",
+    "preset": "default",
+    "instance": "action-main",
+    "selection": {
+      "tracks": [
+        "V1"
+      ]
+    },
+    "inputs": {
+      "actions": [
+        14
+      ]
+    }
+  },
+  "expected": {
+    "cut_count": 1,
+    "matched_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "source": "actions"
+  }
+}

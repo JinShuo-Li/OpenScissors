@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Wider twenty-four-frame search for strong action beats.",
+  "params": {
+    "search_frames": 24,
+    "min_motion": 0.001
+  },
+  "tokens": {}
+}

@@ -189,3 +189,23 @@ This log records what each working session completed and what comes next.
 - Implement the remaining catalog families (rhythm, transitions, color, audio,
   captions, graphics, multiview), then workflow Skills/brand packs, tuning,
   motion/scoring tracks and Slice G.
+
+### Session 2026-12-19 — Slice F rhythm catalog family
+- Added five bundled rhythm packages: `rhythm.action_match`,
+  `rhythm.beat_montage`, `rhythm.subject_follow`, `rhythm.stabilize_crop` and
+  `rhythm.still_push_pull`, each with typed params, presets, examples, Skill
+  and tests covering examples, ownership, fallbacks, observations, tracking
+  and validation failures (`tests/test_catalog_rhythm.py`).
+- Extended `src/openscissors/component_support.py` with manual track-point
+  parsing, temporal smoothing and recorded-clip auto-tracking helpers; refined
+  generated track ownership to keep scalar track fields separate from clip
+  fields and added cleanup/delete guards so tracks holding remaining clips are
+  preserved (`src/openscissors/components.py`).
+- Full suite: 231 passed; ruff checks passed on changed files. 16 of 48
+  catalog components are now committed across the six reference, dialogue and
+  rhythm families.
+
+### Next actions
+- Integrate the remaining catalog families (transitions, color, audio,
+  captions, graphics, multiview), then workflow Skills/brand packs, tuning,
+  motion/scoring tracks and Slice G.

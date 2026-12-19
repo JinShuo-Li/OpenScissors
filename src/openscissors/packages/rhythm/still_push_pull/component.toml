@@ -1,0 +1,13 @@
+id = "rhythm.still_push_pull"
+version = "1.0.0"
+title = "Still push/pull"
+summary = "Animate a deliberate zoom and focus drift on a still or video clip with fill-safe picture keys."
+intents = ["push in", "ken burns", "still move", "slow zoom"]
+selection = ["single video clip", "still or video asset"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "pull-out", "pan-across", "gentle"]
+project_versions = [1]
+outputs = ["picture keys", "timeline"]
+cost = { class = "local", render = "existing software/native transforms", notes = "Ordinary picture transform keys; no generated media" }
+skill = "SKILL.md"

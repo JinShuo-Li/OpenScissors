@@ -1,0 +1,73 @@
+{
+  "description": "Stabilize three manual trajectory points with inverse translation keys.",
+  "project": {
+    "assets": [
+      {
+        "id": "clip",
+        "kind": "solid",
+        "solid": "#446688"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shaky",
+                "asset": "clip",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "rhythm.stabilize_crop",
+    "preset": "default",
+    "instance": "stabilize-main",
+    "selection": {
+      "clips": [
+        "shaky"
+      ]
+    },
+    "inputs": {
+      "track": [
+        {
+          "frame": 0,
+          "x": 0.5,
+          "y": 0.5
+        },
+        {
+          "frame": 11,
+          "x": 0.53,
+          "y": 0.49
+        },
+        {
+          "frame": 23,
+          "x": 0.48,
+          "y": 0.52
+        }
+      ]
+    }
+  },
+  "expected": {
+    "fallback": false,
+    "point_source": "manual",
+    "point_count": 3,
+    "key_count": 6,
+    "clip": "shaky",
+    "track": "V1"
+  }
+}

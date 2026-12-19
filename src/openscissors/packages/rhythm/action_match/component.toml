@@ -1,0 +1,14 @@
+id = "rhythm.action_match"
+version = "1.0.0"
+title = "Action matching"
+summary = "Roll cuts within real handles so the seam lands on the strongest reachable action peak."
+intents = ["action match", "cut on action", "align impact", "edit rhythm"]
+selection = ["video track", "cuts", "action peaks or media frames"]
+builder = "build.py"
+params = "params.py"
+providers = ["optical-flow", "action-peaks"]
+presets = ["default", "tight", "bold"]
+project_versions = [1]
+outputs = ["cut rolls", "timeline"]
+cost = { class = "local", render = "reuses existing edits", notes = "Decodes only the handle window around each cut when no action peaks are supplied" }
+skill = "SKILL.md"

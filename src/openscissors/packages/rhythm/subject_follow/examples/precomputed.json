@@ -1,0 +1,68 @@
+{
+  "description": "Reframe a clip around a subject moving from left to right using two manual track points.",
+  "project": {
+    "assets": [
+      {
+        "id": "still",
+        "kind": "solid",
+        "solid": "#884444"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "still",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "rhythm.subject_follow",
+    "preset": "default",
+    "instance": "follow-main",
+    "selection": {
+      "clips": [
+        "shot"
+      ]
+    },
+    "inputs": {
+      "track": [
+        {
+          "frame": 0,
+          "x": 0.4,
+          "y": 0.5
+        },
+        {
+          "frame": 23,
+          "x": 0.6,
+          "y": 0.5
+        }
+      ]
+    }
+  },
+  "expected": {
+    "fallback": false,
+    "point_source": "manual",
+    "point_count": 2,
+    "key_count": 4,
+    "clip": "shot",
+    "track": "V1"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Single-beat shots capped at eight clips.",
+  "params": {
+    "beats_per_shot": 1,
+    "start_beat_index": 0,
+    "max_shots": 8,
+    "min_shot_frames": 1
+  },
+  "tokens": {}
+}

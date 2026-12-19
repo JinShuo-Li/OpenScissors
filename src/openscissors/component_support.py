@@ -302,13 +302,11 @@ def own_clip(ctx, track_id: str, clip: Clip) -> list[OwnedField]:
 
 def own_track(ctx, track_id: str, track: Track | None = None) -> list[OwnedField]:
     prefix = f"sequences/{ctx.sequence.id}/tracks/{track_id}"
+    keys = [key for key in Track.model_fields if key != "clips"]
     if track is None:
-        return [
-            ctx.own(f"{prefix}/{key}", None)
-            for key in Track.model_fields
-        ]
+        return [ctx.own(f"{prefix}/{key}", None) for key in keys]
     dumped = track.model_dump(mode="json")
-    return [ctx.own(f"{prefix}/{key}", dumped[key]) for key in Track.model_fields]
+    return [ctx.own(f"{prefix}/{key}", dumped[key]) for key in keys]
 
 
 def own_cue(ctx, cue: Cue) -> list[OwnedField]:
@@ -1069,3 +1067,107 @@ def cut_transition_plan(
         "hints": tuple(hints),
         "metadata": metadata,
     }
+
+def parse_track_points(ctx, clip: Clip, raw, label: str = "inputs.track"):
+    """Parse manual clip-local normalized subject/region center keyframes."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{label} must be a non-empty list of tracking points")
+    points = []
+    seen = set()
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"{label}[{index}] must be an object")
+        allowed = {"frame", "at", "x", "y", "center"}
+        unknown = sorted(set(item) - allowed)
+        if unknown:
+            raise ValueError(f"Unknown {label}[{index}] field: {unknown[0]}")
+        if "frame" in item and "at" in item:
+            raise ValueError(f"{label}[{index}] cannot set both frame and at")
+        frame = item.get("frame", item.get("at"))
+        if isinstance(frame, bool) or not isinstance(frame, int):
+            raise ValueError(f"{label}[{index}] frame must be an integer")
+        if not 0 <= frame < clip.span.length:
+            raise ValueError(
+                f"{label}[{index}] frame must be clip-local inside 0..{clip.span.length - 1}"
+            )
+        if frame in seen:
+            raise ValueError(f"{label} has duplicate frame {frame}")
+        seen.add(frame)
+        if "center" in item:
+            center = item["center"]
+            if "x" in item or "y" in item:
+                raise ValueError(f"{label}[{index}] cannot mix center with x/y")
+            if not isinstance(center, (list, tuple)) or len(center) != 2:
+                raise ValueError(f"{label}[{index}] center must be [x, y]")
+            x_value, y_value = center
+        else:
+            if "x" not in item or "y" not in item:
+                raise ValueError(f"{label}[{index}] requires x and y or center [x, y]")
+            x_value, y_value = item["x"], item["y"]
+        if (
+            isinstance(x_value, bool)
+            or isinstance(y_value, bool)
+            or not isinstance(x_value, (int, float))
+            or not isinstance(y_value, (int, float))
+        ):
+            raise ValueError(f"{label}[{index}] coordinates must be numbers")
+        x, y = float(x_value), float(y_value)
+        if not all(math.isfinite(value) for value in (x, y)):
+            raise ValueError(f"{label}[{index}] coordinates must be finite")
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+            raise ValueError(f"{label}[{index}] coordinates must be normalized in [0, 1]")
+        points.append((frame, x, y))
+    points.sort(key=lambda point: point[0])
+    return points
+
+
+def smooth_track_points(points, radius_frames: int):
+    if radius_frames <= 0 or len(points) < 3:
+        return list(points)
+    smoothed = []
+    for frame, _x, _y in points:
+        total = 0.0
+        sum_x = 0.0
+        sum_y = 0.0
+        for other_frame, other_x, other_y in points:
+            distance = abs(other_frame - frame)
+            if distance > radius_frames:
+                continue
+            weight = 1.0 / (1.0 + distance)
+            total += weight
+            sum_x += other_x * weight
+            sum_y += other_y * weight
+        smoothed.append((frame, sum_x / total, sum_y / total))
+    return smoothed
+
+
+def track_clip_centers(ctx, track, clip: Clip, region, step: int, weighting: str):
+    from .tracking import track_region
+
+    result = track_region(
+        ctx.project,
+        ctx.root,
+        ctx.sequence.id,
+        track.id,
+        clip.id,
+        tuple(region),
+        start=clip.span.start,
+        end=clip.span.end,
+        step=step,
+        weighting=weighting,
+    )
+    operations = result.get("operations") or []
+    settings = operations[0].get("settings", {}) if operations else {}
+    grouped = {}
+    for key in settings.get("keys", []):
+        channel = key.get("channel")
+        if channel not in ("mask_x", "mask_y"):
+            continue
+        frame = int(key["frame"])
+        grouped.setdefault(frame, {})[channel] = float(key["value"])
+    points = sorted(
+        (frame, values["mask_x"], values["mask_y"])
+        for frame, values in grouped.items()
+        if "mask_x" in values and "mask_y" in values
+    )
+    return points, result
