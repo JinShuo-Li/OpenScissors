@@ -181,3 +181,26 @@ For the first experiment use three tutorial sources per technique where availabl
 - [Adobe time remapping exercise](https://helpx.adobe.com/ph_fil/premiere-pro/how-to/slow-down-video.html) provides an action-footage exercise for locating speed keys and shaping a ramp. Use the supplied stock sample under its stated practice conditions.
 
 Start with a reproducible comparison of one interview mix and one action cut. In parallel, capture the nested title and the original cue as shared fixtures. Publish the edit decisions, measured differences and unresolved failures with the presets. Keep checks advisory during normal use.
+
+## Implementation status
+
+This section is the living progress tracker. Each entry records what exists
+in the repository and where its evidence lives. Dates are completion dates.
+Synthetic fixtures are labelled as such; real-media results are kept separate
+and are only claimed when recorded here with their source provenance.
+
+### Slice A — Reproduce the friction (complete, 2026-12-19)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Source manifests, portable projects, selections and reference exports for four briefs | Done | `examples/briefs.py`, `tests/test_briefs.py`; each brief writes `project.osc.json`, `sources.manifest.json`, `portable.osc.json`, `selection.json`, `reference.mp4`. Synthetic sources only. |
+| Cold preview, single-edit preview and full-delivery benchmark | Done | `examples/benchmark_iteration.py`, `tests/test_briefs.py`; reports cache hits/misses and ms. Synthetic 320×180 fixture. |
+| Exact transition handle shortfalls | Done | `src/openscissors/model.py` (`handle_error`), `tests/test_diagnostics.py`; messages report needed/available/short frames and seconds. |
+| Job progress reporting | Done | `src/openscissors/media.py` progress callback and FFmpeg progress parsing; CLI `--progress` JSON lines; MCP `jobs` progress object; `tests/test_progress.py`. |
+| Opt-in overwrite | Done | `overwrite=` on render/inspect/view, CLI `--overwrite` on render, preview, inspect, view; `tests/test_overwrite.py`. |
+| Cache inventory and dry-run cleanup | Done | `src/openscissors/cache.py`, CLI `gc --dry-run [--durable]`, active-job guard, history protection; `tests/test_cache.py`. |
+
+Real-media results for the four briefs are not collected in this repository
+and remain separately labelled when added. Field-note failures are recreated
+by the synthetic briefs and by focused tests; remaining workarounds are
+addressed in slices B and C below.
