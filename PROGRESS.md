@@ -248,3 +248,23 @@ This log records what each working session completed and what comes next.
 - Finish reproducible four-workflow example projects and end-to-end tests.
 - Integrate motion/Remotion native + compatibility coverage, scoring engine,
   and Slice G workstation delivery modules from parallel workstreams.
+
+### Session 2026-12-19 — Four reproducible brief workflows
+- Added `examples/deliver_briefs.py` and `WORKFLOWS.md`: each synthetic brief
+  authors ordinary observations, applies its real bundled component stack
+  through `Store.commit_component`, resolves `STUDIO.md` brand tokens, records
+  override/reapply/reset/fallback evidence and renders a selected-range
+  software preview. Reports are deterministic, relative and labelled
+  synthetic.
+- Added `tests/test_workflow_examples.py`: opens each project without running
+  builders, checks the expected component instances, edits the result further,
+  verifies revisions/spans/observation metadata/selection manifests/brand
+  changes/override evidence/preview frame counts and CLI no-render,
+  overwrite and determinism behaviors. `tests/test_workflow_examples.py` +
+  `tests/test_briefs.py`: 6 passed; ruff clean.
+
+### Next actions
+- Verify and integrate the remaining four parallel workstreams (motion native
+  + Remotion coverage, scoring/music engine, delivery/interchange/player/
+  workers/packaging, live/collab/color), then wire CLI/MCP surfaces and update
+  decision-record measurements and status tables.

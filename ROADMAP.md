@@ -259,11 +259,11 @@ catalog expansion. Known limit: `dialogue.tighten` emits a destructive linked
 `RangeEdit` record and owns no reversible fields, so undo—not component
 delete—restores extracted frames.
 
-### Slice F — Expand the catalog (in progress)
+### Slice F — Expand the catalog (complete, 2026-12-19)
 
-The full M4 catalog, workflow Skills and brand packs are not yet implemented.
-Inventory and progress are recorded here as packages land; color variants do
-not count toward the 48-component target.
+The full M4 catalog, workflow Skills, brand packs and reproducible four-brief
+workflow examples are implemented. Color variants do not count toward the
+48-component target.
 
 | Item | Status | Evidence |
 | --- | --- | --- |
@@ -291,7 +291,7 @@ progress and are tracked below.
 | Catalog evidence and failure-mode index | Done | `CATALOG.md` indexes all 48 components by family with default behavior, presets, explicit fallback/failure modes, package examples and Skill paths, plus family test evidence and synthetic-fixture scope; `tests/test_skills_brands.py` and family catalog tests keep the package inventory at 48. |
 | Bundled workflow, craft and task Skills | Done | `src/openscissors/skills.py` + `src/openscissors/skills/`: base, interview, promo, music, lecture, research workflows, four craft guides and porting-composition/spotting-cue/orchestrating-phrase/revising-locked-cut task Skills; CLI `skills list/show`, MCP `discover(skill=...)`, `tests/test_skills_brands.py`, `SKILLS.md`. |
 | Brand packs and STUDIO.md precedence | Done | `src/openscissors/brands.py` + four bundled packs (editorial, broadcast, cinematic, academic) with palette/type/safe/layout/audio tokens, local `.osc/brands` overrides, `brand.pack` layer precedence between presets and explicit STUDIO tokens, CLI `brands list/show`, MCP `discover(brand=...)`, `tests/test_skills_brands.py`, `SKILLS.md`. |
-| Reproducible four-workflow example projects | Pending | End-to-end component edits, brand tokens, render/preview evidence and failure notes for interview, music-led promo, bilingual lecture and research comparison. |
+| Reproducible four-workflow example projects | Done | `examples/deliver_briefs.py`, `tests/test_workflow_examples.py`, `WORKFLOWS.md`: all four synthetic briefs (interview/editorial, promo/cinematic, lecture/academic, research/broadcast) author observations, apply the real component stacks through `Store.commit_component`, resolve brand tokens from `STUDIO.md`, exercise override/update/reapply/reset evidence, record fallbacks and render selected-range software previews; reports are deterministic and labelled synthetic. 6 tests passed with `tests/test_briefs.py`. |
 
 ### Motion, scoring and Slice G (pending)
 

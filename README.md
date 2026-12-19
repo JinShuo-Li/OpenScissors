@@ -18,7 +18,9 @@ format, component actions and the 48 bundled catalog components (with per-compon
 bundled brand packs and `STUDIO.md` precedence, and
 [Tuning workbench](TUNING.md) for sweeps, blind comparisons, recordings,
 reports and preset promotion. See [Optional local analysis providers](PROVIDERS.md)
-for ASR adapters, speaker attribution and visual/transcript search.
+for ASR adapters, speaker attribution and visual/transcript search, and
+[Reproducible brief workflows](WORKFLOWS.md) for the four end-to-end synthetic
+example projects and their verification scope.
 
 ## Run a four-second edit
 
