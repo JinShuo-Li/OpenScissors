@@ -1,0 +1,14 @@
+id = "graphics.opening_title"
+version = "1.0.0"
+title = "Opening title"
+summary = "Create a centered full-frame opening title card with kicker, title and subtitle lines, fade keys and a subtle scale move on an owned graphics track."
+intents = ["opening title", "title card", "intro title", "main title", "opening credits"]
+selection = ["sequence", "optional timeline range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "cinematic", "quick"]
+project_versions = [1]
+outputs = ["card asset", "graphics track", "animated overlay clip"]
+cost = { class = "local", render = "rasterized card overlay", notes = "Native declarative Card asset and editable Picture keys; no external media" }
+skill = "SKILL.md"

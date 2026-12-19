@@ -1,0 +1,14 @@
+id = "graphics.chapter_card"
+version = "1.0.0"
+title = "Chapter card"
+summary = "Create a centered full-frame chapter card with number, title, subtitle, fade keys and a subtle scale move."
+intents = ["chapter card", "section title", "chapter title", "part card", "divider card"]
+selection = ["sequence", "optional timeline range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "documentary", "snappy"]
+project_versions = [1]
+outputs = ["card asset", "graphics track", "animated overlay clip"]
+cost = { class = "local", render = "rasterized card overlay", notes = "Native declarative Card asset and editable Picture keys; no external media" }
+skill = "SKILL.md"

@@ -1,0 +1,90 @@
+{
+  "description": "Create a tracked label above a subject using two manual track points on a native clip.",
+  "project": {
+    "assets": [
+      {
+        "id": "bg",
+        "kind": "solid",
+        "solid": "#223344"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "bg",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "graphics.tracked_label",
+    "preset": "default",
+    "instance": "tracked-main",
+    "selection": {
+      "clips": [
+        "shot"
+      ]
+    },
+    "inputs": {
+      "track": [
+        {
+          "frame": 0,
+          "x": 0.4,
+          "y": 0.5
+        },
+        {
+          "frame": 47,
+          "x": 0.6,
+          "y": 0.45
+        }
+      ]
+    },
+    "params": {
+      "label": "Presenter",
+      "sublabel": "Live",
+      "offset_x": 0.0,
+      "offset_y": -0.2,
+      "smoothing_frames": 0
+    }
+  },
+  "expected": {
+    "fallback": false,
+    "label": "Presenter",
+    "sublabel": "Live",
+    "point_source": "manual",
+    "point_count": 2,
+    "key_count": 4,
+    "target_clip": "shot",
+    "target_track": "V1",
+    "track": "Graphics",
+    "track_created": true,
+    "asset_id": "tracked-main-card",
+    "clip_id": "tracked-main-clip",
+    "span": {
+      "start": 0,
+      "end": 48
+    },
+    "offset": [
+      0.0,
+      -0.2
+    ],
+    "line_count": 2
+  }
+}

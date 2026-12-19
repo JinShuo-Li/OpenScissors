@@ -1,0 +1,68 @@
+{
+  "description": "Create a centered chapter card with number, title and subtitle over a synthetic timeline.",
+  "project": {
+    "assets": [
+      {
+        "id": "bg",
+        "kind": "solid",
+        "solid": "#223344"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "bg",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "graphics.chapter_card",
+    "preset": "default",
+    "instance": "chapter-main",
+    "params": {
+      "number": "02",
+      "title": "The Setup",
+      "subtitle": "How the pieces fit together",
+      "duration_frames": 48,
+      "fade_frames": 8,
+      "scale_start": 0.95,
+      "scale_end": 1.0,
+      "ease": "smooth"
+    }
+  },
+  "expected": {
+    "fallback": false,
+    "number": "02",
+    "title": "The Setup",
+    "subtitle": "How the pieces fit together",
+    "track": "Graphics",
+    "track_created": true,
+    "asset_id": "chapter-main-card",
+    "clip_id": "chapter-main-clip",
+    "span": {
+      "start": 0,
+      "end": 48
+    },
+    "fade_frames": 8,
+    "key_count": 6,
+    "line_count": 3
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Standard chapter card with smooth fade and gentle scale settle.",
+  "params": {
+    "number": "",
+    "title": "Chapter",
+    "subtitle": "",
+    "start_frame": 0,
+    "duration_frames": 72,
+    "fade_frames": 12,
+    "scale_start": 0.97,
+    "scale_end": 1.0,
+    "ease": "smooth"
+  },
+  "tokens": {}
+}

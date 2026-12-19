@@ -1,0 +1,14 @@
+id = "graphics.tracked_label"
+version = "1.0.0"
+title = "Tracked label"
+summary = "Follow a subject clip with an animated label card using supplied track points or local optical-flow tracking, with offsets and loss fallback."
+intents = ["tracked label", "follow label", "subject tag", "motion label", "name tag"]
+selection = ["single video clip", "tracked points or trackable region"]
+builder = "build.py"
+params = "params.py"
+providers = ["optical-flow"]
+presets = ["default", "above", "smoothed"]
+project_versions = [1]
+outputs = ["card asset", "graphics track", "animated overlay clip"]
+cost = { class = "local", render = "rasterized card overlay", notes = "Optical-flow tracking or supplied points plus native Card asset and Picture x/y keys" }
+skill = "SKILL.md"

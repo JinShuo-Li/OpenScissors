@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Longer cinematic title with a slower scale drift and relaxed fade.",
+  "params": {
+    "title": "Opening Title",
+    "subtitle": "",
+    "kicker": "",
+    "start_frame": 0,
+    "duration_frames": 120,
+    "fade_frames": 18,
+    "scale_start": 0.93,
+    "scale_end": 1.02,
+    "ease": "in-out"
+  },
+  "tokens": {}
+}

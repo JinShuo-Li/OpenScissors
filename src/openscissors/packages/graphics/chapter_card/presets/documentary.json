@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Longer documentary chapter card with a relaxed slow scale drift.",
+  "params": {
+    "number": "",
+    "title": "Chapter",
+    "subtitle": "",
+    "start_frame": 0,
+    "duration_frames": 96,
+    "fade_frames": 16,
+    "scale_start": 0.95,
+    "scale_end": 1.02,
+    "ease": "smooth"
+  },
+  "tokens": {}
+}

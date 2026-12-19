@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "description": "Place the label just above the tracked subject using a negative y offset.",
+  "params": {
+    "label": "Subject",
+    "sublabel": "",
+    "region": [
+      0.35,
+      0.2,
+      0.3,
+      0.4
+    ],
+    "offset_x": 0.0,
+    "offset_y": -0.24,
+    "sampling_step": 2,
+    "weighting": "histogram",
+    "smoothing_frames": 0
+  },
+  "tokens": {}
+}

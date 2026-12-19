@@ -1,0 +1,14 @@
+id = "graphics.rolling_credits"
+version = "1.0.0"
+title = "Rolling credits"
+summary = "Create transparent multi-line end credits on a card that rolls vertically from below the frame to above it."
+intents = ["rolling credits", "end credits", "credit roll", "scroll credits", "closing credits"]
+selection = ["sequence", "optional timeline range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "slow", "cast"]
+project_versions = [1]
+outputs = ["card asset", "graphics track", "animated overlay clip"]
+cost = { class = "local", render = "rasterized card overlay", notes = "Native declarative Card asset and editable Picture y keys; no external media" }
+skill = "SKILL.md"

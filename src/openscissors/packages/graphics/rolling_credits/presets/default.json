@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "description": "Standard linear credits roll with centered regular text on a transparent card.",
+  "params": {
+    "lines": [
+      "Director",
+      "Camera"
+    ],
+    "start_frame": 0,
+    "duration_frames": 144,
+    "start_y": 1.5,
+    "end_y": -0.5,
+    "ease": "linear",
+    "fade_frames": 0,
+    "font_size": 0.055,
+    "leading": 1.25,
+    "weight": "regular",
+    "align": "center"
+  },
+  "tokens": {}
+}

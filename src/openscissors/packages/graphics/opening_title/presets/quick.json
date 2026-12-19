@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Short social-style title with a fast fade and quick scale settle.",
+  "params": {
+    "title": "Opening Title",
+    "subtitle": "",
+    "kicker": "",
+    "start_frame": 0,
+    "duration_frames": 36,
+    "fade_frames": 6,
+    "scale_start": 0.98,
+    "scale_end": 1.0,
+    "ease": "out"
+  },
+  "tokens": {}
+}

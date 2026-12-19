@@ -1,0 +1,72 @@
+{
+  "description": "Create a lower-left name and role panel with slide and fade keys over a synthetic clip.",
+  "project": {
+    "assets": [
+      {
+        "id": "bg",
+        "kind": "solid",
+        "solid": "#223344"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "bg",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "graphics.lower_third",
+    "preset": "default",
+    "instance": "lower-main",
+    "selection": {
+      "clips": [
+        "shot"
+      ]
+    },
+    "params": {
+      "name": "Ada Lovelace",
+      "role": "Systems Engineer",
+      "start_frame": 12,
+      "duration_frames": 24,
+      "slide_frames": 6,
+      "fade_frames": 4,
+      "slide_distance": 0.18
+    }
+  },
+  "expected": {
+    "fallback": false,
+    "name": "Ada Lovelace",
+    "role": "Systems Engineer",
+    "track": "Graphics",
+    "track_created": true,
+    "asset_id": "lower-main-card",
+    "clip_id": "lower-main-clip",
+    "span": {
+      "start": 12,
+      "end": 36
+    },
+    "slide_frames": 6,
+    "fade_frames": 4,
+    "key_count": 6,
+    "line_count": 2
+  }
+}

@@ -1,0 +1,14 @@
+id = "graphics.data_counter"
+version = "1.0.0"
+title = "Data counter"
+summary = "Build sequential step cards interpolating a numeric range with prefix, suffix, label, decimals, grouping, steps and easing."
+intents = ["data counter", "number counter", "statistic callout", "count up", "metric card"]
+selection = ["sequence", "optional timeline range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "currency", "percent"]
+project_versions = [1]
+outputs = ["card assets", "graphics track", "sequential overlay clips"]
+cost = { class = "local", render = "rasterized card overlays", notes = "Native declarative Card assets and sequential editable overlay clips; no external media" }
+skill = "SKILL.md"

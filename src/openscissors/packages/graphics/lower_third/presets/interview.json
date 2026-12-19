@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Longer interview name plate with a compact slide and gentle fade.",
+  "params": {
+    "name": "Name",
+    "role": "Role",
+    "start_frame": null,
+    "duration_frames": 96,
+    "slide_frames": 8,
+    "fade_frames": 6,
+    "slide_distance": 0.14
+  },
+  "tokens": {}
+}

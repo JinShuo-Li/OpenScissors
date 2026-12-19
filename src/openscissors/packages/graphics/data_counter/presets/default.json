@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "description": "Five-step smooth numeric counter from 0 to 100.",
+  "params": {
+    "start_value": 0.0,
+    "end_value": 100.0,
+    "steps": 5,
+    "prefix": "",
+    "suffix": "",
+    "label": "",
+    "decimals": 0,
+    "grouping": true,
+    "start_frame": 0,
+    "duration_frames": 72,
+    "ease": "smooth"
+  },
+  "tokens": {}
+}

@@ -1,0 +1,68 @@
+{
+  "description": "Create an opening title card with kicker, title and subtitle over a short synthetic timeline.",
+  "project": {
+    "assets": [
+      {
+        "id": "bg",
+        "kind": "solid",
+        "solid": "#223344"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "bg",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "graphics.opening_title",
+    "preset": "default",
+    "instance": "title-main",
+    "params": {
+      "title": "Open Scissors",
+      "subtitle": "Native motion, cut with care",
+      "kicker": "STUDIO PREVIEW",
+      "duration_frames": 36,
+      "fade_frames": 6,
+      "scale_start": 0.94,
+      "scale_end": 1.0,
+      "ease": "smooth"
+    }
+  },
+  "expected": {
+    "fallback": false,
+    "title": "Open Scissors",
+    "subtitle": "Native motion, cut with care",
+    "kicker": "STUDIO PREVIEW",
+    "track": "Graphics",
+    "track_created": true,
+    "asset_id": "title-main-card",
+    "clip_id": "title-main-clip",
+    "span": {
+      "start": 0,
+      "end": 36
+    },
+    "fade_frames": 6,
+    "key_count": 6,
+    "line_count": 3
+  }
+}

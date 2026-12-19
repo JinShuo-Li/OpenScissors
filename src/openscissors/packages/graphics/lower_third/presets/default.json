@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Balanced lower-left name plate anchored to the selected clip or explicit range.",
+  "params": {
+    "name": "Name",
+    "role": "",
+    "start_frame": null,
+    "duration_frames": 72,
+    "slide_frames": 10,
+    "fade_frames": 8,
+    "slide_distance": 0.18
+  },
+  "tokens": {}
+}

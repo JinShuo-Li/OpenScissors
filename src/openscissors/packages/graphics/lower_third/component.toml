@@ -1,0 +1,14 @@
+id = "graphics.lower_third"
+version = "1.0.0"
+title = "Lower third"
+summary = "Build a lower-left name and role panel with slide-in and fade keys on an owned graphics track."
+intents = ["lower third", "name plate", "speaker identify", "name and role", "lower left title"]
+selection = ["sequence", "video clip or explicit range"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "interview", "minimal"]
+project_versions = [1]
+outputs = ["card asset", "graphics track", "animated overlay clip"]
+cost = { class = "local", render = "rasterized card overlay", notes = "Native declarative Card asset and editable Picture keys; no external media" }
+skill = "SKILL.md"

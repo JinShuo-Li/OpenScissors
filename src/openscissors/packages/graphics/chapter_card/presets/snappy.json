@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Quick chapter card with short fade and fast scale settle.",
+  "params": {
+    "number": "",
+    "title": "Chapter",
+    "subtitle": "",
+    "start_frame": 0,
+    "duration_frames": 36,
+    "fade_frames": 6,
+    "scale_start": 0.98,
+    "scale_end": 1.0,
+    "ease": "out"
+  },
+  "tokens": {}
+}

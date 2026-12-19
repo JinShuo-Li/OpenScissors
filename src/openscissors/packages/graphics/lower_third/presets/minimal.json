@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Fade-only name plate without horizontal slide motion.",
+  "params": {
+    "name": "Name",
+    "role": "",
+    "start_frame": null,
+    "duration_frames": 60,
+    "slide_frames": 0,
+    "fade_frames": 6,
+    "slide_distance": 0.0
+  },
+  "tokens": {}
+}

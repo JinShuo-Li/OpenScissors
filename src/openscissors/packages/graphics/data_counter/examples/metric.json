@@ -1,0 +1,107 @@
+{
+  "description": "Create four sequential counter cards interpolating from $0 to $90 with a label.",
+  "project": {
+    "assets": [
+      {
+        "id": "bg",
+        "kind": "solid",
+        "solid": "#223344"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "bg",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "graphics.data_counter",
+    "preset": "default",
+    "instance": "counter-main",
+    "params": {
+      "start_value": 0.0,
+      "end_value": 90.0,
+      "steps": 4,
+      "prefix": "$",
+      "suffix": "",
+      "label": "Raised",
+      "decimals": 0,
+      "grouping": true,
+      "start_frame": 0,
+      "duration_frames": 24,
+      "ease": "linear"
+    }
+  },
+  "expected": {
+    "fallback": false,
+    "steps": 4,
+    "values": [
+      0.0,
+      30.0,
+      60.0,
+      90.0
+    ],
+    "texts": [
+      "$0",
+      "$30",
+      "$60",
+      "$90"
+    ],
+    "step_spans": [
+      {
+        "start": 0,
+        "end": 6
+      },
+      {
+        "start": 6,
+        "end": 12
+      },
+      {
+        "start": 12,
+        "end": 18
+      },
+      {
+        "start": 18,
+        "end": 24
+      }
+    ],
+    "asset_ids": [
+      "counter-main-card-1",
+      "counter-main-card-2",
+      "counter-main-card-3",
+      "counter-main-card-4"
+    ],
+    "clip_ids": [
+      "counter-main-step-1",
+      "counter-main-step-2",
+      "counter-main-step-3",
+      "counter-main-step-4"
+    ],
+    "track": "Graphics",
+    "track_created": true,
+    "span": {
+      "start": 0,
+      "end": 24
+    },
+    "key_count": 0
+  }
+}

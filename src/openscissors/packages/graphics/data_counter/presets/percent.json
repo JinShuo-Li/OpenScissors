@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "description": "Five-step percentage counter with a percent suffix and completion label.",
+  "params": {
+    "start_value": 0.0,
+    "end_value": 100.0,
+    "steps": 5,
+    "prefix": "",
+    "suffix": "%",
+    "label": "Complete",
+    "decimals": 0,
+    "grouping": false,
+    "start_frame": 0,
+    "duration_frames": 48,
+    "ease": "smooth"
+  },
+  "tokens": {}
+}

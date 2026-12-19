@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "description": "Six-step out-eased currency counter with a dollar prefix and grouping.",
+  "params": {
+    "start_value": 0.0,
+    "end_value": 1000.0,
+    "steps": 6,
+    "prefix": "$",
+    "suffix": "",
+    "label": "Revenue",
+    "decimals": 0,
+    "grouping": true,
+    "start_frame": 0,
+    "duration_frames": 60,
+    "ease": "out"
+  },
+  "tokens": {}
+}
