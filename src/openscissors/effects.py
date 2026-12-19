@@ -66,6 +66,20 @@ class Grade(Record):
         return self
 
 
+class Shadow(Record):
+    """Canvas-space drop shadow for a transformed layer."""
+
+    color: Color = "#000000A0"
+    offset: tuple[float, float] = (0.01, 0.02)
+    blur: float = Field(default=0.015, ge=0, le=0.5)
+
+    @model_validator(mode="after")
+    def check_offset(self) -> Self:
+        if any(abs(value) > 1 for value in self.offset):
+            raise ValueError("Shadow offset is normalized to canvas width and height")
+        return self
+
+
 class Picture(Record):
     x: float = 0.5
     y: float = 0.5
@@ -79,6 +93,19 @@ class Picture(Record):
     chroma: tuple[Unit, Unit, Unit] | Opaque | None = None
     tolerance: Unit = 0.2
     mask: Mask | None = None
+    corner_radius: float = Field(
+        default=0,
+        ge=0,
+        le=0.5,
+        description="Corner radius as a fraction of the cropped layer's shorter side",
+    )
+    blur: float = Field(
+        default=0,
+        ge=0,
+        le=0.5,
+        description="Layer Gaussian blur sigma as a fraction of the canvas's shorter side",
+    )
+    drop_shadow: Shadow | None = None
     grade: Grade = Grade()
     keys: tuple[Key, ...] = ()
 

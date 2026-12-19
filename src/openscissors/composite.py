@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import cv2
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from .colors import rgba
 from .effects import Grade, Picture
@@ -87,6 +87,22 @@ def _mix(a, b, alpha):
     return cv2.blendLinear(a, b, 1 - alpha, alpha)
 
 
+@lru_cache(maxsize=64)
+def _rounded_mask(height, width, fraction):
+    radius = fraction * min(height, width)
+    if radius <= 0:
+        return np.ones((height, width), np.float32)
+    scale = 4 if height * width <= 1_000_000 else 2
+    mask = Image.new("L", (width * scale, height * scale), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, width * scale - 1, height * scale - 1),
+        radius=round(radius * scale),
+        fill=255,
+    )
+    resized = mask.resize((width, height), Image.Resampling.LANCZOS)
+    return np.asarray(resized, np.float32) / 255
+
+
 def _inset(base, image, matrix, opacity):
     """Downscale onto an integer-aligned rectangle with the same affine sampling grid."""
     h, w = base.shape[:2]
@@ -152,7 +168,16 @@ def layer(base, src, p, n, root):
     if not opacity:
         return base
     if (
-        not (has_alpha or p.chroma or p.mask or p.corners or value("rotation"))
+        not (
+            has_alpha
+            or p.chroma
+            or p.mask
+            or p.corners
+            or value("rotation")
+            or p.corner_radius
+            or p.blur
+            or p.drop_shadow
+        )
         and p.blend == "normal"
     ):
         patch = _inset(base, image, matrix, opacity)
@@ -163,6 +188,8 @@ def layer(base, src, p, n, root):
         if has_alpha
         else np.full((sh, sw), opacity, np.float32)
     )
+    if p.corner_radius:
+        alpha *= _rounded_mask(sh, sw, p.corner_radius)
     if p.chroma:
         key = (
             np.float32(rgba(p.chroma)[:3]) / 255
@@ -211,6 +238,32 @@ def layer(base, src, p, n, root):
     else:
         image = transform(image, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
         alpha = transform(alpha, matrix, (w, h))
+    if p.blur:
+        sigma = p.blur * min(h, w)
+        premult = image.astype(np.float32) * alpha[:, :, None]
+        premult = cv2.GaussianBlur(premult, (0, 0), sigma)
+        alpha = cv2.GaussianBlur(alpha, (0, 0), sigma)
+        image = np.uint8(
+            np.clip(premult / np.maximum(alpha[:, :, None], 1e-6) + 0.5, 0, 255)
+        )
+    if shadow := p.drop_shadow:
+        shifted = cv2.warpAffine(
+            alpha,
+            np.float32(
+                [[1, 0, shadow.offset[0] * w], [0, 1, shadow.offset[1] * h]]
+            ),
+            (w, h),
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=0,
+        )
+        if shadow.blur:
+            shifted = cv2.GaussianBlur(shifted, (0, 0), shadow.blur * min(h, w))
+        *tone, shadow_alpha = rgba(shadow.color)
+        base = _mix(
+            base,
+            np.full_like(base, tone),
+            shifted * (shadow_alpha / 255),
+        )
     if p.blend == "multiply":
         image = cv2.multiply(base, image, scale=1 / 255)
     elif p.blend == "screen":
