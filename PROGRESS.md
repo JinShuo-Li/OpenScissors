@@ -283,3 +283,25 @@ This log records what each working session completed and what comes next.
   parser/dispatch test; documented `LIVE.md`; targeted tests
   `tests/test_live.py`, `tests/test_collab.py`,
   `tests/test_color_management.py`, `tests/test_cli.py`: 36 passed; ruff clean.
+
+### Checkpoint — pause requested (2026-12-19)
+- `main` is at `25fede7`; committed work (catalog, Skills, brand packs, tuning,
+  workflow examples, live/collab/managed color) is pushed to origin.
+- Three parallel workstreams were still running when paused. Their work exists
+  only as untracked working-tree files and must be reviewed, verified and
+  committed on resume:
+  - motion/Remotion: `src/openscissors/scene/` (incl. `remotion*.py`,
+    `remotion_inventory.json`, `sdk/`), `tests/test_motion_native.py`;
+    Remotion coverage tests and docs pending.
+  - scoring: `src/openscissors/scoring/` (clock, models, performance, reflow,
+    session, compose, instruments, midi, musicxml, synth, mixer, audio_io,
+    render, loss_report, patch, beats); tests/docs pending.
+  - delivery/interchange: `src/openscissors/{interchange,delivery,workers,player,packaging}.py`,
+    `tests/test_interchange.py`, `tests/test_delivery.py`,
+    `tests/test_workers.py`; player/packaging tests and `DELIVERY.md` pending.
+- `DECISIONS.md` is drafted from pinned upstream inspection; executed fixture
+  measurements still need to be added once tracks complete.
+- Resume actions: inspect agent outputs/status (ListAgents), verify remaining
+  tests and lint, wire CLI/MCP surfaces, update package data/ROADMAP/README,
+  fill DECISIONS.md measurements, run full pytest/ruff, commit atomically and
+  push each track to `main`.
