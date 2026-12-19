@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Gentle face lift that preserves more of the original backlight mood and uses a softer mask edge.",
+  "params": {
+    "subject_box": [0.35, 0.2, 0.3, 0.4],
+    "target_gap_fraction": 0.4,
+    "correction_strength": 0.7,
+    "gamma_weight": 0.6,
+    "max_exposure_stops": 1.5,
+    "min_backlight": 0.12,
+    "feather": 0.3,
+    "background_margin": 0.04,
+    "sample_frames": 5
+  },
+  "tokens": {}
+}

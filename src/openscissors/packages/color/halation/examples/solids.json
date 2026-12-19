@@ -1,0 +1,53 @@
+{
+  "description": "Add default red-orange highlight halation to a warm solid clip while preserving other picture fields.",
+  "project": {
+    "assets": [
+      {
+        "id": "halation-solid",
+        "kind": "solid",
+        "solid": "#E8E0D0"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "halation-clip",
+                "asset": "halation-solid",
+                "span": {"start": 0, "end": 12},
+                "picture": {
+                  "opacity": 0.9,
+                  "blur": 0.01,
+                  "grade": {"contrast": 1.1, "exposure": 0.05}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "color.halation",
+    "preset": "default",
+    "instance": "halation-main",
+    "selection": {"sequence": "main", "clips": ["halation-clip"]},
+    "params": {}
+  },
+  "expected": {
+    "target_count": 1,
+    "clip_ids": ["halation-clip"],
+    "amount": 0.35,
+    "threshold": 0.72,
+    "radius": 0.05,
+    "fallback": false
+  }
+}

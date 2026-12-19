@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Filmic contrast paired with richer color saturation for vivid but rolled-off highlights.",
+  "params": {"strength": 0.7, "toe_lift": 0.015, "shoulder_rolloff": 0.03, "saturation": 1.15},
+  "tokens": {}
+}

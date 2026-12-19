@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Wide soft halation spread for larger glowing highlights and dreamy exteriors.",
+  "params": {"amount": 0.4, "threshold": 0.7, "radius": 0.11},
+  "tokens": {}
+}

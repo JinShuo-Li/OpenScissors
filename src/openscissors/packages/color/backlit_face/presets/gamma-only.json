@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Lift the face only with gamma, leaving picture grade exposure untouched.",
+  "params": {
+    "subject_box": [0.35, 0.2, 0.3, 0.4],
+    "target_gap_fraction": 0.65,
+    "correction_strength": 1.0,
+    "gamma_weight": 1.0,
+    "max_exposure_stops": 2.0,
+    "min_backlight": 0.12,
+    "feather": 0.25,
+    "background_margin": 0.04,
+    "sample_frames": 5
+  },
+  "tokens": {}
+}

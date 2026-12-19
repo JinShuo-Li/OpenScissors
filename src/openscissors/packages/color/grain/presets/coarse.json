@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "More present analog-style grain with an independent deterministic seed.",
+  "params": {"amount": 0.11, "seed": 17},
+  "tokens": {}
+}

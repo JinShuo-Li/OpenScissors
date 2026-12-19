@@ -1,0 +1,14 @@
+id = "color.soft_diffusion"
+version = "1.0.0"
+title = "Soft diffusion"
+summary = "Blend selected video clips toward a blurred copy with independent diffusion amount and radius picture fields for a soft glowing look."
+intents = ["soft diffusion", "pro mist", "dreamy glow", "soft focus", "diffusion"]
+selection = ["selected video clips", "optional target role or inputs.targets"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "gentle", "dream", "haze"]
+project_versions = [1]
+outputs = ["picture diffusion", "picture diffusion_radius"]
+cost = { class = "local", render = "native optical diffusion filter", notes = "Deterministic gaussian blend; no generated media" }
+skill = "SKILL.md"

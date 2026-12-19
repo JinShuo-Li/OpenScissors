@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Light diffusion with a tight radius that preserves crisp detail.",
+  "params": {"amount": 0.18, "radius": 0.02},
+  "tokens": {}
+}

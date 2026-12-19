@@ -1,0 +1,14 @@
+id = "color.backlit_face"
+version = "1.0.0"
+title = "Backlit face lift"
+summary = "Measure subject and background luma on a clip and lift a dark face with a local grade mask, exposure and gamma correction while preserving existing mask rules."
+intents = ["backlit face", "lift shadow face", "fix backlight", "fill face", "subject relight"]
+selection = ["single video clip", "optional subject role or inputs.clip"]
+builder = "build.py"
+params = "params.py"
+providers = ["raw-frame-statistics"]
+presets = ["default", "gentle", "strong", "gamma-only", "exposure-only"]
+project_versions = [1]
+outputs = ["picture grade exposure", "picture grade gamma", "picture mask", "backlit measurement metadata"]
+cost = { class = "local", render = "sampled source frames plus native grade and mask", notes = "Reads a handful of decoded frames per clip; no cache mutation" }
+skill = "SKILL.md"

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Stronger filmic S-curve contrast for flat footage; keeps saturation neutral.",
+  "params": {"strength": 0.9, "toe_lift": 0.015, "shoulder_rolloff": 0.035, "saturation": 1.0},
+  "tokens": {}
+}

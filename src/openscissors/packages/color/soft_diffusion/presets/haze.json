@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Broad atmospheric diffusion that spreads highlights into a soft haze.",
+  "params": {"amount": 0.4, "radius": 0.09},
+  "tokens": {}
+}

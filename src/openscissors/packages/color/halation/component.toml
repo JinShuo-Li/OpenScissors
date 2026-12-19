@@ -1,0 +1,14 @@
+id = "color.halation"
+version = "1.0.0"
+title = "Highlight halation"
+summary = "Add red-orange highlight bloom to selected video clips with explicit amount, luma threshold and blur radius picture fields."
+intents = ["halation", "highlight bloom", "film glow", "red bloom", "bloom"]
+selection = ["selected video clips", "optional target role or inputs.targets"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "subtle", "strong", "broad"]
+project_versions = [1]
+outputs = ["picture halation", "picture halation_threshold", "picture halation_radius"]
+cost = { class = "local", render = "native optical halation filter", notes = "Deterministic highlight mask and gaussian glow; no generated media" }
+skill = "SKILL.md"

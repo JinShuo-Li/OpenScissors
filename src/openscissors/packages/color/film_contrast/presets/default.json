@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Natural filmic contrast with a gentle toe lift and highlight shoulder rolloff.",
+  "params": {"strength": 0.65, "toe_lift": 0.02, "shoulder_rolloff": 0.04, "saturation": 1.0},
+  "tokens": {}
+}

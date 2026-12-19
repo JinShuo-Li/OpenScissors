@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced red-orange highlight halation around practicals and bright windows.",
+  "params": {"amount": 0.35, "threshold": 0.72, "radius": 0.05},
+  "tokens": {}
+}

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Subtle tight halation that only touches the brightest highlights.",
+  "params": {"amount": 0.18, "threshold": 0.8, "radius": 0.03},
+  "tokens": {}
+}

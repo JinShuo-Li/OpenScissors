@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Muted matte film look with lifted blacks, rolled highlights and slightly reduced saturation.",
+  "params": {"strength": 0.45, "toe_lift": 0.06, "shoulder_rolloff": 0.08, "saturation": 0.88},
+  "tokens": {}
+}

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Strong warm highlight bloom with a lower threshold for expressive glow.",
+  "params": {"amount": 0.6, "threshold": 0.65, "radius": 0.06},
+  "tokens": {}
+}

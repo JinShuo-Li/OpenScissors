@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced fine film grain suitable for standard delivery.",
+  "params": {"amount": 0.06, "seed": 11},
+  "tokens": {}
+}

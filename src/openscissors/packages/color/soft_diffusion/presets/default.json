@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Balanced soft diffusion for a gentle glowing highlight rolloff.",
+  "params": {"amount": 0.35, "radius": 0.035},
+  "tokens": {}
+}

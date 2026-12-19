@@ -1,0 +1,52 @@
+{
+  "description": "Apply default soft diffusion to a solid clip while preserving its other picture fields.",
+  "project": {
+    "assets": [
+      {
+        "id": "diffusion-solid",
+        "kind": "solid",
+        "solid": "#9AB0C8"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "diffusion-clip",
+                "asset": "diffusion-solid",
+                "span": {"start": 0, "end": 12},
+                "picture": {
+                  "opacity": 0.92,
+                  "corner_radius": 0.08,
+                  "grade": {"saturation": 1.05}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "color.soft_diffusion",
+    "preset": "default",
+    "instance": "diffusion-main",
+    "selection": {"sequence": "main", "clips": ["diffusion-clip"]},
+    "params": {}
+  },
+  "expected": {
+    "target_count": 1,
+    "clip_ids": ["diffusion-clip"],
+    "amount": 0.35,
+    "radius": 0.035,
+    "fallback": false
+  }
+}

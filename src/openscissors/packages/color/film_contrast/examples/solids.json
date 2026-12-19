@@ -1,0 +1,57 @@
+{
+  "description": "Compose a filmic S-curve with an existing midtone-lifting curve on a graded solid clip.",
+  "project": {
+    "assets": [
+      {
+        "id": "grade-solid",
+        "kind": "solid",
+        "solid": "#808080"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "grade-clip",
+                "asset": "grade-solid",
+                "span": {"start": 0, "end": 12},
+                "picture": {
+                  "opacity": 0.95,
+                  "grade": {
+                    "curve": [[0, 0], [0.5, 0.55], [1, 1]],
+                    "exposure": 0.1,
+                    "temperature": 0.04
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "color.film_contrast",
+    "preset": "default",
+    "instance": "film-grade",
+    "selection": {"sequence": "main", "clips": ["grade-clip"]},
+    "params": {}
+  },
+  "expected": {
+    "target_count": 1,
+    "changed_count": 1,
+    "clip_ids": ["grade-clip"],
+    "curve_composed": true,
+    "curve_monotonic": true,
+    "saturation_changed": false,
+    "fallback": false
+  }
+}

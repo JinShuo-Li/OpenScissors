@@ -1,0 +1,14 @@
+id = "color.grain"
+version = "1.0.0"
+title = "Deterministic film grain"
+summary = "Add reproducible monochrome film grain to selected video clips using deterministic per-clip seeds and owned picture fields."
+intents = ["film grain", "add texture", "analog noise", "grain", "texture"]
+selection = ["selected video clips", "optional target role or inputs.targets"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "fine", "coarse", "heavier"]
+project_versions = [1]
+outputs = ["picture grain", "picture grain_seed", "seed metadata"]
+cost = { class = "local", render = "native optical grain filter", notes = "Deterministic per-frame noise from the stored seed; no generated media" }
+skill = "SKILL.md"

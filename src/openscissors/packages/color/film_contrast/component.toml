@@ -1,0 +1,14 @@
+id = "color.film_contrast"
+version = "1.0.0"
+title = "Filmic contrast curve"
+summary = "Compose a filmic S-curve with toe lift and highlight shoulder rolloff onto any existing grade curve, plus optional saturation scaling."
+intents = ["film look", "contrast curve", "s-curve", "matte film", "filmic grade", "toe shoulder"]
+selection = ["selected video clips", "optional target role or inputs.targets"]
+builder = "build.py"
+params = "params.py"
+providers = []
+presets = ["default", "strong", "matte", "rich"]
+project_versions = [1]
+outputs = ["picture grade curve", "optional picture grade saturation", "curve composition metadata"]
+cost = { class = "local", render = "existing software/native grade", notes = "Editable grade curve field; no generated media or analysis" }
+skill = "SKILL.md"

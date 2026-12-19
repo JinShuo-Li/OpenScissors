@@ -1,0 +1,53 @@
+{
+  "description": "Apply deterministic default grain to two solid clips with distinct per-clip seeds.",
+  "project": {
+    "assets": [
+      {
+        "id": "grain-solid",
+        "kind": "solid",
+        "solid": "#704838"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "grain-a",
+                "asset": "grain-solid",
+                "span": {"start": 0, "end": 12}
+              },
+              {
+                "id": "grain-b",
+                "asset": "grain-solid",
+                "span": {"start": 12, "end": 24}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "color.grain",
+    "preset": "default",
+    "instance": "grain-main",
+    "selection": {"sequence": "main"},
+    "params": {}
+  },
+  "expected": {
+    "target_count": 2,
+    "clip_ids": ["grain-a", "grain-b"],
+    "amount": 0.06,
+    "seed": 11,
+    "seeds": {"grain-a": 11, "grain-b": 104740},
+    "fallback": false
+  }
+}

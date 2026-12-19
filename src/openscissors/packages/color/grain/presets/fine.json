@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Subtle fine grain that adds texture without distracting from sharp detail.",
+  "params": {"amount": 0.035, "seed": 11},
+  "tokens": {}
+}

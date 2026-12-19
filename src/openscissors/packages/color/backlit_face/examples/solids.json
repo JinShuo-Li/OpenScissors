@@ -1,0 +1,65 @@
+{
+  "description": "Create a local face-grade mask and gamma/exposure lift from explicit synthetic luma analysis.",
+  "project": {
+    "assets": [
+      {
+        "id": "face-solid",
+        "kind": "solid",
+        "solid": "#B0A090"
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "face-clip",
+                "asset": "face-solid",
+                "span": {"start": 0, "end": 12},
+                "picture": {"opacity": 0.9}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "color.backlit_face",
+    "preset": "default",
+    "instance": "backlit-main",
+    "selection": {"sequence": "main", "clips": ["face-clip"]},
+    "inputs": {
+      "analysis": {"subject_luma": 0.16, "background_luma": 0.74},
+      "subject_region": [0.35, 0.2, 0.3, 0.4]
+    },
+    "params": {}
+  },
+  "expected": {
+    "target_count": 1,
+    "applied_count": 1,
+    "skipped_count": 0,
+    "clip_ids": ["face-clip"],
+    "method": "local_mask",
+    "measurement": "provided_analysis",
+    "fallback": false,
+    "mask_created": true,
+    "subject_region": [0.35, 0.2, 0.3, 0.4],
+    "stats": {
+      "subject_luma": 0.16,
+      "background_luma": 0.74,
+      "gap": 0.58,
+      "desired_luma": 0.537,
+      "ratio": 3.35625
+    },
+    "reason": null,
+    "fallback_reason": null
+  }
+}
