@@ -1,0 +1,73 @@
+{
+  "description": "Bridge a one-second gap between two dialogue clips with a supplied room-tone asset.",
+  "project": {
+    "assets": [
+      {
+        "id": "talk",
+        "path": "talk.wav",
+        "duration": 4,
+        "streams": [
+          "audio"
+        ]
+      },
+      {
+        "id": "tone",
+        "path": "tone.wav",
+        "duration": 4,
+        "streams": [
+          "audio"
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "tracks": [
+          {
+            "id": "A1",
+            "kind": "audio",
+            "clips": [
+              {
+                "id": "d1",
+                "asset": "talk",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "d2",
+                "asset": "talk",
+                "span": {
+                  "start": 48,
+                  "end": 72
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "dialogue.room_tone_bridge",
+    "preset": "provided-tone",
+    "instance": "tone-main",
+    "selection": {
+      "tracks": [
+        "A1"
+      ]
+    },
+    "inputs": {
+      "room_tone": "tone"
+    }
+  },
+  "expected": {
+    "gap_count": 1,
+    "filled_gaps": 1,
+    "clip_count": 1,
+    "tone_source": "provided",
+    "fallback": false
+  }
+}

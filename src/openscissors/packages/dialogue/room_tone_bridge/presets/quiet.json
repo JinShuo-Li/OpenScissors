@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "Lower the tone bed for subtle room ambience.",
+  "params": {
+    "min_gap_frames": 1,
+    "fade_frames": 4,
+    "level_db": -9.0
+  },
+  "tokens": {}
+}

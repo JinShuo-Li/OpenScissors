@@ -1,0 +1,14 @@
+id = "dialogue.pause_compress"
+version = "1.0.0"
+title = "Pause compression"
+summary = "Shorten eligible silences with linked range extraction while keeping protected pauses."
+intents = ["compress pauses", "tighten silence", "remove dead air", "dialogue pacing"]
+selection = ["video and audio tracks", "speech observations", "word observations"]
+builder = "build.py"
+params = "params.py"
+providers = ["vad", "word-timestamps"]
+presets = ["default", "tight", "gentle"]
+project_versions = [1]
+outputs = ["linked-range-edit", "timeline"]
+cost = { class = "local", render = "reuses existing edits", notes = "One linked range extraction; no generated media" }
+skill = "SKILL.md"

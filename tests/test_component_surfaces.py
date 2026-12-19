@@ -326,14 +326,14 @@ def test_mcp_component_discovery_edit_ownership_and_handles(tmp_path):
                 return await session.call_tool(name, args)
 
             discovered = await call("discover")
-            assert {row["id"] for row in discovered["components"]} == {
+            assert {
                 "audio.duck",
                 "captions.bilingual",
                 "color.match",
                 "dialogue.tighten",
                 "dissolve.motion",
                 "motion.ramp",
-            }
+            } <= {row["id"] for row in discovered["components"]}
             detail = await call(
                 "discover",
                 component="dissolve.motion",

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "Use a supplied room-tone recording with four-frame fades.",
+  "params": {
+    "min_gap_frames": 2,
+    "fade_frames": 4,
+    "level_db": 0.0
+  },
+  "tokens": {}
+}

@@ -176,3 +176,25 @@ def test_created_assets_referenced_by_preserved_clips_are_kept():
     cleaned, cleaned_report = _delete_plan(unreferenced, unreferenced.components[0])
     assert cleaned.assets == ()
     assert cleaned_report["removed_objects"][0]["object"]["id"] == "card"
+
+
+def test_push_motion_blur_blurs_only_requested_push_transition():
+    h, w = 24, 32
+    ramp = np.linspace(0, 255, w, dtype=np.uint8)
+    a = np.repeat(np.repeat(ramp[None, :], h, axis=0)[:, :, None], 3, axis=2)
+    b = np.repeat(np.repeat(ramp[::-1][None, :], h, axis=0)[:, :, None], 3, axis=2)
+    sharp = transition(a, b, "push", 0.5)
+    blurred = transition(a, b, "push", 0.5, motion_blur=0.8)
+    assert blurred.shape == sharp.shape
+    assert np.array_equal(blurred, transition(a, b, "push", 0.5, motion_blur=0.8))
+    assert np.abs(blurred.astype(np.int16) - sharp.astype(np.int16)).mean() > 0.5
+    vertical = transition(
+        a, b, "push", 0.5, direction="top-to-bottom", motion_blur=0.6
+    )
+    assert vertical.shape == a.shape
+    assert np.array_equal(transition(a, b, "push", 0, motion_blur=0.8), a)
+    assert np.array_equal(transition(a, b, "push", 1, motion_blur=0.8), b)
+    with pytest.raises(ValueError, match="push"):
+        transition(a, b, "wipe", 0.5, motion_blur=0.5)
+    with pytest.raises(ValueError):
+        Transition(kind="push", motion_blur=1.5)

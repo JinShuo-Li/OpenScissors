@@ -1,0 +1,73 @@
+{
+  "description": "Replace one selected video clip with an alternate take.",
+  "project": {
+    "assets": [
+      {
+        "id": "cam",
+        "path": "cam.mov",
+        "duration": 4,
+        "streams": [
+          "video",
+          "audio"
+        ]
+      },
+      {
+        "id": "take2",
+        "path": "take2.mov",
+        "duration": 4,
+        "streams": [
+          "video",
+          "audio"
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "shot",
+                "asset": "cam",
+                "span": {
+                  "start": 0,
+                  "end": 48
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "dialogue.alternate_take",
+    "preset": "default",
+    "instance": "take-main",
+    "selection": {
+      "clips": [
+        "shot"
+      ]
+    },
+    "inputs": {
+      "takes": [
+        "take2"
+      ]
+    }
+  },
+  "expected": {
+    "replacement_count": 1,
+    "clips": [
+      "shot"
+    ],
+    "assets": [
+      "take2"
+    ]
+  }
+}

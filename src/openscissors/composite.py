@@ -1,5 +1,6 @@
 """SDR compositing using OpenCV primitives and trilinear .cube lookup."""
 
+import math
 from functools import lru_cache
 
 import cv2
@@ -388,6 +389,7 @@ def transition(
     feather=0.0,
     blend="display",
     direction="left-to-right",
+    motion_blur=0.0,
 ):
     mix = _mix_linear if blend == "linear" else _mix
     if kind == "dip":
@@ -396,6 +398,21 @@ def transition(
         mask = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
         return mix(a, b, np.clip((mask + 1.2 * t - 1) * 5, 0, 1))
     if kind in ("wipe", "push"):
+        if motion_blur:
+            if kind != "push":
+                raise ValueError("Transition motion blur applies to push transitions")
+            height, width = a.shape[:2]
+            amount = round(
+                motion_blur
+                * min(height, width)
+                * max(0.0, min(1.0, math.sin(math.pi * t)))
+            )
+            if amount > 1:
+                kernel = amount if amount % 2 else amount + 1
+                vertical_blur = direction in ("top-to-bottom", "bottom-to-top")
+                axes = (1, kernel) if vertical_blur else (kernel, 1)
+                a = cv2.blur(a, axes)
+                b = cv2.blur(b, axes)
         if direction not in (
             "left-to-right",
             "right-to-left",

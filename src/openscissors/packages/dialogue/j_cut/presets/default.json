@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Eight-frame audio lead before matching video cuts.",
+  "params": {
+    "frames": 8,
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

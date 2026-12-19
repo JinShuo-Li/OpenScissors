@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Four-frame prelap for tight dialogue.",
+  "params": {
+    "frames": 4,
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

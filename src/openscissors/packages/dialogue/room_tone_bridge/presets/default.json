@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "Fill gaps with the quietest matching source window at unity gain.",
+  "params": {
+    "min_gap_frames": 1,
+    "fade_frames": 2,
+    "level_db": 0.0
+  },
+  "tokens": {}
+}

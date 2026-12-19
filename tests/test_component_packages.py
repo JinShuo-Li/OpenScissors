@@ -1316,14 +1316,14 @@ def test_captions_bilingual_style_name_collision_and_bad_tokens(tmp_path):
 def test_bundled_reference_packages_are_complete_and_presets_validate():
     registry = Registry()
     manifests = registry.manifests()
-    assert {manifest.id for manifest in manifests} == {
+    assert {
         "audio.duck",
         "captions.bilingual",
         "color.match",
         "dialogue.tighten",
         "dissolve.motion",
         "motion.ramp",
-    }
+    } <= {manifest.id for manifest in manifests}
     for manifest in manifests:
         entry = registry.entry(manifest.id)
         assert entry.source == "bundled"

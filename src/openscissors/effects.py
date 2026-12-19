@@ -241,6 +241,10 @@ class Transition(Record):
         le=0.5,
         description="Edge softness as a fraction of the canvas's shorter side for wipe and push",
     )
+    motion_blur: Unit = Field(
+        default=0,
+        description="Peak directional blur strength for push transitions",
+    )
 
     @model_validator(mode="before")
     @classmethod

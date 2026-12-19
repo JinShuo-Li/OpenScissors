@@ -1,0 +1,13 @@
+id = "dialogue.l_cut"
+version = "1.0.0"
+title = "L-cut"
+summary = "Carry outgoing audio past its picture cut using source handles while keeping timeline sync."
+intents = ["l cut", "audio tail", "reaction over next shot", "split edit"]
+selection = ["video track", "audio track", "video cuts"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "short-tail", "long-tail"]
+project_versions = [1]
+outputs = ["audio-trims", "timeline"]
+cost = { class = "local", render = "reuses existing edits", notes = "Uses real audio handles; no generated media" }
+skill = "SKILL.md"

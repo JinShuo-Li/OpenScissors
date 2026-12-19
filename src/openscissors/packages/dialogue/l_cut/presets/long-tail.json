@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Twelve-frame tail for reactions bridging a cut.",
+  "params": {
+    "frames": 12,
+    "allow_shorter": false
+  },
+  "tokens": {}
+}

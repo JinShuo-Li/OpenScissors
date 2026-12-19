@@ -1,0 +1,89 @@
+{
+  "description": "Compress a one-second pause between two spoken phrases on linked video and audio tracks.",
+  "project": {
+    "assets": [
+      {
+        "id": "cam",
+        "path": "cam.mov",
+        "duration": 6,
+        "streams": [
+          "video",
+          "audio"
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 30,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "v",
+                "asset": "cam",
+                "span": {
+                  "start": 0,
+                  "end": 180
+                }
+              }
+            ]
+          },
+          {
+            "id": "A1",
+            "kind": "audio",
+            "clips": [
+              {
+                "id": "a",
+                "asset": "cam",
+                "span": {
+                  "start": 0,
+                  "end": 180
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "observations": [
+      {
+        "id": "w1",
+        "kind": "word",
+        "asset": "cam",
+        "start": "0",
+        "end": "1",
+        "text": "Hello",
+        "speaker": "A"
+      },
+      {
+        "id": "w2",
+        "kind": "word",
+        "asset": "cam",
+        "start": "2",
+        "end": "3",
+        "text": "again.",
+        "speaker": "A"
+      }
+    ]
+  },
+  "request": {
+    "component": "dialogue.pause_compress",
+    "preset": "default",
+    "instance": "pause-main",
+    "selection": {
+      "tracks": [
+        "V1",
+        "A1"
+      ]
+    }
+  },
+  "expected": {
+    "pauses_found": 1,
+    "compressed": 1,
+    "removed_frames": 24,
+    "fallback": false
+  }
+}

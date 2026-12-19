@@ -1,0 +1,13 @@
+id = "dialogue.alternate_take"
+version = "1.0.0"
+title = "Alternate take selection"
+summary = "Replace selected clips with alternate takes while preserving timeline slots, grades and sync offsets."
+intents = ["alternate take", "swap performance", "replace shot", "pick another take"]
+selection = ["selected clips", "video or audio track", "alternate asset"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "later-audio", "earlier-audio"]
+project_versions = [1]
+outputs = ["replacements", "timeline"]
+cost = { class = "local", render = "reuses existing edits", notes = "Clip asset and source offsets only; media stays external" }
+skill = "SKILL.md"

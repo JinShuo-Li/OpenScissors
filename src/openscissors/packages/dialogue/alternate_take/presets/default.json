@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Replace selected slots at matching source offsets.",
+  "params": {
+    "offset_ms": 0,
+    "allow_missing_audio": false
+  },
+  "tokens": {}
+}

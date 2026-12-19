@@ -1219,7 +1219,14 @@ def _cleanup_dropped_created(
         if prefix is not None:
             groups.setdefault(prefix[0], []).append(owned)
     removed: list[JsonValue] = []
-    for object_path in sorted(groups, key=lambda item: (item.split("/")[-2] == "styles", item)):
+    for object_path in sorted(
+        groups,
+        key=lambda item: (
+            -item.count("/"),
+            item.split("/")[-2] == "styles",
+            item,
+        ),
+    ):
         entries = groups[object_path]
         removable = True
         for owned in entries:
@@ -1287,7 +1294,11 @@ def _delete_plan(
     removed_objects: list[dict] = []
     ordered = sorted(
         created.items(),
-        key=lambda item: (item[0].split("/")[-2] == "styles", item[0]),
+        key=lambda item: (
+            -item[0].count("/"),
+            item[0].split("/")[-2] == "styles",
+            item[0],
+        ),
     )
     for object_path, entries in ordered:
         if not all(not owned.existed for owned, *_ in entries) or not all(

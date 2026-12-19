@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Twelve-frame prelap for broadcast-style entrances.",
+  "params": {
+    "frames": 12,
+    "allow_shorter": false
+  },
+  "tokens": {}
+}

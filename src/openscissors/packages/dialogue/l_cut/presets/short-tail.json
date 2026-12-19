@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Four-frame tail for tight exchanges.",
+  "params": {
+    "frames": 4,
+    "allow_shorter": true
+  },
+  "tokens": {}
+}

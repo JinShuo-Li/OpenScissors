@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Compensate for an alternate take that starts 125 ms earlier in source.",
+  "params": {
+    "offset_ms": -125,
+    "allow_missing_audio": false
+  },
+  "tokens": {}
+}

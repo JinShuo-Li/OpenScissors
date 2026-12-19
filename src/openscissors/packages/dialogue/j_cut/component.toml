@@ -1,0 +1,13 @@
+id = "dialogue.j_cut"
+version = "1.0.0"
+title = "J-cut"
+summary = "Start incoming audio before its picture cut using source handles while keeping timeline sync."
+intents = ["j cut", "audio lead", "prelap dialogue", "split edit"]
+selection = ["video track", "audio track", "video cuts"]
+builder = "build.py"
+params = "params.py"
+presets = ["default", "short-lead", "long-lead"]
+project_versions = [1]
+outputs = ["audio-trims", "timeline"]
+cost = { class = "local", render = "reuses existing edits", notes = "Uses real audio handles; no generated media" }
+skill = "SKILL.md"

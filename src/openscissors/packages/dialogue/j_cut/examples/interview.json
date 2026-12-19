@@ -1,0 +1,91 @@
+{
+  "description": "Start the second speaker's audio 8 frames before the synchronized video cut.",
+  "project": {
+    "assets": [
+      {
+        "id": "cam",
+        "path": "cam.mov",
+        "duration": 2,
+        "streams": [
+          "video",
+          "audio"
+        ]
+      }
+    ],
+    "sequences": [
+      {
+        "id": "main",
+        "fps": 24,
+        "width": 64,
+        "height": 48,
+        "tracks": [
+          {
+            "id": "V1",
+            "kind": "video",
+            "clips": [
+              {
+                "id": "v1",
+                "asset": "cam",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "v2",
+                "asset": "cam",
+                "span": {
+                  "start": 24,
+                  "end": 48
+                },
+                "source_in": "1/2"
+              }
+            ]
+          },
+          {
+            "id": "A1",
+            "kind": "audio",
+            "clips": [
+              {
+                "id": "a1",
+                "asset": "cam",
+                "span": {
+                  "start": 0,
+                  "end": 24
+                }
+              },
+              {
+                "id": "a2",
+                "asset": "cam",
+                "span": {
+                  "start": 24,
+                  "end": 48
+                },
+                "source_in": "1/2"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "request": {
+    "component": "dialogue.j_cut",
+    "preset": "default",
+    "instance": "jcut-main",
+    "selection": {
+      "roles": {
+        "video": "V1",
+        "audio": "A1"
+      }
+    }
+  },
+  "expected": {
+    "cut_count": 1,
+    "applied_count": 1,
+    "fallback": false,
+    "applied_frames": [
+      8
+    ]
+  }
+}

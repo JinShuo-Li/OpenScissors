@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Keep more breathing room around sentences.",
+  "params": {
+    "min_pause_ms": 800,
+    "target_pause_ms": 380,
+    "handle_ms": 160,
+    "fade_ms": 20,
+    "compress_speaker_handoffs": false,
+    "respect_markers": true
+  },
+  "tokens": {}
+}

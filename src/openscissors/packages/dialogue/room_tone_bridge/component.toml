@@ -1,0 +1,14 @@
+id = "dialogue.room_tone_bridge"
+version = "1.0.0"
+title = "Room-tone bridge"
+summary = "Fill gaps between dialogue clips with editable room-tone clips from a supplied recording or quiet source window."
+intents = ["room tone", "bridge silence", "cover dialogue cut", "fill gap"]
+selection = ["audio track", "gaps between clips", "room-tone asset"]
+builder = "build.py"
+params = "params.py"
+providers = ["audio-decode"]
+presets = ["default", "quiet", "provided-tone"]
+project_versions = [1]
+outputs = ["room-tone-clips", "timeline"]
+cost = { class = "local", render = "reuses existing media", notes = "Room-tone clips reference existing external media" }
+skill = "SKILL.md"

@@ -159,7 +159,7 @@ This log records what each working session completed and what comes next.
 - Full suite: 209 passed.
 
 ### Next actions
-- Slice F catalog: add the remaining 42 components across the eight M4
+- Slice F catalog: add the remaining 37 components across the eight M4
   families with typed manifests, presets, examples, Skills, fallbacks and
   failure-case tests; color variants do not count toward 48.
 - Workflow Skills and brand packs for interview, music-led promo, bilingual
@@ -169,3 +169,23 @@ This log records what each working session completed and what comes next.
   representation, one-clock mapping and tuning workbench (`tune` commands).
 - Slice G: live preview, shared timeline edits, relinkable delivery, NLE
   interchange, managed color and platform packaging.
+
+### Session 2026-12-19 — Slice F dialogue catalog family and shared component support
+- Added shared builder support module `src/openscissors/component_support.py` for
+  source-window audio decoding, clip frame sampling, asset/cue/style/track/clip
+  ownership, overlay track/clip planning, asset registration, font-aware card
+  wrapping, caption token styles and cut-transition planning.
+- Added deterministic push-transition motion blur (`Transition.motion_blur`),
+  deepest-first ownership cleanup ordering, audio/caption/card polish fields
+  from the prior catalog core batch, and asset reference preservation on
+  component cleanup/delete (`tests/test_catalog_core.py`,
+  `tests/test_catalog_dialogue.py`).
+- Added five bundled dialogue packages: `dialogue.pause_compress`,
+  `dialogue.alternate_take`, `dialogue.j_cut`, `dialogue.l_cut` and
+  `dialogue.room_tone_bridge`, each with typed params, presets, examples,
+  Skill and ownership/fallback/failure tests. Full suite: 222 passed.
+
+### Next actions
+- Implement the remaining catalog families (rhythm, transitions, color, audio,
+  captions, graphics, multiview), then workflow Skills/brand packs, tuning,
+  motion/scoring tracks and Slice G.
