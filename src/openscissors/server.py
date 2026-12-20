@@ -254,7 +254,7 @@ def serve(store):
             )
             meta: dict[str, Any] = {
                 "kind": "score",
-                "score": str(score_path.relative_to(root)),
+                "score": score_path.relative_to(root).as_posix(),
             }
         else:
             name = exercise if exercise is not None else "dry-piano"
@@ -295,7 +295,7 @@ def serve(store):
             )
             if performance.score_id != score.id:
                 raise ValueError("Performance score_id does not match the selected score")
-            meta["performance"] = str(performance_path.relative_to(root))
+            meta["performance"] = performance_path.relative_to(root).as_posix()
         else:
             performance = default_performance
         return score, performance, meta
@@ -880,7 +880,7 @@ def serve(store):
                 data = {"folders": registry.folders()}
             elif action == "list":
                 data = {
-                    "directory": str(base.relative_to(root)),
+                    "directory": base.relative_to(root).as_posix(),
                     "scenes": [item.model_dump(mode="json") for item in registry.scan()],
                     "folders": registry.folders(),
                 }
@@ -896,7 +896,7 @@ def serve(store):
                 effective = scene_schema.effective_metadata(scene_obj, resolved).model_dump(
                     mode="json"
                 )
-                relative = str(scene_file.relative_to(root))
+                relative = scene_file.relative_to(root).as_posix()
                 if action == "metadata":
                     data = {
                         "scene": relative,
@@ -984,7 +984,7 @@ def serve(store):
                 info = scene_remotion.inspect_project(project_dir, entry=entry, props=props)
                 data = {
                     **info,
-                    "project": str(project_dir.relative_to(root)),
+                    "project": project_dir.relative_to(root).as_posix(),
                     "trusted": scene_remotion.is_trusted(project_dir, entry=entry),
                 }
             else:
@@ -1380,7 +1380,7 @@ def serve(store):
                 if image is not None:
                     if not isinstance(image, str):
                         raise ValueError("image must be a project-relative path string")
-                    image = str(local(image).relative_to(root))
+                    image = local(image).relative_to(root).as_posix()
                 data = query_search(
                     project,
                     root,
@@ -1549,7 +1549,7 @@ def serve(store):
                 if changed and not dry_run:
                     scene_schema.dump_scene(patched, target)
             result: dict[str, Any] = {
-                "scene": str(target.relative_to(root)),
+                "scene": target.relative_to(root).as_posix(),
                 "paths": list(patches),
                 "changed": changed,
                 "revision": store.load().revision,
@@ -1635,7 +1635,7 @@ def serve(store):
                     )
                     temporary.replace(target_path)
             result = {
-                "document": str(target_path.relative_to(root)),
+                "document": target_path.relative_to(root).as_posix(),
                 "target": target,
                 "paths": list(patches),
                 "changed": changed,
@@ -1807,7 +1807,7 @@ def serve(store):
                     "valid": True,
                     "id": scene_obj.id,
                     "schema_version": scene_obj.schema_version,
-                    "scene": str(scene_file.relative_to(root)),
+                    "scene": scene_file.relative_to(root).as_posix(),
                     "layers": len(list(scene_schema.iter_layers(scene_obj.layers))),
                     "resolved_props": resolved,
                     "effective_metadata": effective,
@@ -2017,7 +2017,7 @@ def serve(store):
                     f"Remotion project directory does not exist: {directory}"
                 )
             info = scene_remotion.runtime_diagnostics(project_dir, entry=entry)
-            info["project"] = str(project_dir.relative_to(root))
+            info["project"] = project_dir.relative_to(root).as_posix()
             info["trusted"] = scene_remotion.is_trusted(project_dir, entry=entry)
             info["project_execution"] = "none"
             return info
