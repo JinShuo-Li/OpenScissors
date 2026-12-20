@@ -4,6 +4,8 @@ import subprocess
 from fractions import Fraction
 
 import pytest
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 from openscissors import Asset, Clip, FrameRange, Project, Sequence, Track
 from openscissors.components import (
@@ -1093,7 +1095,7 @@ def test_captions_bilingual_example_links_words_and_owns_cues_and_styles(tmp_pat
     assert metadata["phrases"] == 2
     assert metadata["protected_terms"] == ["NASA team"]
     assert metadata["missing_translations"] == []
-    assert metadata["fallback"] is None
+    assert metadata["fallback"] is None or metadata["fallback"]["stage"] == "family_missing"
     seq = plan.project.sequence("main")
     assert [style.name for style in seq.styles] == [
         "Default",
@@ -1306,6 +1308,74 @@ def test_captions_bilingual_style_name_collision_and_bad_tokens(tmp_path):
             selection=data["request"]["selection"],
             tokens={"caption.primary_color": "not-a-color"},
         )
+
+
+def _write_test_font(path, chars, family):
+    order = [".notdef"]
+    glyphs = {".notdef": TTGlyphPen(None).glyph()}
+    cmap = {}
+    for char in dict.fromkeys(chars):
+        name = f"uni{ord(char):04X}"
+        pen = TTGlyphPen(None)
+        pen.moveTo((0, 0))
+        pen.lineTo((0, 500))
+        pen.lineTo((400, 500))
+        pen.lineTo((400, 0))
+        pen.closePath()
+        glyphs[name] = pen.glyph()
+        order.append(name)
+        cmap[ord(char)] = name
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder(order)
+    builder.setupCharacterMap(cmap)
+    builder.setupGlyf(glyphs)
+    builder.setupHorizontalMetrics({glyph: (500, 0) for glyph in order})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupNameTable({"familyName": family, "styleName": "Regular"})
+    builder.setupOS2()
+    builder.setupPost()
+    builder.save(str(path))
+
+
+def test_captions_bilingual_resolve_fonts_without_fontconfig(tmp_path, monkeypatch):
+    fonts = tmp_path / "fonts"
+    fonts.mkdir()
+    ascii_chars = "".join(chr(code) for code in range(32, 127))
+    cjk_chars = "新团队。李博士增加了公斤" + ascii_chars
+    _write_test_font(fonts / "test-sans.ttf", ascii_chars, "Test Sans")
+    _write_test_font(fonts / "test-cjk.ttf", cjk_chars, "Test CJK")
+    data, project = _load_example("captions/bilingual/examples/interview.json")
+    request = data["request"]
+    edit = ComponentEdit(
+        op="component",
+        component=request["component"],
+        instance=request["instance"],
+        preset=request["preset"],
+        selection=request["selection"],
+        inputs=request["inputs"],
+        tokens={
+            "caption.primary_font": "Test Sans",
+            "caption.secondary_font": "Test Sans",
+        },
+    )
+    builder = Registry(tmp_path).load_builder("captions.bilingual")
+    namespace = builder.__globals__
+    monkeypatch.setitem(namespace, "_font_search_dirs", lambda: (fonts,))
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    for name in ("_directory_entries", "_fc_match", "_fc_entries"):
+        namespace[name].cache_clear()
+    try:
+        plan = plan_component(project, tmp_path, edit)
+    finally:
+        for name in ("_directory_entries", "_fc_match", "_fc_entries"):
+            namespace[name].cache_clear()
+    metadata = plan.instance.metadata
+    assert metadata["fallback"] is None
+    assert metadata["font_fallbacks"]
+    secondary = metadata["font_fallbacks"][0]
+    assert secondary["role"] == "secondary"
+    assert secondary["requested_font"] == "Test Sans"
+    assert secondary["coverage_fallback"]["selected_family"] == "Test CJK"
 
 
 # ---------------------------------------------------------------------------

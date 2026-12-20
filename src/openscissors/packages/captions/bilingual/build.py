@@ -1,13 +1,15 @@
 """Group word observations, measure glyphs and emit linked bilingual cues."""
 
 import math
+import os
 import re
 import shutil
 import subprocess
+import sys
 from functools import lru_cache
 from pathlib import Path
 
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTCollection, TTFont
 from PIL import ImageFont
 
 from openscissors.captions import Cue, CueWord, Style
@@ -459,42 +461,224 @@ def _face_cmap(path: str, index: int):
         return frozenset(), ""
 
 
+def _font_search_dirs() -> tuple[Path, ...]:
+    if sys.platform == "win32":
+        candidates = []
+        for key in ("WINDIR", "SystemRoot"):
+            value = os.environ.get(key)
+            if value:
+                candidates.append(Path(value) / "Fonts")
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            candidates.append(Path(local) / "Microsoft" / "Windows" / "Fonts")
+        if not candidates:
+            candidates.append(Path("C:/Windows/Fonts"))
+    elif sys.platform == "darwin":
+        candidates = [
+            Path("/System/Library/Fonts"),
+            Path("/Library/Fonts"),
+            Path.home() / "Library" / "Fonts",
+        ]
+    else:
+        candidates = [
+            Path("/usr/share/fonts"),
+            Path("/usr/local/share/fonts"),
+            Path.home() / ".local" / "share" / "fonts",
+            Path.home() / ".fonts",
+        ]
+    seen = set()
+    result = []
+    for directory in candidates:
+        try:
+            resolved = directory.resolve()
+        except OSError:
+            continue
+        if resolved in seen or not directory.is_dir():
+            continue
+        seen.add(resolved)
+        result.append(directory)
+    return tuple(result)
+
+
+def _font_names(font) -> tuple[tuple[str, ...], str, bool, bool]:
+    table = font.get("name")
+    if table is None:
+        return (), "", False, False
+    try:
+        primary = (table.getBestFamilyName() or "").strip()
+    except Exception:
+        primary = ""
+    families = []
+    seen = set()
+    if primary:
+        families.append(primary)
+        seen.add(primary.casefold())
+    for name_id in (16, 1):
+        for record in table.names:
+            if record.nameID != name_id:
+                continue
+            try:
+                value = (record.toUnicode() or "").strip()
+            except Exception:
+                continue
+            if not value or value.casefold() in seen:
+                continue
+            seen.add(value.casefold())
+            families.append(value)
+    style = ""
+    for name_id in (17, 2):
+        try:
+            style = (table.getDebugName(name_id) or "").strip()
+        except Exception:
+            style = ""
+        if style:
+            break
+    lowered = style.casefold()
+    bold = any(token in lowered for token in ("bold", "black", "heavy"))
+    italic = "italic" in lowered or "oblique" in lowered
+    return tuple(families), primary or (families[0] if families else ""), bold, italic
+
+
+@lru_cache(maxsize=1)
+def _directory_entries():
+    entries = []
+    seen_files = set()
+    for directory in _font_search_dirs():
+        try:
+            paths = sorted(directory.rglob("*"))
+        except OSError:
+            continue
+        for path in paths:
+            suffix = path.suffix.lower()
+            if suffix not in _FONT_SUFFIXES or not path.is_file():
+                continue
+            try:
+                key = path.resolve()
+            except OSError:
+                key = path
+            if key in seen_files:
+                continue
+            seen_files.add(key)
+            try:
+                if suffix in {".ttc", ".otc"}:
+                    with TTCollection(path, lazy=True) as collection:
+                        for index, font in enumerate(collection.fonts):
+                            families, primary, bold, italic = _font_names(font)
+                            if families:
+                                entries.append(
+                                    (str(path), index, families, primary, bold, italic)
+                                )
+                else:
+                    with TTFont(path, lazy=True) as font:
+                        families, primary, bold, italic = _font_names(font)
+                    if families:
+                        entries.append((str(path), 0, families, primary, bold, italic))
+            except Exception:
+                continue
+    entries.sort(key=lambda item: (item[0].casefold(), item[1]))
+    return tuple(entries)
+
+
+def _entry_sort_key(entry):
+    family = entry[3].casefold()
+    preferred = 0 if any(
+        marker in family
+        for marker in (
+            "sans",
+            "hei",
+            "gothic",
+            "noto",
+            "wenquanyi",
+            "arial",
+            "helvetica",
+            "segoe",
+        )
+    ) else 1
+    return (preferred, family, entry[0], entry[1])
+
+
+def _directory_match(pattern: str):
+    entries = _directory_entries()
+    if not entries:
+        return None
+    family_pattern, _, options = pattern.partition(":")
+    requested = family_pattern.strip().casefold()
+    options = options.casefold()
+    bold = "weight=bold" in options
+    italic = "slant=italic" in options or "slant=oblique" in options
+
+    matches = [
+        entry
+        for entry in entries
+        if any(name.casefold() == requested for name in entry[2])
+    ]
+    if matches:
+        chosen = min(
+            matches,
+            key=lambda entry: (
+                entry[4] != bold,
+                entry[5] != italic,
+                entry[0].casefold(),
+                entry[1],
+            ),
+        )
+    else:
+        chosen = min(
+            entries,
+            key=lambda entry: (
+                _entry_sort_key(entry)[0],
+                entry[4] != bold,
+                entry[5] != italic,
+                entry[3].casefold(),
+                entry[0].casefold(),
+                entry[1],
+            ),
+        )
+    path, index, families, _primary, _bold, _italic = chosen
+    return path, ", ".join(families), index, families
+
+
 @lru_cache(maxsize=128)
 def _fc_match(pattern: str):
     executable = shutil.which("fc-match")
-    if not executable:
-        return None
-    try:
-        result = subprocess.run(
-            [executable, "-f", "%{file}\n%{family}\n%{index}\n", pattern],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    lines = result.stdout.splitlines()
-    if len(lines) < 2:
-        return None
-    path = lines[0].strip()
-    if not path or not Path(path).is_file():
-        return None
-    families = tuple(
-        part.strip() for part in lines[1].split(",") if part.strip()
-    )
-    try:
-        index = int((lines[2].strip() if len(lines) > 2 else "0") or 0)
-    except ValueError:
-        index = 0
-    return path, lines[1].strip(), index, families
+    if executable:
+        try:
+            result = subprocess.run(
+                [executable, "-f", "%{file}\n%{family}\n%{index}\n", pattern],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            result = None
+        if result is not None:
+            lines = result.stdout.splitlines()
+            if len(lines) >= 2:
+                path = lines[0].strip()
+                if path and Path(path).is_file():
+                    families = tuple(
+                        part.strip() for part in lines[1].split(",") if part.strip()
+                    )
+                    try:
+                        index = int(
+                            (lines[2].strip() if len(lines) > 2 else "0") or 0
+                        )
+                    except ValueError:
+                        index = 0
+                    return path, lines[1].strip(), index, families
+    return _directory_match(pattern)
 
 
 @lru_cache(maxsize=1)
 def _fc_entries():
     executable = shutil.which("fc-list")
     if not executable:
-        return ()
+        entries = [
+            (path, index, families, primary)
+            for path, index, families, primary, _bold, _italic in _directory_entries()
+        ]
+        return tuple(sorted(entries, key=_entry_sort_key))
     try:
         result = subprocess.run(
             [executable, "-f", "%{file}\t%{family}\t%{index}\n"],
@@ -523,16 +707,7 @@ def _fc_entries():
         key = (path, index)
         if key not in unique:
             unique[key] = (path, index, families, families[0])
-
-    def score(entry):
-        family = entry[3].casefold()
-        preferred = 0 if any(
-            marker in family
-            for marker in ("sans", "hei", "gothic", "noto", "wenquanyi", "arial")
-        ) else 1
-        return (preferred, family, entry[0], entry[1])
-
-    return tuple(sorted(unique.values(), key=score))
+    return tuple(sorted(unique.values(), key=_entry_sort_key))
 
 
 def _best_coverage(path: str, index: int, missing: tuple[int, ...]):
@@ -1397,7 +1572,7 @@ def build(ctx):
                     "with supported characters or install a covering font."
                 ),
                 commands=("captions export --format ass",),
-                fallback=True,
+                fallback=False,
                 details={"missing_glyphs": font_warnings},
             )
         )
