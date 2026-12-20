@@ -6,6 +6,85 @@ delivery engine that compiles into the existing OpenScissors audio pipeline.
 No third-party samples, SoundFonts, SFZ libraries, binaries or downloaded code
 are bundled with the repository.
 
+## Sound palette
+
+Start with a fresh output directory for every cue. Each preset generates ordinary
+score and performance records, a 48 kHz stereo WAV, a MIDI file and a MIDI loss
+report. The six original 4/4 sketches use factory voices. A seed varies the
+performance without replacing the written pitches. The same voice IDs, onset
+positions and velocities can be edited afterwards. To change the writing, edit
+the score or MIDI and save the revision separately.
+
+```sh
+openscissors scoring palette
+openscissors skills show score-documentary
+openscissors scoring style documentary --bars 8 --bpm 75 --seed 17 --out lake
+openscissors scoring sfx whoosh --seconds 0.6 --seed 7 --out pass.wav
+```
+
+At 75 BPM, eight bars take 25.6 seconds. The styles accept 1–32 bars and
+48–180 BPM. Read the corresponding `score-<style>` Skill for spotting,
+revoicing, alternate endings and space for dialogue.
+
+| Style | BPM | Arrangement |
+| --- | ---: | --- |
+| documentary | 76 | Piano calls and intermittent harp replies |
+| cinematic | 96 | Low strings, accelerating pulses, horn and drums |
+| lofi | 82 | Offbeat electric piano, bass, soft backbeat and delayed hats |
+| ambient | 60 | Staggered sustained pads with isolated harp notes |
+| chamber | 108 | Violin and viola trade a figure over cello |
+| electronic | 124 | Syncopated lead, offbeat bass and four-beat kick |
+
+The `sound-design` Skill covers whoosh, impact, riser, click, chime, room, rain
+and wind. These synthesized stereo effects accept a seed and 0.02–30 seconds.
+Use different seeds across edits and crossfade longer beds. No field recordings
+are bundled. Inspect the result in context before choosing a level.
+
+### Dialogue and voice-over
+
+Start with local takes recorded by a performer or exported from an authorized
+speech tool. No microphone, online service, voice cloning or text-to-speech
+engine is invoked. Store this example as `lines.json` beside the two recordings.
+
+```json
+{"lines": [
+  {"speaker": "Host", "start": 0.3, "end": 2.7, "text": "Where does the path end?", "file": "host.wav"},
+  {"speaker": "Guest", "start": 3, "end": 5.5, "text": "Just beyond the bridge.", "file": "guest.wav"}
+]}
+```
+
+```sh
+openscissors skills show voice-direction
+openscissors scoring dub lines.json --out dialogue
+openscissors scoring voice dialogue/dub.wav --profile narration --out voice.wav
+```
+
+- Use mono or stereo uncompressed PCM WAV takes at 8–48 kHz. Paths must stay
+  under the sheet folder. The assembler resamples to 48 kHz, adds overlaps and
+  shares peak attenuation across the mix and numbered speaker stems.
+- `end` is an editorial target. An overrun keeps its tail and appears in the
+  one-based `rerecord_lines` list in `report.json`. The SRT follows actual
+  take lengths including recorded silence. It does not align individual words.
+- Voice processing requires FFmpeg. Choose narration (−17 LUFS), lecture
+  (−16) or intimate (−20). The chain applies a high-pass filter, presence EQ,
+  de-essing, compression and two-pass normalization. Inspect measured levels
+  and warnings. The 24-bit WAV preserves pauses. Offset the reported activity
+  intervals by timeline placement before suggesting ducking. Background noise
+  can trigger activity. Keep dry takes available.
+- By default the commands refuse existing outputs. Only single-file SFX and
+  voice exports accept `--overwrite`.
+
+### Agent integration
+
+The Python entry points are `scoring.styles.style_score`, `scoring.foley.synth_effect`,
+`scoring.voiceover.process_voice` and `scoring.dubbing.assemble_dub` under
+`openscissors`. In MCP, inspect `discover().scoring.palette` and send
+`{"style":"chamber","style_bars":4,"bpm":108,"seed":2}` as options to
+`query` or `render` with kind `score`. Use `style_bars` for cue length because
+`bars` already selects edit-view ranges. Send `{"effect":"rain","seconds":4}`
+to `render` with kind `sfx` and a project-local WAV output. Poll `jobs`.
+Use CLI or Python for cue bundles, dialogue assembly and voice processing.
+
 ## Design principles
 
 - **Strict records.** Scores, performances, render plans, mix sessions,
