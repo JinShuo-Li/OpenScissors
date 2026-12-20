@@ -1106,8 +1106,9 @@ def test_real_chunked_render_cache_assembly_and_compare_24fps(tmp_path):
     assert comparison["pixels"]["shape_match"] is True
     assert comparison["pixels"]["mean_abs_difference"] <= comparison["pixels"]["tolerance"]
     assert comparison["audio"]["sample_count_match"] is True
-    assert comparison["audio"]["joined_samples"] == 96256
-    assert comparison["audio"]["continuous_samples"] == 96256
+    # FFmpeg versions differ in trimming AAC frame padding when decoding to PCM.
+    assert 96000 <= comparison["audio"]["joined_samples"] < 96000 + 1024
+    assert 96000 <= comparison["audio"]["continuous_samples"] < 96000 + 1024
     assert comparison["audio"]["lag_samples"] == 0
     assert comparison["audio"]["rms_difference"] <= comparison["audio"]["tolerance"]
     assert all(comparison["checks"].values())
@@ -1190,8 +1191,8 @@ def test_real_fractional_fps_render_matches_continuous(tmp_path):
     assert comparison["pts"]["joined"]["last"] == pytest.approx(29 * 1001 / 30000, abs=0.01)
     assert comparison["pixels"]["mean_abs_difference"] <= comparison["pixels"]["tolerance"]
     assert comparison["audio"]["sample_count_match"] is True
-    assert comparison["audio"]["joined_samples"] == 48128
-    assert comparison["audio"]["continuous_samples"] == 48128
+    assert 48048 <= comparison["audio"]["joined_samples"] < 48048 + 1024
+    assert 48048 <= comparison["audio"]["continuous_samples"] < 48048 + 1024
     assert comparison["audio"]["lag_samples"] == 0
     assert comparison["audio"]["rms_difference"] <= comparison["audio"]["tolerance"]
 
