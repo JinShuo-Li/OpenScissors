@@ -12,6 +12,7 @@ fallback.
 from __future__ import annotations
 
 import base64
+import concurrent.futures
 import csv
 import gzip
 import hashlib
@@ -447,7 +448,7 @@ def _zip_add(
 def _build_zip(prefix: str, files: dict[str, bytes], modes: dict[str, int]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(
-        buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+        buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
     ) as archive:
         for relative in sorted(files):
             name = f"{prefix}/{relative}" if prefix else relative
@@ -465,7 +466,7 @@ def _build_tar_bytes(prefix: str, files: dict[str, bytes], modes: dict[str, int]
     raw = buffer
     gz_handle = None
     if gz:
-        gz_handle = gzip.GzipFile(filename="", mode="wb", fileobj=buffer, mtime=0, compresslevel=9)
+        gz_handle = gzip.GzipFile(filename="", mode="wb", fileobj=buffer, mtime=0, compresslevel=6)
         raw = gz_handle
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         if prefix:
@@ -1103,6 +1104,10 @@ def _smoke_environment(root: Path, python: str) -> dict[str, str]:
     env = sanitized_environment()
     env["PYTHONPATH"] = str(root)
     env["OPENSCISSORS_PYTHON"] = python
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["OPENBLAS_NUM_THREADS"] = "1"
+    env["OMP_NUM_THREADS"] = "1"
+    env["MKL_NUM_THREADS"] = "1"
     return env
 
 
@@ -1149,7 +1154,38 @@ def smoke_verify(
         "print(json.dumps({'file': str(pathlib.Path(openscissors.__file__).resolve()), "
         "'version': getattr(openscissors, '__version__', None), 'modules': mods}))"
     )
-    import_run = run_command([executable, "-c", import_script])
+    launcher_report: dict[str, Any] = {
+        "attempted": False,
+        "ok": None,
+        "skipped_reason": None,
+    }
+    launcher = root / LAUNCHER_POSIX_NAME
+    launcher_future = None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        import_future = pool.submit(
+            run_command, [executable, "-c", import_script]
+        )
+        cli_future = pool.submit(
+            run_command, [executable, "-m", "openscissors", "schema"]
+        )
+        if not run_launcher:
+            launcher_report["skipped_reason"] = "disabled"
+        elif os.name != "posix":
+            launcher_report["skipped_reason"] = "not running on POSIX"
+        elif not launcher.is_file():
+            launcher_report["skipped_reason"] = "POSIX launcher not present in this bundle"
+        else:
+            launcher_report["attempted"] = True
+            if not os.access(launcher, os.X_OK):
+                launcher_report["ok"] = False
+                launcher_report["error"] = "POSIX launcher is not executable"
+            else:
+                launcher_future = pool.submit(
+                    run_command, [str(launcher), "schema"]
+                )
+        import_run = import_future.result()
+        cli_run = cli_future.result()
+        launch_run = launcher_future.result() if launcher_future is not None else None
     import_report: dict[str, Any] = {
         "ok": False,
         "returncode": import_run.returncode,
@@ -1178,7 +1214,6 @@ def smoke_verify(
             )
             if not inside:
                 import_report["error"] = "Imported openscissors did not come from the extracted bundle"
-    cli_run = run_command([executable, "-m", "openscissors", "schema"])
     cli_report: dict[str, Any] = {
         "ok": False,
         "returncode": cli_run.returncode,
@@ -1199,36 +1234,18 @@ def smoke_verify(
                     "keys": keys,
                 }
             )
-    launcher_report: dict[str, Any] = {
-        "attempted": False,
-        "ok": None,
-        "skipped_reason": None,
-    }
-    launcher = root / LAUNCHER_POSIX_NAME
-    if not run_launcher:
-        launcher_report["skipped_reason"] = "disabled"
-    elif os.name != "posix":
-        launcher_report["skipped_reason"] = "not running on POSIX"
-    elif not launcher.is_file():
-        launcher_report["skipped_reason"] = "POSIX launcher not present in this bundle"
-    else:
-        launcher_report["attempted"] = True
-        if not os.access(launcher, os.X_OK):
-            launcher_report["ok"] = False
-            launcher_report["error"] = "POSIX launcher is not executable"
-        else:
-            launch_run = run_command([str(launcher), "schema"])
-            launcher_report["returncode"] = launch_run.returncode
-            launcher_report["stderr"] = launch_run.stderr.strip()[-1000:]
-            if launch_run.returncode == 0:
-                try:
-                    schema = json.loads(launch_run.stdout)
-                    launcher_report["ok"] = isinstance(schema, dict) and "$defs" in schema
-                except json.JSONDecodeError:
-                    launcher_report["ok"] = False
-                    launcher_report["error"] = "Launcher schema output is not JSON"
-            else:
+    if launch_run is not None:
+        launcher_report["returncode"] = launch_run.returncode
+        launcher_report["stderr"] = launch_run.stderr.strip()[-1000:]
+        if launch_run.returncode == 0:
+            try:
+                schema = json.loads(launch_run.stdout)
+                launcher_report["ok"] = isinstance(schema, dict) and "$defs" in schema
+            except json.JSONDecodeError:
                 launcher_report["ok"] = False
+                launcher_report["error"] = "Launcher schema output is not JSON"
+        else:
+            launcher_report["ok"] = False
     windows = root / LAUNCHER_WINDOWS_NAME
     windows_report = {
         "present": windows.is_file(),

@@ -3028,7 +3028,7 @@ def _run_with_cancel(
                 proc.kill()
                 raise InterruptedError("Render cancelled")
             try:
-                proc.wait(timeout=0.1)
+                proc.wait(timeout=0.005)
             except subprocess.TimeoutExpired:
                 continue
         if proc.wait():
@@ -3206,7 +3206,7 @@ def _encode_software_encoded_segment(
                 proc.kill()
                 raise InterruptedError("Render cancelled")
             try:
-                proc.wait(timeout=0.1)
+                proc.wait(timeout=0.005)
             except subprocess.TimeoutExpired:
                 continue
         if proc.wait():
