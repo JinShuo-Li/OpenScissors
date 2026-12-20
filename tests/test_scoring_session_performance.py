@@ -754,3 +754,11 @@ def test_composition_candidates_are_editable_distinct_and_hinted() -> None:
     assert all(c.kind == "ending" for c in ending)
     assert any(c.score.length == Fraction(12) for c in ending)
     assert all(score.meter.bar_for_position(0) == 1 for score in (c.score for c in candidates))
+
+
+def test_compose_fresh_id_normalizes_empty_base_before_collision() -> None:
+    used: set[str] = set()
+    assert compose._fresh_id("", used) == "item"
+    assert compose._fresh_id("", used) == "item.2"
+    assert compose._fresh_id("", used) == "item.3"
+    assert used == {"item", "item.2", "item.3"}

@@ -13,6 +13,7 @@ from typing import Literal, Self
 
 from pydantic import Field, JsonValue, model_validator
 
+from .._common import fresh_id
 from ..model import Id
 from ..timing import Rational, Record
 from .clock import MusicalClock
@@ -160,13 +161,7 @@ class HitSuggestion(Record):
 
 
 def _fresh_id(base: str, used: set[str]) -> str:
-    candidate = base or "item"
-    suffix = 2
-    while candidate in used:
-        candidate = f"{base}.{suffix}"
-        suffix += 1
-    used.add(candidate)
-    return candidate
+    return fresh_id(base or "item", used, sep=".")
 
 
 def _unique_voice_id(score: Score, base: str) -> str:
