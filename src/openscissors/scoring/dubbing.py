@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..wav import WavFormatError, read_pcm_wav
+
 RATE = 48_000
 
 
@@ -29,15 +31,18 @@ def _take(root: Path, file: str, remaining: int) -> np.ndarray:
     if Path(file).is_absolute() or not path.is_relative_to(root) or not path.is_file():
         raise ValueError("Takes must be local files relative to the sheet directory")
     try:
-        with wave.open(str(path), "rb") as wav:
-            channels, width, rate, count, codec, _ = wav.getparams()
-            if codec != "NONE" or channels not in (1, 2) or not 8000 <= rate <= RATE:
-                raise ValueError("Expected mono or stereo PCM WAV at 8–48 kHz")
-            samples = round(count * RATE / rate)
-            if not 48 <= samples <= remaining:
-                raise ValueError("Takes must last at least 1 ms and total at most 10 minutes")
-            data = wav.readframes(count)
-    except (wave.Error, EOFError) as exc:
+        pcm = read_pcm_wav(path)
+        channels = pcm.channels
+        width = pcm.sample_width
+        rate = pcm.sample_rate
+        count = pcm.frames
+        if channels not in (1, 2) or not 8000 <= rate <= RATE:
+            raise ValueError("Expected mono or stereo PCM WAV at 8–48 kHz")
+        samples = round(count * RATE / rate)
+        if not 48 <= samples <= remaining:
+            raise ValueError("Takes must last at least 1 ms and total at most 10 minutes")
+        data = pcm.data
+    except WavFormatError as exc:
         raise ValueError(f"Invalid PCM WAV: {file}") from exc
     if len(data) != count * width * channels:
         raise ValueError(f"Truncated PCM WAV: {file}")

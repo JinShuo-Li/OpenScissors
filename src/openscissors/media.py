@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .captions import encode, stage_fonts
 from .edit import _change
+from .ffmpeg_support import filter_complex_file_args
 from .model import Asset, MediaInfo, Project
 from .plan import Plan, plan
 from .sound import graph
@@ -300,8 +301,7 @@ def _render_impl(
         script.write_text(filters, encoding="utf8")
         args.extend(
             [
-                "-filter_complex_script",
-                str(script),
+                *filter_complex_file_args(script),
                 "-map",
                 "[v]" if native else "0:v",
                 "-map",

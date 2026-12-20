@@ -17,7 +17,6 @@ import math
 import os
 import re
 import sys
-import wave
 from pathlib import Path
 from urllib.parse import quote
 from uuid import uuid4
@@ -43,6 +42,7 @@ from .live import (
 from .media import render as render_media
 from .store import ConflictError, Store
 from .timing import FrameRange
+from .wav import WavFormatError, read_pcm_wav
 
 DESK_PROTOCOL = "openscissors.desk/1"
 DESK_STATE_FORMAT = "openscissors.desk.state/1"
@@ -1676,16 +1676,15 @@ class DeskSession(LiveSession):
 
     def _decode_waveform(self, path: Path, bins: int) -> dict:
         try:
-            with wave.open(str(path), "rb") as handle:
-                channels = handle.getnchannels()
-                sample_width = handle.getsampwidth()
-                sample_rate = handle.getframerate()
-                frame_count = handle.getnframes()
-                raw = handle.readframes(frame_count)
-        except (OSError, wave.Error, EOFError) as exc:
+            pcm = read_pcm_wav(path)
+        except (OSError, WavFormatError) as exc:
             raise LiveError(
                 500, "waveform_failed", f"Could not decode waveform audio: {exc}"
             ) from exc
+        channels = pcm.channels
+        sample_width = pcm.sample_width
+        sample_rate = pcm.sample_rate
+        raw = pcm.data
         if channels <= 0:
             raise LiveError(500, "waveform_failed", "Waveform audio has no channels")
         if sample_width == 3:

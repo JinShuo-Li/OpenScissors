@@ -29,6 +29,7 @@ from typing import Any
 from filelock import FileLock
 
 from ._worker_paths import WorkerError, safe_relative_path
+from .ffmpeg_support import filter_complex_file_args
 from .model import Project, Sequence
 from .timing import FrameRange
 
@@ -1965,8 +1966,7 @@ def assemble_job(
             command.extend(["-i", str(path)])
         command.extend(
             [
-                "-filter_complex_script",
-                str(script),
+                *filter_complex_file_args(script, ffmpeg),
                 "-map",
                 "[vout]",
                 "-map",

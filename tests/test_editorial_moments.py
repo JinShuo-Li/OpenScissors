@@ -2,7 +2,6 @@ import hashlib
 import json
 import shutil
 import subprocess
-import wave
 from fractions import Fraction
 from pathlib import Path
 
@@ -31,6 +30,7 @@ from openscissors.moments import (
     select,
     timeline_to_source,
 )
+from openscissors.wav import read_pcm_wav
 
 pytestmark = pytest.mark.skipif(
     not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe")),
@@ -257,8 +257,8 @@ def test_contact_sheet_audio_and_source_occurrences(media):
     assert excerpt["audio"]["frames"] == 48000
     assert excerpt["audio"]["peak"] > 0 and excerpt["audio"]["silent"] is False
     assert [clip["clip"] for clip in excerpt["clips"]] == ["score"]
-    with wave.open(str(media / "excerpt.wav"), "rb") as handle:
-        assert handle.getframerate() == 48000 and handle.getnchannels() == 2
+    pcm = read_pcm_wav(media / "excerpt.wav")
+    assert pcm.sample_rate == 48000 and pcm.channels == 2
     with pytest.raises(ValueError):
         audio_excerpt(
             project, media, media / "bad.wav", window={"start": 0, "end": 30}, solo="Titles"

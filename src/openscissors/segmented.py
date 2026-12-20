@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from . import native
+from .ffmpeg_support import filter_complex_file_args
 from .model import Project, Sequence
 from .plan import plan
 from .timing import FrameRange, Record
@@ -163,8 +164,7 @@ def _render_native_segment(project, seq, span: FrameRange, root: Path, out: Path
         args.extend(["-i", str((root / project.asset(asset).path).resolve(strict=True))])
     args.extend(
         [
-            "-filter_complex_script",
-            str(script),
+            *filter_complex_file_args(script),
             "-map",
             "[v]",
             "-an",
@@ -518,8 +518,7 @@ def render_segmented(
         destination = tmpdir / "output.mp4"
         args.extend(
             [
-                "-filter_complex_script",
-                str(script),
+                *filter_complex_file_args(script),
                 "-map",
                 "[vfinal]",
                 "-map",

@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .cache import _read_active, active_job
+from .ffmpeg_support import filter_complex_file_args
 from .layers import content_digest, raster_signature
 from .model import Project, Sequence
 from .plan import region_reads
@@ -3130,8 +3131,7 @@ def _encode_native_encoded_segment(
         )
     args.extend(
         [
-            "-filter_complex_script",
-            str(script_path),
+            *filter_complex_file_args(script_path),
             "-map",
             label,
             *_segment_encode_args(seq, settings, out),
@@ -3267,8 +3267,7 @@ def _render_audio_wav(
     script.write_text(audio_graph, encoding="utf8")
     args.extend(
         [
-            "-filter_complex_script",
-            str(script),
+            *filter_complex_file_args(script),
             "-map",
             "[a]",
             "-c:a",

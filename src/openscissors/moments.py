@@ -21,7 +21,6 @@ import json
 import math
 import os
 import tempfile
-import wave
 from collections.abc import Sequence as SequenceType
 from contextlib import ExitStack
 from fractions import Fraction
@@ -38,6 +37,7 @@ from .model import Clip, Project, Sequence
 from .observations import is_stale
 from .timing import FrameRange
 from .video import Reader, compose, region_spec, source_frame
+from .wav import read_pcm_wav
 
 # ---------------------------------------------------------------------------
 # Shared deterministic helpers (used by repair and typography as well)
@@ -680,12 +680,12 @@ def audio_excerpt(
         solo=solo,
         overwrite=overwrite,
     )
-    with wave.open(str(output), "rb") as wav:
-        channels = wav.getnchannels()
-        width = wav.getsampwidth()
-        rate = wav.getframerate()
-        count = wav.getnframes()
-        raw = wav.readframes(count)
+    pcm = read_pcm_wav(output)
+    channels = pcm.channels
+    width = pcm.sample_width
+    rate = pcm.sample_rate
+    count = pcm.frames
+    raw = pcm.data
     if width == 3:
         parts = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3)
         values = (

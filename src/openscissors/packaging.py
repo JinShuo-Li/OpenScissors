@@ -72,6 +72,8 @@ REQUIRED_CORE_FILES = (
     "delivery.py",
     "handoff.py",
     "interchange.py",
+    "ffmpeg_support.py",
+    "wav.py",
     "_worker_paths.py",
     "workers.py",
     "player.py",
