@@ -19,6 +19,7 @@ from openscissors.media import probe
 from openscissors.store import Store
 
 HAS_FFMPEG = all(shutil.which(item) for item in ("ffmpeg", "ffprobe"))
+LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _ffmpeg(*args):
@@ -105,7 +106,7 @@ class HttpClient:
             self.base_url + path, data=data, method=method, headers=header_map
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with LOCAL_OPENER.open(request, timeout=timeout) as response:
                 return Response(response.status, response.headers, response.read())
         except urllib.error.HTTPError as exc:
             return Response(exc.code, exc.headers, exc.read())
@@ -177,7 +178,7 @@ class EventStream:
                 self.url,
                 headers={"Accept": "text/event-stream", **self.headers},
             )
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with LOCAL_OPENER.open(request, timeout=self.timeout) as response:
                 self.connected.set()
                 for raw_line in response:
                     line = raw_line.decode("utf8").rstrip("\r\n")

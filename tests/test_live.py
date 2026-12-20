@@ -30,6 +30,7 @@ from openscissors.plan import plan
 from openscissors.store import Store
 
 HAS_FFMPEG = all(shutil.which(item) for item in ("ffmpeg", "ffprobe"))
+LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _ffmpeg(*args):
@@ -128,7 +129,7 @@ class HttpClient:
             headers=header_map,
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with LOCAL_OPENER.open(request, timeout=timeout) as response:
                 return Response(response.status, response.headers, response.read())
         except urllib.error.HTTPError as exc:
             return Response(exc.code, exc.headers, exc.read())
@@ -162,7 +163,7 @@ class SseReader:
                 self.url,
                 headers={"Accept": "text/event-stream", **self.headers},
             )
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with LOCAL_OPENER.open(request, timeout=self.timeout) as response:
                 self.connected.set()
                 event = None
                 data_lines = []
@@ -734,7 +735,7 @@ def test_live_security_guards_errors_port_binding_and_clean_shutdown(media_store
         assert streaming.error is None
         assert any(event == "shutdown" for event, _ in streaming.events)
         with pytest.raises((urllib.error.URLError, OSError)):
-            urllib.request.urlopen(server.url + "/api/index", timeout=2)
+            LOCAL_OPENER.open(server.url + "/api/index", timeout=2)
         with pytest.raises(RuntimeError):
             server.start()
 
