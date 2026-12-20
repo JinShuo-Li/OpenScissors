@@ -36,7 +36,14 @@ the pinned 73-item inventory and trust-gated compatibility worker. See
 [Scoring-to-picture, composition and instruments](docs/SCORING.md) for the rational
 one-clock model, editable score/performance plans, mixing, interchange and the
 instrument ecosystem. Research pins, alternatives and measured fixture results
-are recorded in [DECISIONS.md](docs/DECISIONS.md).
+are recorded in [DECISIONS.md](docs/DECISIONS.md). See
+[CI and clean-install verification](docs/CI.md) for supported environments and
+markers, [revision fixtures and cost baseline](docs/REVISION.md) and
+[incremental preview and safe segment reuse](docs/PREVIEW.md) for synthetic
+benchmarks, [portable handoff](docs/HANDOFF.md) for relinking and release
+packaging, and [rushes](docs/RUSHES.md), [editing lessons](docs/LESSONS.md) and
+[catalog evidence](docs/CATALOG_EVIDENCE.md) for footage and calibration
+evidence.
 
 ## Waterline
 
