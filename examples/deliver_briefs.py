@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from fractions import Fraction
@@ -2073,8 +2074,9 @@ def generate(
         if name not in BRIEFS:
             raise ValueError(f"Unknown brief: {name}")
     root.mkdir(parents=True, exist_ok=True)
-    summary_briefs: dict[str, Any] = {}
-    for name in selected:
+    import concurrent.futures
+
+    def build(name: str) -> dict[str, Any]:
         workflow = _Workflow(
             root,
             name,
@@ -2082,7 +2084,12 @@ def generate(
             render_preview=render_preview,
             overwrite=overwrite,
         )
-        summary_briefs[name] = _BUILDERS[name](workflow)
+        return _BUILDERS[name](workflow)
+
+    workers = min(len(selected), max(1, os.cpu_count() or 4))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(build, selected)) if selected else []
+    summary_briefs = dict(zip(selected, results, strict=True))
     report = {
         "kind": "synthetic",
         "label": "synthetic",

@@ -516,6 +516,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
       <button data-tab="annotations" class="active">Annotations</button>
       <button data-tab="candidates">Candidates</button>
       <button data-tab="handoff">Handoff</button>
+      <button data-tab="controls">Controls</button>
       <button data-tab="collab">Collab</button>
     </nav>
     <section id="tab-annotations" class="tab-panel active">
@@ -608,6 +609,43 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
         <div id="handoffMessage" class="message small"></div>
       </div>
       <div id="handoffList" class="list"></div>
+    </section>
+    <section id="tab-controls" class="tab-panel">
+      <div class="panel-head">
+        <span class="section-title">Native motion controls</span>
+        <span id="controlsCount" class="badge">0 scenes</span>
+      </div>
+      <div class="form-card">
+        <div class="row">
+          <label>Local scene <select id="controlScene"></select></label>
+          <button id="btnControlsRefresh">Refresh scenes</button>
+        </div>
+        <div class="row wrap">
+          <button id="btnControlsLoad">Load controls</button>
+          <span id="controlsDigest" class="mono small"></span>
+        </div>
+        <div id="controlsMessage" class="message small"></div>
+      </div>
+      <div class="panel-head"><span class="section-title">Layer hierarchy</span></div>
+      <div id="controlHierarchy" class="list"></div>
+      <div class="panel-head"><span class="section-title">Anchors, paths, masks &amp; curves</span></div>
+      <div id="controlSections" class="list"></div>
+      <div class="panel-head"><span class="section-title">Reusable props</span></div>
+      <div id="controlProps" class="list"></div>
+      <div class="form-card">
+        <div class="panel-head">
+          <span class="section-title">Edit selected control</span>
+          <span id="controlSelectedPath" class="mono small"></span>
+        </div>
+        <label>JSON path <input id="controlPath" type="text" spellcheck="false" placeholder="layers[0].transform.x"></label>
+        <label>JSON value <textarea id="controlValue" rows="4" spellcheck="false" placeholder="0.5"></textarea></label>
+        <div class="row">
+          <label class="check"><input id="controlDryRun" type="checkbox"> dry run</label>
+          <button id="btnControlApply">Apply patch</button>
+          <button id="btnControlDryRun">Preview patch</button>
+        </div>
+        <div id="controlPatchMessage" class="message small"></div>
+      </div>
     </section>
     <section id="tab-collab" class="tab-panel">
       <div class="panel-head">
@@ -850,6 +888,66 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function parseControlPath(path) {
+  const text = String(path == null ? "" : path).trim();
+  if (!text) throw new Error("Control path is required");
+  const tokens = [];
+  let position = 0;
+  while (position < text.length) {
+    if (text[position] === ".") {
+      position += 1;
+      if (position >= text.length || text[position] === ".") {
+        throw new Error(`Invalid control path: ${text}`);
+      }
+      continue;
+    }
+    if (text[position] === "[") {
+      const match = /^\[(\d+)\]/.exec(text.slice(position));
+      if (!match) throw new Error(`Invalid control path: ${text}`);
+      tokens.push(Number(match[1]));
+      position += match[0].length;
+      continue;
+    }
+    const match = /^[^.[\]]+/.exec(text.slice(position));
+    if (!match) throw new Error(`Invalid control path: ${text}`);
+    tokens.push(match[0]);
+    position += match[0].length;
+  }
+  if (!tokens.length) throw new Error(`Invalid control path: ${text}`);
+  return tokens;
+}
+
+function controlValueAt(sourceDocument, path) {
+  let current = sourceDocument;
+  for (const token of parseControlPath(path)) {
+    if (typeof token === "number") {
+      if (!Array.isArray(current) || token < 0 || token >= current.length) return undefined;
+      current = current[token];
+    } else {
+      if (!current || typeof current !== "object" || !Object.prototype.hasOwnProperty.call(current, token)) {
+        return undefined;
+      }
+      current = current[token];
+    }
+  }
+  return current;
+}
+
+function formatControlValue(value) {
+  if (value === undefined) return "";
+  return JSON.stringify(value, null, 2);
+}
+
+function parseControlJson(text) {
+  const raw = String(text == null ? "" : text).trim();
+  if (!raw) throw new Error("Control JSON value is required");
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`Invalid JSON value: ${error.message}`);
+  }
+}
+
 const state = {
   sessionId: "",
   sequence: "main",
@@ -931,6 +1029,11 @@ const state = {
   waveformTimer: null,
   clientId: "",
   bindingReady: false,
+  controlScenes: [],
+  controlScene: "",
+  controlPayload: null,
+  selectedControlPath: "",
+  controlLoading: false,
 };
 
 function $(id) {
@@ -1097,6 +1200,7 @@ async function loadInitial() {
     const deskState = await requestJson("/api/desk/state");
     applyDeskState(deskState);
     await refreshAll();
+    await refreshControlScenes();
     if (state.capabilities.collaboration) {
       await refreshCollabSnapshot();
     } else {
@@ -3815,6 +3919,461 @@ function returnHandoff() {
   createHandoff({ from: "agent", to: "human", replyTo });
 }
 
+function controlSceneValue() {
+  const select = $("controlScene");
+  if (select && select.value) return select.value;
+  return state.controlScene || "";
+}
+
+function controlLayerMap(controls) {
+  const map = {};
+  for (const layer of (controls && controls.layers) || []) {
+    if (layer && layer.path) map[layer.path] = layer;
+  }
+  return map;
+}
+
+function controlEntry(path, label, detail) {
+  const hasPath = Boolean(path);
+  const selected = hasPath && path === state.selectedControlPath ? " selected" : "";
+  const attr = hasPath ? ` data-control-path="${escapeHtml(path)}"` : "";
+  return (
+    `<div class="item${selected}"${attr}>` +
+    `<div class="item-head"><span class="item-id">${escapeHtml(label || path || "control")}</span></div>` +
+    (detail ? `<div class="mono small">${escapeHtml(detail)}</div>` : "") +
+    (hasPath ? `<div class="mono small">${escapeHtml(path)}</div>` : "") +
+    `</div>`
+  );
+}
+
+function renderControlTree(nodes, depth, layerMap) {
+  return (Array.isArray(nodes) ? nodes : [])
+    .map((node) => {
+      if (!node) return "";
+      const layer = layerMap[node.path] || {};
+      const timing = layer.timing || {};
+      const detail = `${node.kind || ""} · ${node.path || ""}${
+        timing.end_frame != null ? ` · [${timing.from_frame || 0}, ${timing.end_frame})` : ""
+      }`;
+      const editable = layer.editable_paths || {};
+      const quick = Object.keys(editable)
+        .map(
+          (key) =>
+            `<button data-action="pick-control" data-control-path="${escapeHtml(editable[key])}">${escapeHtml(key)}</button>`
+        )
+        .join("");
+      const children = renderControlTree(node.children || [], depth + 1, layerMap);
+      return (
+        `<div class="item" data-control-path="${escapeHtml(node.path || "")}" style="margin-left:${Math.min(depth, 6) * 10}px">` +
+        `<div class="item-head"><span class="item-id">${escapeHtml(node.id || "")}</span>` +
+        `<span class="badge">${escapeHtml(node.kind || "")}</span></div>` +
+        `<div class="mono small">${escapeHtml(detail)}</div>` +
+        (quick ? `<div class="item-actions">${quick}</div>` : "") +
+        `</div>` +
+        (children ? `<div class="list">${children}</div>` : "")
+      );
+    })
+    .join("");
+}
+
+function renderControlSections(controls) {
+  const blocks = [];
+  const addBlock = (title, entries) => {
+    if (!entries.length) return;
+    blocks.push(
+      `<div class="panel-head"><span class="section-title">${escapeHtml(title)}</span>` +
+        `<span class="badge">${entries.length}</span></div>` +
+        `<div class="list">${entries.join("")}</div>`
+    );
+  };
+  const anchorEntries = [];
+  for (const anchor of (controls && controls.anchors) || []) {
+    const paths = (anchor && anchor.editable_paths) || {};
+    for (const name of Object.keys(paths)) {
+      anchorEntries.push(
+        controlEntry(paths[name], `${anchor.layer_id || ""}.${name}`, `${name} anchor`)
+      );
+    }
+  }
+  addBlock("Anchors", anchorEntries);
+
+  const transformEntries = [];
+  for (const layer of (controls && controls.layers) || []) {
+    if (!layer || !layer.transform) continue;
+    for (const name of Object.keys(layer.transform)) {
+      const channel = layer.transform[name];
+      if (!channel || !channel.editable_path) continue;
+      const kind = channel.kind || "static";
+      let detail = kind;
+      if (kind === "track") detail = `track · ${(channel.keys || []).length} key(s)`;
+      else if (kind === "static") detail = `static · ${JSON.stringify(channel.value)}`;
+      transformEntries.push(
+        controlEntry(channel.editable_path, `${layer.id || layer.path}.${name}`, detail)
+      );
+      if (kind === "track" && Array.isArray(channel.keys)) {
+        for (const key of channel.keys) {
+          if (!key || !key.value_editable_path) continue;
+          transformEntries.push(
+            controlEntry(
+              key.value_editable_path,
+              `${layer.id || layer.path}.${name}[${key.at}]`,
+              `value ${JSON.stringify(key.value)}`
+            )
+          );
+        }
+      }
+    }
+  }
+  addBlock("Transform channels", transformEntries);
+
+  const pathEntries = [];
+  const pathFields = [
+    "d",
+    "box",
+    "view_box",
+    "preserve_aspect",
+    "fill",
+    "stroke",
+    "stroke_width",
+    "trim_start",
+    "trim_end",
+    "linecap",
+    "linejoin",
+  ];
+  for (const item of (controls && controls.paths) || []) {
+    const paths = (item && item.editable_paths) || {};
+    for (const name of pathFields) {
+      if (paths[name]) {
+        pathEntries.push(
+          controlEntry(paths[name], `${item.layer_id || item.layer_path}.${name}`, "path")
+        );
+      }
+    }
+  }
+  addBlock("Paths", pathEntries);
+
+  const maskEntries = [];
+  const maskFields = ["shape", "x", "y", "width", "height", "feather", "invert"];
+  for (const item of (controls && controls.masks) || []) {
+    const paths = (item && item.editable_paths) || {};
+    for (const name of maskFields) {
+      if (paths[name]) {
+        maskEntries.push(
+          controlEntry(
+            paths[name],
+            `${item.layer_id || item.path}.mask.${name}`,
+            `${item.shape || "mask"} mask`
+          )
+        );
+      }
+    }
+  }
+  addBlock("Masks", maskEntries);
+
+  const curveEntries = [];
+  for (const curve of (controls && controls.easing_curves) || []) {
+    if (!curve || !curve.editable_path) continue;
+    const label = `${curve.layer_id || ""} ${curve.property || ""} #${
+      curve.key_index != null ? curve.key_index : 0
+    }`;
+    curveEntries.push(
+      controlEntry(curve.editable_path, label.trim(), JSON.stringify(curve.curve || {}))
+    );
+  }
+  addBlock("Easing curves", curveEntries);
+  return (
+    blocks.join("") ||
+    `<div class="hint">No anchors, paths, masks or easing curves in this scene.</div>`
+  );
+}
+
+function renderControlPropsHtml(controls) {
+  const entries = [];
+  for (const group of (controls && controls.reusable_props) || []) {
+    if (!group) continue;
+    const detailParts = [];
+    if (group.scene_id) detailParts.push(group.scene_id);
+    if (group.resolved) detailParts.push(`resolved ${JSON.stringify(group.resolved)}`);
+    if (group.resolution_error) detailParts.push(`error: ${group.resolution_error}`);
+    if (group.assignments && Object.keys(group.assignments).length) {
+      detailParts.push(`assigned ${JSON.stringify(group.assignments)}`);
+    }
+    if (group.declared && Object.keys(group.declared).length) {
+      detailParts.push(`declared ${Object.keys(group.declared).join(", ")}`);
+    }
+    const detail = detailParts.join(" · ");
+    const paths = group.editable_paths || {};
+    const keys = Object.keys(paths);
+    if (!keys.length) {
+      entries.push(
+        controlEntry(
+          "",
+          `${group.scope || "props"}${group.scene_id ? ` ${group.scene_id}` : ""}`,
+          detail || "no editable props"
+        )
+      );
+      continue;
+    }
+    for (const key of keys) {
+      entries.push(
+        controlEntry(paths[key], `${group.scope || "props"}.${key}`, detail)
+      );
+    }
+  }
+  return entries.join("") || `<div class="hint">No reusable props in this scene.</div>`;
+}
+
+function highlightSelectedControl() {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+  for (const node of document.querySelectorAll("[data-control-path]")) {
+    if (!node || !node.classList) continue;
+    const path = node.dataset && node.dataset.controlPath ? node.dataset.controlPath : "";
+    node.classList.toggle("selected", Boolean(path) && path === state.selectedControlPath);
+  }
+}
+
+function renderControls() {
+  const payload = state.controlPayload;
+  const hierarchy = $("controlHierarchy");
+  const sections = $("controlSections");
+  const props = $("controlProps");
+  if (!payload || !payload.controls) {
+    if (hierarchy) {
+      hierarchy.innerHTML = `<div class="hint">Refresh scenes, choose a local scene, and load its native controls.</div>`;
+    }
+    if (sections) sections.innerHTML = "";
+    if (props) props.innerHTML = "";
+    setText("controlsDigest", "");
+    return;
+  }
+  const controls = payload.controls;
+  const layerMap = controlLayerMap(controls);
+  if (hierarchy) {
+    hierarchy.innerHTML =
+      Array.isArray(controls.hierarchy) && controls.hierarchy.length
+        ? renderControlTree(controls.hierarchy, 0, layerMap)
+        : `<div class="hint">This scene has no layers.</div>`;
+  }
+  if (sections) sections.innerHTML = renderControlSections(controls);
+  if (props) props.innerHTML = renderControlPropsHtml(controls);
+  setText(
+    "controlsDigest",
+    payload.scene_digest
+      ? `scene ${String(payload.scene_digest).slice(0, 12)} · rev ${state.revision}`
+      : ""
+  );
+  highlightSelectedControl();
+}
+
+function selectControlPath(path) {
+  const clean = String(path || "").trim();
+  if (!clean) return;
+  state.selectedControlPath = clean;
+  const pathInput = $("controlPath");
+  if (pathInput) pathInput.value = clean;
+  const payload = state.controlPayload;
+  const value =
+    payload && payload.document ? controlValueAt(payload.document, clean) : undefined;
+  const valueInput = $("controlValue");
+  if (valueInput) valueInput.value = value === undefined ? "" : formatControlValue(value);
+  setText("controlSelectedPath", clean);
+  setMessage("controlPatchMessage", "", "");
+  highlightSelectedControl();
+}
+
+function handleControlListClick(event) {
+  const target = event && event.target;
+  const node =
+    target && typeof target.closest === "function"
+      ? target.closest("[data-control-path]")
+      : null;
+  if (!node || !node.dataset || !node.dataset.controlPath) return;
+  if (typeof event.preventDefault === "function") event.preventDefault();
+  selectControlPath(node.dataset.controlPath);
+}
+
+async function refreshControlScenes(options) {
+  const opts = options || {};
+  try {
+    const data = await requestJson("/api/desk/scenes");
+    const scenes = Array.isArray(data.scenes) ? data.scenes : [];
+    state.controlScenes = scenes;
+    const select = $("controlScene");
+    const previous = state.controlScene || (select ? select.value : "");
+    const valid = scenes.filter((item) => item && !item.error && item.path);
+    let chosen = previous;
+    if (!chosen || !valid.some((item) => item.path === chosen)) {
+      chosen = valid.length ? valid[0].path : "";
+    }
+    if (select) {
+      select.innerHTML = scenes.length
+        ? scenes
+            .map((item) => {
+              const path = item.path || "";
+              const label = item.error
+                ? `${item.id || path} (invalid: ${item.error})`
+                : `${item.folder ? `${item.folder}/` : ""}${item.id} · ${item.width}×${
+                    item.height
+                  } @ ${item.fps}fps`;
+              return `<option value="${escapeHtml(path)}">${escapeHtml(label)}</option>`;
+            })
+            .join("")
+        : `<option value="">No local scenes</option>`;
+      if (chosen) select.value = chosen;
+    }
+    setText(
+      "controlsCount",
+      `${scenes.length} scene${scenes.length === 1 ? "" : "s"}`
+    );
+    if (
+      chosen &&
+      (opts.force || !state.controlPayload || state.controlScene !== chosen)
+    ) {
+      await loadSceneControls(chosen);
+    } else if (!scenes.length) {
+      state.controlScene = "";
+      state.controlPayload = null;
+      renderControls();
+      setMessage(
+        "controlsMessage",
+        "No *.scene.json documents found under the project root.",
+        ""
+      );
+    }
+  } catch (error) {
+    setMessage("controlsMessage", describeError(error), "error");
+  }
+}
+
+async function loadSceneControls(scenePath) {
+  const target = String(scenePath || controlSceneValue() || "");
+  if (!target) {
+    setMessage("controlsMessage", "Select a local scene first.", "error");
+    return;
+  }
+  state.controlLoading = true;
+  setMessage("controlsMessage", `Loading ${target}…`, "");
+  try {
+    const data = await requestJson(apiUrl("/api/desk/controls", { scene: target }));
+    state.controlScene = data.scene || target;
+    state.controlPayload = data;
+    if (
+      state.selectedControlPath &&
+      controlValueAt(data.document, state.selectedControlPath) === undefined
+    ) {
+      state.selectedControlPath = "";
+    }
+    const select = $("controlScene");
+    if (select && state.controlScene) select.value = state.controlScene;
+    renderControls();
+    const layerCount =
+      data.controls && Array.isArray(data.controls.layers)
+        ? data.controls.layers.length
+        : 0;
+    setMessage(
+      "controlsMessage",
+      `Loaded ${layerCount} layer(s) · scene digest ${String(data.scene_digest || "").slice(0, 12)}`,
+      "ok"
+    );
+    setStatus(`Scene controls loaded: ${state.controlScene}`);
+  } catch (error) {
+    state.controlPayload = null;
+    renderControls();
+    setMessage("controlsMessage", describeError(error), "error");
+  } finally {
+    state.controlLoading = false;
+  }
+}
+
+async function applyControlPatch(forceDryRun) {
+  const payload = state.controlPayload;
+  const scene = state.controlScene || controlSceneValue();
+  if (!scene) {
+    setMessage("controlPatchMessage", "Select and load a local scene first.", "error");
+    return;
+  }
+  const pathInput = $("controlPath");
+  const valueInput = $("controlValue");
+  let controlPath;
+  try {
+    controlPath = String(pathInput ? pathInput.value : "").trim();
+    parseControlPath(controlPath);
+  } catch (error) {
+    setMessage("controlPatchMessage", error.message, "error");
+    return;
+  }
+  let parsedValue;
+  try {
+    parsedValue = parseControlJson(valueInput ? valueInput.value : "");
+  } catch (error) {
+    setMessage("controlPatchMessage", error.message, "error");
+    return;
+  }
+  const dryRunCheckbox = $("controlDryRun");
+  const dryRun = Boolean(forceDryRun || (dryRunCheckbox && dryRunCheckbox.checked));
+  const patches = {};
+  patches[controlPath] = parsedValue;
+  const body = { scene, patches, dry_run: dryRun };
+  if (payload && payload.scene_digest) {
+    body.expected_scene_digest = payload.scene_digest;
+  }
+  setMessage(
+    "controlPatchMessage",
+    dryRun ? "Previewing patch…" : "Applying patch…",
+    ""
+  );
+  try {
+    const result = await requestJson("/api/desk/controls", { method: "POST", body });
+    const summary = `${result.changed ? "changed" : "unchanged"} · ${String(
+      result.scene_digest || ""
+    ).slice(0, 12)}${result.written ? " · written" : ""}`;
+    if (dryRun) {
+      setMessage(
+        "controlPatchMessage",
+        `Dry run ${summary} (no files written).`,
+        "ok"
+      );
+      setStatus(
+        `Scene dry run: ${controlPath} (${result.changed ? "changed" : "unchanged"}).`
+      );
+      return;
+    }
+    state.controlPayload = {
+      format: result.format,
+      protocol: result.protocol,
+      revision: result.revision,
+      digest: result.digest,
+      scene: result.scene,
+      scene_path: result.scene_path || result.scene,
+      scene_digest: result.scene_digest,
+      controls: result.controls,
+      document: result.document,
+    };
+    state.controlScene = result.scene || scene;
+    state.selectedControlPath = controlPath;
+    renderControls();
+    const valueNow =
+      state.controlPayload.document
+        ? controlValueAt(state.controlPayload.document, controlPath)
+        : undefined;
+    if (valueInput && valueNow !== undefined) {
+      valueInput.value = formatControlValue(valueNow);
+    }
+    setText("controlSelectedPath", controlPath);
+    setMessage("controlPatchMessage", `Applied ${controlPath} · ${summary}.`, "ok");
+    setStatus(
+      `Scene ${state.controlScene} patched (${result.changed ? "changed" : "unchanged"}).`
+    );
+  } catch (error) {
+    let text = describeError(error);
+    if (error.code === "scene_conflict" || error.code === "revision_conflict") {
+      text += "\nScene or project changed elsewhere; reload controls before retrying.";
+    }
+    setMessage("controlPatchMessage", text, "error");
+    setStatus(`Scene patch rejected: ${text.split("\n")[0]}`, true);
+  }
+}
+
 function collabClientIdValue() {
   const input = $("collabClientId");
   const value = input && input.value ? input.value.trim() : "";
@@ -4373,6 +4932,14 @@ function bindEvents() {
   });
   bindClick("btnHandoffCreate", () => createHandoff());
   bindClick("btnHandoffReturn", () => returnHandoff());
+  bindEvent("controlScene", "change", () => loadSceneControls(controlSceneValue()));
+  bindClick("btnControlsRefresh", () => refreshControlScenes({ force: true }));
+  bindClick("btnControlsLoad", () => loadSceneControls(controlSceneValue()));
+  bindEvent("controlHierarchy", "click", handleControlListClick);
+  bindEvent("controlSections", "click", handleControlListClick);
+  bindEvent("controlProps", "click", handleControlListClick);
+  bindClick("btnControlApply", () => applyControlPatch(false));
+  bindClick("btnControlDryRun", () => applyControlPatch(true));
   bindClick("btnCollabJoin", () => collabJoin());
   bindClick("btnCollabLeave", () => collabLeave());
   bindClick("btnCollabRefresh", () => collabRefresh());
@@ -4427,6 +4994,10 @@ const OpenScissorsDeskApi = {
   tickStep,
   parseSseEvents,
   parseOperationsJson,
+  parseControlPath,
+  controlValueAt,
+  formatControlValue,
+  parseControlJson,
   escapeHtml,
   applyDeskState,
   updateTimecodeDom,

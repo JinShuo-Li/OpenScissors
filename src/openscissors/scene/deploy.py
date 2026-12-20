@@ -510,6 +510,18 @@ class DirectoryQueueAdapter:
         reclaimed: list[str] = []
         for claim_path in sorted((self.root / "claims").glob("*.json")):
             job_id = claim_path.stem
+            try:
+                observed = json.loads(claim_path.read_text(encoding="utf8"))
+            except (OSError, json.JSONDecodeError):
+                observed = None
+            if (
+                observed is not None
+                and not self._claim_is_stale(
+                    claim_path, observed, self.claim_lease_seconds
+                )
+                and self._terminal_state(job_id) is None
+            ):
+                continue
             with self._job_lock(job_id):
                 if not claim_path.is_file():
                     continue
@@ -547,6 +559,8 @@ class DirectoryQueueAdapter:
         done_dir = self.root / "done"
         for artifact in sorted(done_dir.glob("*.mkv")):
             job_id = artifact.stem
+            if (done_dir / f"{job_id}.json").is_file():
+                continue
             with self._job_lock(job_id):
                 if not artifact.exists():
                     continue
@@ -555,6 +569,8 @@ class DirectoryQueueAdapter:
                     removed.append(job_id)
         for record in sorted(done_dir.glob("*.json")):
             job_id = record.stem
+            if (done_dir / f"{job_id}.mkv").is_file():
+                continue
             with self._job_lock(job_id):
                 if not record.exists():
                     continue
@@ -584,7 +600,6 @@ class DirectoryQueueAdapter:
     def drain_once(self) -> str | None:
         """Process the oldest queued envelope; returns its job id or None."""
         self._recover_stale_claims()
-        self._cleanup_orphans()
         for path in sorted((self.root / "queue").glob("*.json")):
             job_id = path.stem
             claim = self._claim_job(job_id)
@@ -592,6 +607,7 @@ class DirectoryQueueAdapter:
                 continue
             self._run(job_id, claim.get("job", {}), claim.get("token"))
             return job_id
+        self._cleanup_orphans()
         return None
 
     def drain_all(self) -> int:

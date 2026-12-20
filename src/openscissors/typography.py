@@ -1110,16 +1110,24 @@ def save_title_style(
     root: Path | str, style: TitleStyle | dict[str, Any], *, overwrite: bool = True
 ) -> dict[str, Any]:
     """Persist a reusable title style in the project-local style catalog."""
-    validated = (
-        style if isinstance(style, TitleStyle) else TitleStyle.model_validate(style)
-    )
+    if isinstance(style, TitleStyle):
+        validated = style
+        defaults_filled = []
+    else:
+        validated = TitleStyle.model_validate(style)
+        defaults_filled = sorted(set(TitleStyle.model_fields) - set(style))
     catalog = _load_style_catalog(root)
     if validated.name in catalog["styles"] and not overwrite:
         raise FileExistsError(f"Title style already exists: {validated.name}")
     data = validated.model_dump(mode="json")
     catalog["styles"][validated.name] = data
     _save_style_catalog(root, catalog)
-    return {"kind": "title_style", "style": data, "catalog": str(editorial_state_path(root, "styles.json"))}
+    return {
+        "kind": "title_style",
+        "style": data,
+        "defaults_filled": defaults_filled,
+        "catalog": str(editorial_state_path(root, "styles.json")),
+    }
 
 
 def load_title_styles(root: Path | str) -> dict[str, Any]:

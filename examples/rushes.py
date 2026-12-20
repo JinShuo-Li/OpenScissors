@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -429,13 +430,18 @@ def generate(folder: Path | str, *, seconds: float = 4.0, overwrite: bool = Fals
         + "\n",
         encoding="utf8",
     )
-    for base in RUSH_SPECS:
-        target = root / base["file"]
-        spec = {**base, "_path": target}
+    import concurrent.futures
+
+    def build(base: dict[str, Any]) -> None:
+        spec = {**base, "_path": root / base["file"]}
         if base["video"] == "none":
             _ffmpeg(*_audio_command(spec, seconds))
         else:
             _ffmpeg(*_video_command(spec, seconds))
+
+    workers = min(len(RUSH_SPECS), max(1, (os.cpu_count() or 4)))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(build, RUSH_SPECS))
     return log_rushes(root)
 
 
@@ -507,44 +513,26 @@ def _video_metrics(path: Path) -> dict[str, Any] | None:
 
 
 def _audio_metrics(path: Path) -> dict[str, Any] | None:
+    import av
     import numpy as np
 
-    with_audio = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "a",
-            "-show_entries",
-            "stream=index",
-            "-of",
-            "csv=p=0",
-            str(path),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    if not with_audio:
+    chunks = []
+    with av.open(str(path)) as container:
+        if not container.streams.audio:
+            return None
+        stream = container.streams.audio[0]
+        for frame in container.decode(stream):
+            data = frame.to_ndarray()
+            if data.dtype == np.int16:
+                data = data.astype(np.float32) / 32768.0
+            elif data.dtype == np.int32:
+                data = data.astype(np.float32) / 2147483648.0
+            else:
+                data = data.astype(np.float32, copy=False)
+            chunks.append(data.reshape(-1))
+    if not chunks:
         return None
-    raw = subprocess.check_output(
-        [
-            "ffmpeg",
-            "-nostdin",
-            "-v",
-            "error",
-            "-i",
-            str(path),
-            "-vn",
-            "-f",
-            "f32le",
-            "-ar",
-            str(SAMPLE_RATE),
-            "-",
-        ]
-    )
-    samples = np.frombuffer(raw, dtype=np.float32)
+    samples = np.concatenate(chunks)
     if samples.size == 0:
         return None
     rms = float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))

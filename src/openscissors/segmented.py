@@ -183,7 +183,7 @@ def _render_native_segment(project, seq, span: FrameRange, root: Path, out: Path
                 proc.kill()
                 raise InterruptedError("Render cancelled")
             try:
-                proc.wait(timeout=0.1)
+                proc.wait(timeout=0.005)
             except subprocess.TimeoutExpired:
                 continue
         if proc.wait():
@@ -550,7 +550,7 @@ def render_segmented(
                     proc.kill()
                     raise InterruptedError("Render cancelled")
                 try:
-                    proc.wait(timeout=0.1)
+                    proc.wait(timeout=0.005)
                 except subprocess.TimeoutExpired:
                     continue
             if proc.wait():

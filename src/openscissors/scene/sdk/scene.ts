@@ -106,6 +106,8 @@ export interface Transform {
   scale: NumberValue;
   rotation: NumberValue;
   opacity: NumberValue;
+  anchor_x: NumberValue;
+  anchor_y: NumberValue;
 }
 
 export interface SceneMask {
@@ -367,6 +369,8 @@ export function transform(options: Partial<Transform> = {}): Transform {
     scale: normalizeNumberValue(options.scale !== undefined ? options.scale : 1),
     rotation: normalizeNumberValue(options.rotation !== undefined ? options.rotation : 0),
     opacity: normalizeNumberValue(options.opacity !== undefined ? options.opacity : 1),
+    anchor_x: normalizeNumberValue(options.anchor_x !== undefined ? options.anchor_x : 0.5),
+    anchor_y: normalizeNumberValue(options.anchor_y !== undefined ? options.anchor_y : 0.5),
   };
 }
 

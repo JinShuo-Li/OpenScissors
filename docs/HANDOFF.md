@@ -112,7 +112,9 @@ dependencies/trees/aa/<digest>/...     copied directory dependency (components)
 `rebuild.sh` runs the offline preflight (`python -m openscissors.handoff
 preflight .`) and then renders `project.osc.json` to the requested output path
 using `OPENSCISSORS`/`PYTHON` overrides; it protects existing outputs through
-the normal renderer overwrite rules. Archives contain the same files with
+the normal renderer overwrite rules. When a selection window is supplied, the
+rebuild command passes `--range` and the recipe `outputs[].frames` reports the
+selected frame count rather than the full sequence duration. Archives contain the same files with
 deterministic timestamps/order and preserve the executable bit on `rebuild.sh`.
 
 ## Verification and preflight behavior
@@ -146,19 +148,28 @@ font/LUT paths and asset fingerprints only when verified, preserves
 `NOTICE.txt`, and updates `handoff.json`/`checksums.sha256` atomically.
 `copy=True` converts reference dependencies to bundled `include` entries using
 content-addressed copies; `replace=True` explicitly accepts changed content and
-records old/new digests. `write=False` returns a prospective report.
+records old/new digests. For bundled `include`/`freeze` dependencies,
+`replace=True` also atomically writes replacement bytes to the content-addressed
+bundle copy, updates the manifest `bundle_path`/`files`/checksums and project
+paths/fingerprints, and removes superseded unreferenced artifacts so a following
+verify stays clean. `write=False` returns a prospective report.
 
 ### Safety and privacy guarantees
 
-- Manifest dependency paths are validated as safe relative paths; absolute
-  values are reported as `local_path_disclosure` blockers rather than silently
-  accepted. Manifest serialization checks that the source root string is absent.
+- Manifest dependency paths, including nested `dependencies[].files[].path`
+  entries, are validated as safe relative paths; absolute values are reported as
+  `local_path_disclosure` blockers rather than silently accepted, and unsafe
+  dependency paths become structured blockers rather than raw exceptions during
+  verification or preflight. Manifest serialization checks that the source root
+  string is absent.
 - Outside-root assets and resources are represented as logical
   `external/<slug>/<basename>` paths, never as host absolute paths.
 - Metadata path-like keys (for example `source_path`, `file`, `dir`) are checked
   for absolute disclosures.
 - Output paths are guarded against overwriting existing directories/files unless
-  `overwrite=True`; package output equal to the project root is refused.
+  `overwrite=True`; package output equal to the project root, any ancestor
+  directory containing the project root, or any path whose replacement would
+  delete the source tree is refused with `ValueError` before mutation.
 - Archive extraction rejects traversal, absolute paths, symlinks/hardlinks,
   duplicate members, encrypted members and size/count limit violations.
 - Non-finite floats, invalid policy names, duplicate dependency IDs, invalid

@@ -45,6 +45,7 @@ from .models import (
     WorkerPlan,
     performance_digest,
     score_digest,
+    validate_package_name,
 )
 from .musicxml import export_musicxml
 from .performance import dynamic_velocity
@@ -1561,6 +1562,7 @@ def export_delivery(
     fmt = format.lower()
     if fmt not in ("wav", "flac"):
         raise ValueError("Delivery format must be 'wav' or 'flac'")
+    validate_package_name(base_name, label="Delivery base name")
     plan = result.plan
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)

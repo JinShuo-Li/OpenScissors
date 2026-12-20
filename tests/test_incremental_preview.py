@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import threading
@@ -6,6 +7,7 @@ import time
 from fractions import Fraction
 
 import pytest
+from PIL import Image
 
 from openscissors import FrameRange, Project, Sequence
 from openscissors.cache import active_job, inventory
@@ -55,6 +57,16 @@ def ffmpeg(*args):
 
 def _asset_with(asset, **changes):
     return Asset.model_validate({**asset.model_dump(mode="json"), **changes})
+
+
+def _replace_restoring_stat(path, data):
+    stat = path.stat()
+    assert len(data) == stat.st_size
+    path.write_bytes(data)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    current = path.stat()
+    assert current.st_size == stat.st_size
+    assert current.st_mtime_ns == stat.st_mtime_ns
 
 
 @pytest.fixture
@@ -419,7 +431,27 @@ def test_preview_service_cancels_obsolete_and_reports_staleness(cut, tmp_path):
     copied = dedupe_service.submit(cut, "main", output=copy_out, overwrite=True)
     assert copied["reused"] is True
     assert copied["source_request"] == first_req["request_id"]
+    assert copied["request_id"] != first_req["request_id"]
+    assert copied["current"] is True
+    assert copied["revision"] == cut.revision
     assert copy_out.read_bytes() == source_out.read_bytes()
+    copied_current = dedupe_service.current(cut)
+    assert copied_current["stale"] is False
+    assert copied_current["current"]["request_id"] == copied["request_id"]
+    assert copied_current["current"]["output"] == str(copy_out.resolve())
+    assert copied_current["current"]["published_path"] == str(copy_out.resolve())
+    assert copied_current["current"]["revision"] == cut.revision
+    copied_status = dedupe_service.status(copied["request_id"])
+    assert copied_status["current"] is True
+    assert copied_status["state"] == "done"
+    assert copied_status["output"] == str(copy_out.resolve())
+    assert any(
+        event["event"] == "reused"
+        and event["request_id"] == copied["request_id"]
+        and event["source_request"] == first_req["request_id"]
+        and event["output"] == str(copy_out.resolve())
+        for event in dedupe_service.events()
+    )
     same_again = dedupe_service.submit(
         cut, "main", output=source_out, overwrite=False
     )
@@ -430,8 +462,11 @@ def test_preview_service_cancels_obsolete_and_reports_staleness(cut, tmp_path):
     assert noop_req["reused"] is True
     noop_current = dedupe_service.current(noop)
     assert noop_current["stale"] is False
-    assert noop_current["revision_matches"] is False
+    assert noop_current["revision_matches"] is True
     assert noop_current["latest_revision"] == noop.revision
+    assert noop_current["current"]["request_id"] == noop_req["request_id"]
+    assert noop_current["current"]["output"] == str(noop_out.resolve())
+    assert noop_current["current"]["revision"] == noop.revision
 
     obsolete_service = PreviewService(tmp_path, renderer=renderer)
     modes["mode"] = "block"
@@ -569,3 +604,305 @@ def test_change_report_explains_reuse_decisions_and_misses(cut, tmp_path):
     )
     assert missing_report["changed"] is True
     assert missing_report == change_report(cut, missing_project, tmp_path)
+
+
+def test_image_content_change_with_restored_mtime_invalidates_frame_cache(tmp_path):
+    red_path = tmp_path / "still.bmp"
+    blue_path = tmp_path / "blue.bmp"
+    Image.new("RGB", (8, 8), (255, 0, 0)).save(red_path)
+    Image.new("RGB", (8, 8), (0, 0, 255)).save(blue_path)
+    project = Project(sequences=[Sequence(id="main", width=8, height=8, fps=2)])
+    project = apply(
+        project,
+        Register(asset=probe("still", red_path)),
+        AddTrack(track="V", kind="video"),
+        Place(
+            track="V",
+            clip={"id": "still-clip", "asset": "still", "span": {"start": 0, "end": 2}},
+        ),
+    )
+    cache = FrameCache(tmp_path)
+    cold = cache.seek_frame(project, "main", 0, root=tmp_path)
+    assert cold["cached"] is False
+    assert cold["rgb"][:3] == bytes((255, 0, 0))
+    region = FrameRange(start=0, end=2)
+    before = region_dependencies(project, "main", region, tmp_path, preview=True)
+    _replace_restoring_stat(red_path, blue_path.read_bytes())
+    after = region_dependencies(project, "main", region, tmp_path, preview=True)
+    assert after["digest"] != before["digest"]
+    stale = cache.lookup(cold["digest"])
+    assert stale["cached"] is False and stale["reason"] == "content_changed"
+    second = cache.seek_frame(project, "main", 0, root=tmp_path)
+    assert second["cached"] is False and second["rendered"] is True
+    assert second["digest"] == after["digest"]
+    assert second["rgb"][:3] == bytes((0, 0, 255))
+    warm = cache.seek_frame(project, "main", 0, root=tmp_path)
+    assert warm["cached"] is True
+    assert warm["rgb"] == second["rgb"]
+
+
+def test_media_content_change_with_restored_mtime_invalidates_frame_cache(tmp_path):
+    red_path = tmp_path / "red.mkv"
+    blue_path = tmp_path / "blue.mkv"
+    for path, color in ((red_path, "red"), (blue_path, "blue")):
+        ffmpeg(
+            "-f",
+            "lavfi",
+            "-i",
+            f"color={color}:s=16x16:r=2:d=1",
+            "-c:v",
+            "ffv1",
+            path,
+        )
+    assert red_path.stat().st_size == blue_path.stat().st_size
+    project = Project(sequences=[Sequence(id="main", width=16, height=16, fps=2)])
+    project = apply(
+        project,
+        Register(asset=probe("video", red_path)),
+        AddTrack(track="V", kind="video"),
+        Place(
+            track="V",
+            clip={"id": "clip", "asset": "video", "span": {"start": 0, "end": 2}},
+        ),
+    )
+    cache = FrameCache(tmp_path)
+    cold = cache.seek_frame(project, "main", 0, root=tmp_path)
+    assert cold["cached"] is False
+    assert cold["rgb"][0] > cold["rgb"][2] + 100
+    region = FrameRange(start=0, end=2)
+    before = region_dependencies(project, "main", region, tmp_path, preview=True)
+    before_item = next(
+        item
+        for item in before["kinds"]["source_reads"]["items"]
+        if item["id"] == "video-asset:video"
+    )
+    _replace_restoring_stat(red_path, blue_path.read_bytes())
+    after = region_dependencies(project, "main", region, tmp_path, preview=True)
+    after_item = next(
+        item
+        for item in after["kinds"]["source_reads"]["items"]
+        if item["id"] == "video-asset:video"
+    )
+    assert before_item["sha256"] != after_item["sha256"]
+    assert after["digest"] != before["digest"]
+    stale = cache.lookup(cold["digest"])
+    assert stale["cached"] is False and stale["reason"] == "content_changed"
+    second = cache.seek_frame(project, "main", 0, root=tmp_path)
+    assert second["cached"] is False and second["rendered"] is True
+    assert second["digest"] == after["digest"]
+    assert second["rgb"][2] > second["rgb"][0] + 100
+    warm = cache.seek_frame(project, "main", 0, root=tmp_path)
+    assert warm["cached"] is True and warm["rgb"] == second["rgb"]
+
+
+def test_lut_content_change_with_restored_mtime_invalidates_preview_cache(cut, tmp_path):
+    lut_dir = tmp_path / "luts"
+    lut_dir.mkdir()
+    lut_path = lut_dir / "look.cube"
+    neutral = (
+        "LUT_3D_SIZE 2\n"
+        "0.0 0.0 0.0\n"
+        "1.0 0.0 0.0\n"
+        "0.0 1.0 0.0\n"
+        "1.0 1.0 0.0\n"
+        "0.0 0.0 1.0\n"
+        "1.0 0.0 1.0\n"
+        "0.0 1.0 1.0\n"
+        "1.0 1.0 1.0\n"
+    )
+    inverted = neutral.replace("0.0", "X").replace("1.0", "0.0").replace("X", "1.0")
+    assert len(inverted.encode()) == len(neutral.encode())
+    lut_path.write_text(neutral, encoding="utf8")
+    graded = apply(
+        cut,
+        Visual(
+            track="V1",
+            clip_id="base",
+            settings=Picture(grade=Grade(lut="luts/look.cube")),
+        ),
+    )
+    cache = FrameCache(tmp_path)
+    cold = cache.seek_frame(graded, "main", 10, root=tmp_path)
+    assert cold["cached"] is False
+    region = FrameRange(start=0, end=48)
+    before = region_dependencies(graded, "main", region, tmp_path, preview=True)
+    before_lut = next(
+        item
+        for item in before["kinds"]["source_reads"]["items"]
+        if item["role"] == "lut"
+    )
+    _replace_restoring_stat(lut_path, inverted.encode("utf8"))
+    after = region_dependencies(graded, "main", region, tmp_path, preview=True)
+    after_lut = next(
+        item
+        for item in after["kinds"]["source_reads"]["items"]
+        if item["role"] == "lut"
+    )
+    assert before_lut["sha256"] != after_lut["sha256"]
+    assert after["digest"] != before["digest"]
+    stale = cache.lookup(cold["digest"])
+    assert stale["cached"] is False and stale["reason"] == "content_changed"
+    assert cold["rgb"][0] > 200
+    assert cold["rgb"][1] < 60 and cold["rgb"][2] < 60
+    second = cache.seek_frame(graded, "main", 10, root=tmp_path)
+    assert second["cached"] is False and second["rendered"] is True
+    assert second["digest"] == after["digest"]
+    assert second["digest"] != cold["digest"]
+    assert second["explanation"]["previous_reason"] == "missing"
+    # A changed LUT must change rendered pixels too, not just cache keys:
+    # the compositor's parsed-LUT LRU must not keep the old table by mtime.
+    assert second["rgb"][0] < 60
+    assert second["rgb"][1] > 200 and second["rgb"][2] > 200
+    warm = cache.seek_frame(graded, "main", 10, root=tmp_path)
+    assert warm["cached"] is True and warm["digest"] == second["digest"]
+
+
+def test_seek_frame_preview_flag_matches_proxy_content(cut, tmp_path):
+    proxy_dir = tmp_path / ".osc" / "proxies"
+    proxy_dir.mkdir(parents=True)
+    proxy_path = proxy_dir / "red-proxy.mkv"
+    shutil.copyfile(tmp_path / "red.mkv", proxy_path)
+    proxied = apply(
+        cut,
+        UpdateAsset(
+            asset=_asset_with(cut.asset("red"), proxy=".osc/proxies/red-proxy.mkv")
+        ),
+    )
+    seq = proxied.sequence("main")
+    region = FrameRange(start=0, end=48)
+    non_preview = region_dependencies(proxied, seq, region, tmp_path, preview=False)
+    preview = region_dependencies(proxied, seq, region, tmp_path, preview=True)
+    assert non_preview["digest"] != preview["digest"]
+    cache = FrameCache(tmp_path)
+    cold_stats = {}
+    cold = cache.seek_frame(
+        proxied, "main", 10, root=tmp_path, preview=False, stats=cold_stats
+    )
+    assert cold["cached"] is False and cold["rendered"] is True
+    assert cold["digest"] == non_preview["digest"]
+    assert cold_stats == {"hits": 0, "misses": 1}
+    warm_stats = {}
+    warm = cache.seek_frame(
+        proxied, "main", 10, root=tmp_path, preview=False, stats=warm_stats
+    )
+    assert warm["cached"] is True and warm["rendered"] is False
+    assert warm["digest"] == non_preview["digest"]
+    assert warm["rgb"] == cold["rgb"]
+    assert warm_stats == {"hits": 1, "misses": 0}
+
+    proxy_stats = {}
+    proxy_cold = cache.seek_frame(
+        proxied, "main", 10, root=tmp_path, preview=True, stats=proxy_stats
+    )
+    assert proxy_cold["cached"] is False and proxy_cold["rendered"] is True
+    assert proxy_cold["digest"] == preview["digest"]
+    assert proxy_stats == {"hits": 0, "misses": 1}
+    proxy_warm = cache.seek_frame(
+        proxied, "main", 10, root=tmp_path, preview=True
+    )
+    assert proxy_warm["cached"] is True
+    assert proxy_warm["rgb"] == proxy_cold["rgb"]
+
+    assert proxy_cold["rgb"][0] > 200 and proxy_cold["rgb"][2] < 60
+    assert proxy_path.stat().st_size == (tmp_path / "blue.mkv").stat().st_size
+    # Direct video.frames preview caches key on region_spec; isolate its cache
+    # while sharing the proxy directory and prove it also re-renders new bytes.
+    from openscissors.video import frames as video_frames
+
+    direct_root = tmp_path / "direct"
+    (direct_root / ".osc").mkdir(parents=True)
+    (direct_root / ".osc" / "proxies").symlink_to(proxy_dir)
+    _, _, spec_before = region_spec(proxied, seq, region, direct_root, preview=True)
+    direct_before = list(video_frames(proxied, seq, region, direct_root, preview=True))
+    assert direct_before[0][0] > 200 and direct_before[0][2] < 60
+    _replace_restoring_stat(proxy_path, (tmp_path / "blue.mkv").read_bytes())
+    _, _, spec_after = region_spec(proxied, seq, region, direct_root, preview=True)
+    assert spec_after != spec_before
+    direct_after = list(video_frames(proxied, seq, region, direct_root, preview=True))
+    assert direct_after[0][2] > 200 and direct_after[0][0] < 60
+    stale_lookup = cache.lookup(proxy_cold["digest"])
+    assert stale_lookup["cached"] is False
+    assert stale_lookup["reason"] == "content_changed"
+    preview_after = region_dependencies(proxied, seq, region, tmp_path, preview=True)
+    assert preview_after["digest"] != preview["digest"]
+    stale = cache.seek_frame(proxied, "main", 10, root=tmp_path, preview=True)
+    assert stale["digest"] == preview_after["digest"]
+    assert stale["digest"] != proxy_cold["digest"]
+    assert stale["cached"] is False and stale["rendered"] is True
+    assert stale["explanation"]["previous_reason"] == "missing"
+    assert stale["rgb"][2] > 200 and stale["rgb"][0] < 60
+    still = cache.seek_frame(proxied, "main", 10, root=tmp_path, preview=False)
+    assert still["cached"] is True and still["rgb"] == cold["rgb"]
+
+
+def test_preview_service_reuse_copy_supersedes_running_and_updates_current(cut, tmp_path):
+    modes = {"mode": "fast"}
+    started = threading.Event()
+
+    def renderer(
+        project,
+        sequence,
+        output,
+        *,
+        root,
+        window,
+        preview,
+        segmented,
+        cancelled,
+        progress,
+        stats,
+    ):
+        if modes["mode"] == "block":
+            started.set()
+            while not cancelled.is_set():
+                time.sleep(0.005)
+            raise InterruptedError("Render cancelled")
+        if cancelled.is_set():
+            raise InterruptedError("Render cancelled")
+        output.write_bytes(b"preview:" + str(project.revision).encode())
+
+    service = PreviewService(tmp_path, renderer=renderer)
+    a_out = tmp_path / "a.mp4"
+    first = service.submit(cut, "main", output=a_out, overwrite=True)
+    assert service.wait(first["request_id"], timeout=5)["state"] == "done"
+    revised = _title_revision(cut)
+    modes["mode"] = "block"
+    started.clear()
+    c_out = tmp_path / "c.mp4"
+    running = service.submit(revised, "main", output=c_out, overwrite=True)
+    assert started.wait(2)
+    b_out = tmp_path / "b.mp4"
+    reused = service.submit(cut, "main", output=b_out, overwrite=True)
+    assert reused["reused"] is True
+    assert reused["current"] is True
+    assert reused["source_request"] == first["request_id"]
+    assert reused["output"] == str(b_out.resolve())
+    assert reused["revision"] == cut.revision
+    assert b_out.read_bytes() == a_out.read_bytes()
+    settled = service.wait(running["request_id"], timeout=5)
+    assert settled["state"] == "cancelled"
+    assert settled["cancelled"] is True and settled["stale"] is True
+    assert settled["superseded_by"] == reused["request_id"]
+    assert not c_out.exists()
+    current = service.current(cut)
+    assert current["stale"] is False
+    assert current["current"]["request_id"] == reused["request_id"]
+    assert current["current"]["output"] == str(b_out.resolve())
+    assert current["revision_matches"] is True
+    stale = service.current(revised)
+    assert stale["current"] is None and stale["stale"] is True
+    assert stale["last"]["request_id"] == reused["request_id"]
+    events = service.events()
+    assert any(
+        event["event"] == "reused"
+        and event["request_id"] == reused["request_id"]
+        and event["source_request"] == first["request_id"]
+        for event in events
+    )
+    assert any(
+        event["event"] == "cancel_requested"
+        and event["request_id"] == running["request_id"]
+        and event.get("superseded_by") == reused["request_id"]
+        for event in events
+    )
+    service.close()

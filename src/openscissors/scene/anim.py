@@ -233,6 +233,24 @@ class TransformValues:
     scale: float
     rotation: float
     opacity: float
+    anchor_x: float = 0.5
+    anchor_y: float = 0.5
+
+    def picture_xy(self) -> tuple[float, float]:
+        """Place the anchor point at (x, y) with rotation/scale pivoting on it.
+
+        Picture composites rotate and scale around the canvas centre, then map
+        that centre to (x, y). Compensating for the anchor offset in the
+        rotated/scaled frame makes the anchor itself the real pivot.
+        """
+        angle = math.radians(self.rotation)
+        cos_a = math.cos(angle)
+        sin_a = math.sin(angle)
+        dx = 0.5 - self.anchor_x
+        dy = 0.5 - self.anchor_y
+        m00 = self.scale * cos_a
+        m01 = self.scale * sin_a
+        return (self.x + m00 * dx + m01 * dy, self.y - m01 * dx + m00 * dy)
 
 
 def _clamp(value: float, low: float, high: float) -> float:
@@ -247,7 +265,17 @@ def evaluate_transform(
     scale = _clamp(evaluate_number(transform.scale, frame, fps, seed), 0.0001, 64.0)
     rotation = evaluate_number(transform.rotation, frame, fps, seed)
     opacity = _clamp(evaluate_number(transform.opacity, frame, fps, seed), 0.0, 1.0)
-    return TransformValues(x=x, y=y, scale=scale, rotation=rotation, opacity=opacity)
+    anchor_x = _clamp(evaluate_number(transform.anchor_x, frame, fps, seed), 0.0, 1.0)
+    anchor_y = _clamp(evaluate_number(transform.anchor_y, frame, fps, seed), 0.0, 1.0)
+    return TransformValues(
+        x=x,
+        y=y,
+        scale=scale,
+        rotation=rotation,
+        opacity=opacity,
+        anchor_x=anchor_x,
+        anchor_y=anchor_y,
+    )
 
 
 def evaluate_mask(
@@ -276,9 +304,10 @@ def evaluate_picture(
     fit: str = "contain",
 ) -> Picture:
     values = evaluate_transform(transform, frame, fps, seed)
+    picture_x, picture_y = values.picture_xy()
     return Picture(
-        x=values.x,
-        y=values.y,
+        x=picture_x,
+        y=picture_y,
         scale=_clamp(values.scale, 0.0001, 64.0),
         rotation=values.rotation,
         opacity=_clamp(values.opacity, 0.0, 1.0),

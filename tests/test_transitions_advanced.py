@@ -1,5 +1,3 @@
-import shutil
-import subprocess
 
 import numpy as np
 import pytest
@@ -13,8 +11,7 @@ from openscissors.edit import (
     Register,
     apply,
 )
-from openscissors.effects import Picture, Transition
-from openscissors.media import probe
+from openscissors.effects import Transition
 from openscissors.model import GroupTransition
 from openscissors.video import frames
 

@@ -85,10 +85,16 @@ def _midi_stream(
         fps=plan.fps,
         sample_rate=plan.sample_rate,
     )
-    on_by_note: dict[str, RenderEvent] = {}
+    on_by_note: dict[tuple[str, str], RenderEvent] = {}
     pairs: list[tuple[RenderEvent, RenderEvent]] = []
     for event in events:
-        key = event.source_note_id or event.note_id or event.id
+        # ``note_id`` identifies the expanded occurrence (e.g. repeat passes),
+        # while ``source_note_id`` is shared by every occurrence of a source
+        # note and cannot pair overlapping note_on/note_off events.
+        key = (
+            event.voice,
+            event.note_id or event.source_note_id or event.id,
+        )
         if event.kind == "note_on":
             on_by_note[key] = event
         elif event.kind == "note_off":

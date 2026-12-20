@@ -16,10 +16,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 import numpy as np
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from ..model import Id
 from ..timing import Rational, Record
@@ -49,6 +49,8 @@ from .models import (
     Sidechain,
     Voice,
     performance_digest,
+    validate_package_name,
+    validate_package_relative_path,
 )
 from .performance import generate_performance
 from .render import (
@@ -205,6 +207,23 @@ class FreezePackage(Record):
     report_file: str = ""
     files: dict[str, str] = {}
     notes: tuple[str, ...] = ()
+
+    @field_validator("base_name")
+    @classmethod
+    def check_base_name(cls, value: str) -> str:
+        return validate_package_name(value)
+
+    @model_validator(mode="after")
+    def check_package_paths(self) -> Self:
+        for reference in self.frozen_references:
+            validate_package_relative_path(reference.path)
+        for bus in self.session.buses:
+            external = bus.external
+            if external is not None and external.path:
+                validate_package_relative_path(
+                    external.path, label=f"External source path for bus {bus.id}"
+                )
+        return self
 
 
 class FreezeReopenResult(Record):
@@ -1445,6 +1464,7 @@ def deliver_custom_render(
     environment: InstrumentEnvironment | None = None,
 ) -> ScenarioDelivery:
     """Render and deliver an arbitrary linked score/performance workflow result."""
+    validate_package_name(base_name or scenario, label="Delivery base name")
     plan = build_render_plan(
         score,
         performance,
@@ -1541,6 +1561,7 @@ def deliver_scenario(
     if fmt not in ("wav", "flac"):
         raise ValueError("Delivery format must be 'wav' or 'flac'")
     base = base_name or render.scenario
+    validate_package_name(base, label="Delivery base name")
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     report_record = export_delivery(
@@ -1684,6 +1705,16 @@ def deliver_scenario(
     )
 
 
+def _package_member_path(base_dir: Path, relative: str, *, label: str) -> Path:
+    """Resolve a validated package-relative path and refuse directory escapes."""
+    validate_package_relative_path(relative, label=label)
+    root = base_dir.resolve()
+    resolved = (base_dir / relative).resolve(strict=False)
+    if resolved == root or not resolved.is_relative_to(root):
+        raise ValueError(f"{label} escapes the freeze package directory: {relative!r}")
+    return resolved
+
+
 def reopen_freeze_package(
     package_path: str | Path,
     *,
@@ -1698,9 +1729,9 @@ def reopen_freeze_package(
     resolved_refs: list[FrozenReference] = []
     checks: list[FrozenCheck] = []
     for reference in package.frozen_references:
-        path = Path(reference.path)
-        if not path.is_absolute():
-            path = base_dir / path
+        path = _package_member_path(
+            base_dir, reference.path, label="Frozen reference path"
+        )
         resolved = reference.model_copy(update={"path": str(path)})
         resolved_refs.append(resolved)
         ok, reason = verify_frozen_reference(resolved)
@@ -1759,7 +1790,9 @@ def reopen_freeze_package(
     reopened_checksum: str | None = None
     if write_output:
         output_name = f"{package.base_name}.reopened.{package.audio_format}"
-        output_path = base_dir / output_name
+        output_path = _package_member_path(
+            base_dir, output_name, label="Reopen output path"
+        )
         reopened_checksum, _size = write_audio_file(
             output_path,
             rendered.master,

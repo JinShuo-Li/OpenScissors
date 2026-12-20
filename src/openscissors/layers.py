@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from collections import OrderedDict
 from pathlib import Path
 
@@ -12,7 +13,52 @@ from .colors import rgba
 from .model import Asset
 
 MAX_BUFFERS = 64
+MAX_DIGEST_ENTRIES = 512
 _BUFFERS: OrderedDict[str, np.ndarray] = OrderedDict()
+_DIGESTS: OrderedDict[tuple, str] = OrderedDict()
+
+
+def content_digest(path: Path | str) -> str:
+    """Return a SHA-256 digest of a file's bytes, memoized per file identity.
+
+    The memo key includes inode and ctime alongside size and mtime so content
+    rewritten in place with restored mtime/size still invalidates the digest,
+    while repeated lookups for untouched files stay cheap within a session.
+    """
+    path = Path(path)
+    resolved = str(path.resolve())
+    stat = path.stat()
+    key = (
+        resolved,
+        stat.st_dev,
+        stat.st_ino,
+        stat.st_size,
+        stat.st_mtime_ns,
+        stat.st_ctime_ns,
+    )
+    cached = _DIGESTS.get(key)
+    if cached is not None:
+        _DIGESTS.move_to_end(key)
+        return cached
+    with path.open("rb") as handle:
+        current = os.fstat(handle.fileno())
+        key = (
+            resolved,
+            current.st_dev,
+            current.st_ino,
+            current.st_size,
+            current.st_mtime_ns,
+            current.st_ctime_ns,
+        )
+        cached = _DIGESTS.get(key)
+        if cached is not None:
+            _DIGESTS.move_to_end(key)
+            return cached
+        value = hashlib.file_digest(handle, "sha256").hexdigest()
+    _DIGESTS[key] = value
+    while len(_DIGESTS) > MAX_DIGEST_ENTRIES:
+        _DIGESTS.popitem(last=False)
+    return value
 
 
 def _font(line, pixels: int, root: Path):
@@ -41,8 +87,7 @@ def _font(line, pixels: int, root: Path):
 def _key(asset: Asset, width: int, height: int, root: Path) -> tuple:
     if asset.kind == "image":
         path = (root / asset.path).resolve(strict=True)
-        stat = path.stat()
-        return ("image", str(path), stat.st_size, stat.st_mtime_ns)
+        return ("image", str(path), content_digest(path))
     if asset.kind == "solid":
         return ("solid", asset.solid, width, height)
     if asset.kind == "card":
@@ -50,8 +95,7 @@ def _key(asset: Asset, width: int, height: int, root: Path) -> tuple:
         for line in asset.card.lines:
             if line.font_file:
                 path = (root / line.font_file).resolve(strict=True)
-                stat = path.stat()
-                fonts.append((str(path), stat.st_size, stat.st_mtime_ns))
+                fonts.append((str(path), content_digest(path)))
         return (
             "card",
             asset.card.model_dump_json(),

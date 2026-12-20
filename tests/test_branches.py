@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from openscissors import Project, Sequence
-from openscissors.edit import Lock, Move, apply
+from openscissors.edit import Lock, Move
 from openscissors.store import ConflictError, Store
 
 

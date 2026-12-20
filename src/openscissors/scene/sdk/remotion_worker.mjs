@@ -12,8 +12,87 @@ import { createRequire } from "node:module";
 const PROTOCOL = "openscissors-remotion-worker/1";
 const EXPECTED_VERSION = "4.0.549";
 
+// stdout carries only protocol JSON lines; third-party logs go to stderr.
+const protocolStdout = process.stdout.write.bind(process.stdout);
+process.stdout.write = (chunk, encoding, callback) =>
+  process.stderr.write(chunk, encoding, callback);
+
 function emit(event) {
-  process.stdout.write(JSON.stringify(event) + "\n");
+  protocolStdout(JSON.stringify(event) + "\n");
+}
+
+function executable(pathname) {
+  try {
+    if (!fs.statSync(pathname).isFile()) {
+      return null;
+    }
+    fs.accessSync(pathname, fs.constants.X_OK);
+    return pathname;
+  } catch {
+    return null;
+  }
+}
+
+function findBrowser(runtimeDir, projectDir) {
+  const configured = process.env.REMOTION_BROWSER_EXECUTABLE;
+  if (configured) {
+    const found = executable(configured);
+    if (found) {
+      return found;
+    }
+  }
+  const roots = [
+    path.join(runtimeDir, "node_modules", ".remotion"),
+    path.join(runtimeDir, ".remotion"),
+    path.join(projectDir, "node_modules", ".remotion"),
+    path.join(projectDir, ".remotion"),
+  ];
+  const names = new Set(["chrome-headless-shell", "chrome", "chromium"]);
+  for (const root of roots) {
+    if (!fs.existsSync(root)) {
+      continue;
+    }
+    const queue = [[root, 0]];
+    while (queue.length > 0) {
+      const [current, depth] = queue.shift();
+      let entries;
+      try {
+        entries = fs
+          .readdirSync(current, { withFileTypes: true })
+          .sort((left, right) => left.name.localeCompare(right.name));
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        const full = path.join(current, entry.name);
+        if (entry.isFile() && names.has(entry.name)) {
+          const found = executable(full);
+          if (found) {
+            return found;
+          }
+        } else if (entry.isDirectory() && depth < 5) {
+          queue.push([full, depth + 1]);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function configureBrowserLibraries(runtimeDir) {
+  for (const directory of [
+    path.join(runtimeDir, "browser-libs"),
+    path.join(runtimeDir, "node_modules", ".remotion", "browser-libs"),
+  ]) {
+    if (fs.existsSync(directory)) {
+      const existing = process.env.LD_LIBRARY_PATH;
+      process.env.LD_LIBRARY_PATH = existing
+        ? `${directory}:${existing}`
+        : directory;
+      return directory;
+    }
+  }
+  return null;
 }
 
 function childEnv(request) {
@@ -116,9 +195,64 @@ async function main() {
     return;
   }
 
+  const browserExecutable = findBrowser(runtimeDir, projectDir);
+  configureBrowserLibraries(runtimeDir);
+  if (!browserExecutable) {
+    fail(
+      "browser_missing",
+      "No Chrome Headless Shell executable found under the pinned runtime directory"
+    );
+    return;
+  }
+
   const inputProps = request.props && typeof request.props === "object" ? request.props : {};
-  const publicDir = path.join(projectDir, "public");
-  const bundleOptions = { entryPoint: entryPath };
+  let servingProjectDir = projectDir;
+  const projectRemotion = path.join(projectDir, "node_modules", "remotion");
+  const projectReact = path.join(projectDir, "node_modules", "react");
+  if (!(fs.existsSync(projectRemotion) && fs.existsSync(projectReact))) {
+    const runtimeModules = path.join(runtimeDir, "node_modules");
+    if (!fs.existsSync(runtimeModules)) {
+      fail(
+        "runtime_missing",
+        "Pinned runtime node_modules is missing and the project has no bundled dependencies"
+      );
+      return;
+    }
+    const stageDir = path.join(request.work_dir, "project");
+    try {
+      fs.rmSync(stageDir, { recursive: true, force: true });
+      fs.mkdirSync(stageDir, { recursive: true });
+      fs.cpSync(projectDir, stageDir, {
+        recursive: true,
+        filter: (source) => {
+          const relative = path.relative(projectDir, source);
+          if (!relative) {
+            return true;
+          }
+          const top = relative.split(path.sep)[0];
+          return top !== "node_modules" && top !== ".git";
+        },
+      });
+      for (const entry of ["node_modules", "node_modules_cache"]) {
+        const target = path.join(stageDir, entry);
+        if (fs.existsSync(target)) {
+          fs.rmSync(target, { recursive: true, force: true });
+        }
+      }
+      fs.symlinkSync(runtimeModules, path.join(stageDir, "node_modules"), "dir");
+    } catch (error) {
+      fail(
+        "staging_failed",
+        `Cannot stage project for the pinned runtime: ${error.message}`,
+        true
+      );
+      return;
+    }
+    servingProjectDir = stageDir;
+  }
+  const bundleEntry = path.resolve(servingProjectDir, String(request.entry || "index.tsx"));
+  const publicDir = path.join(servingProjectDir, "public");
+  const bundleOptions = { entryPoint: bundleEntry, enableCaching: false };
   if (fs.existsSync(publicDir)) bundleOptions.publicDir = publicDir;
 
   let serveUrl;
@@ -131,9 +265,12 @@ async function main() {
 
   if (request.kind === "discover") {
     try {
-      const compositions = await getCompositions(serveUrl, {
+      const compositions = await getCompositions({
+        serveUrl,
         inputProps,
         envVariables: {},
+        browserExecutable,
+        chromiumOptions: {},
         timeoutInMilliseconds: 60000,
       });
       emit({ type: "result", ok: true, compositions:
@@ -166,7 +303,7 @@ async function main() {
       outputLocation,
       inputProps,
       envVariables: {},
-      browserExecutable: null,
+      browserExecutable,
       chromiumOptions: {},
     };
     if (codec === "prores4444") {
@@ -204,9 +341,12 @@ async function main() {
       }
     };
     try {
-      const composition = await selectComposition(serveUrl, {
+      const composition = await selectComposition({
+        serveUrl,
         id: request.composition,
         inputProps,
+        browserExecutable,
+        chromiumOptions: {},
       });
       await renderMedia({ composition, serveUrl, ...extra });
       if (!fs.existsSync(outputLocation)) {

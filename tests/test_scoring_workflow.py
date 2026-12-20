@@ -8,6 +8,7 @@ recorded separately in docs/SCORING.md because they depend on host binaries.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -39,6 +40,7 @@ from openscissors.scoring.edit_to_picture import (
     set_sustain_span,
     set_velocity,
 )
+from openscissors.scoring.external_render import _midi_stream
 from openscissors.scoring.instruments import (
     InstrumentEnvironment,
     PackManifest,
@@ -58,7 +60,16 @@ from openscissors.scoring.listen import (
     run_scenario,
     summarize_ballots,
 )
-from openscissors.scoring.models import Note, Pitch, Score, Voice
+from openscissors.scoring.midi import import_midi
+from openscissors.scoring.models import (
+    Note,
+    NotePerformance,
+    Performance,
+    Pitch,
+    Repeat,
+    Score,
+    Voice,
+)
 from openscissors.scoring.performance import generate_performance
 from openscissors.scoring.reflow import Lock
 from openscissors.scoring.render import build_render_plan, render_plan_audio
@@ -790,6 +801,124 @@ def test_listen_delivery_export_and_freeze_reopen_fallback(tmp_path) -> None:
     assert solo_reopened.reopen_mode == "frozen_master"
     assert solo_reopened.all_checks_ok is True
     assert solo_reopened.master_checksum_matches_package is True
+
+
+def test_freeze_package_rejects_unsafe_base_name_and_reference_paths(tmp_path) -> None:
+    render = run_scenario("fast_repeated_bows", sample_rate=8000, fps=30)
+    out = tmp_path / "package"
+    delivery = deliver_scenario(render, out, base_name="safe")
+    package_path = out / delivery.freeze_package_file
+    original = json.loads(package_path.read_text(encoding="utf8"))
+    crafted_path = out / "crafted.freeze.json"
+
+    with pytest.raises(ValueError):
+        deliver_scenario(render, tmp_path / "unsafe-delivery", base_name="../unsafe")
+    assert not (tmp_path / "unsafe-delivery").exists()
+
+    escape_outputs = (
+        tmp_path / "outside.reopened.wav",
+        tmp_path / "absolute.reopened.wav",
+        out / "nested" / "dir.reopened.wav",
+    )
+
+    def reopen_crafted(payload: dict) -> None:
+        crafted_path.write_text(
+            json.dumps(payload, sort_keys=True, indent=2) + "\n", encoding="utf8"
+        )
+        with pytest.raises(ValueError):
+            reopen_freeze_package(crafted_path, environment=None)
+        for candidate in escape_outputs:
+            assert not candidate.exists()
+
+    for base_name in (
+        "../outside",
+        "..\\outside",
+        str(tmp_path / "absolute"),
+        "nested/dir",
+        ".",
+        "..",
+        "",
+    ):
+        payload = json.loads(json.dumps(original))
+        payload["base_name"] = base_name
+        reopen_crafted(payload)
+
+    outside = tmp_path / "outside.wav"
+    outside.write_bytes(b"outside package audio")
+    outside_checksum = hashlib.sha256(outside.read_bytes()).hexdigest()
+    for bad_path in (
+        str(outside),
+        "../outside.wav",
+        "nested/../../outside.wav",
+        "./safe.wav",
+        "..\\outside.wav",
+    ):
+        payload = json.loads(json.dumps(original))
+        payload["frozen_references"][0]["path"] = bad_path
+        payload["frozen_references"][0]["checksum"] = outside_checksum
+        reopen_crafted(payload)
+
+    payload = json.loads(json.dumps(original))
+    payload["session"]["buses"].append(
+        {
+            "id": "external",
+            "name": "External",
+            "kind": "track",
+            "parent": "master",
+            "external": {"kind": "stem", "path": "../outside.wav"},
+        }
+    )
+    reopen_crafted(payload)
+
+    assert reopen_freeze_package(
+        package_path, environment=None, write_output=False
+    ).reopen_mode == "frozen_master"
+
+
+def test_external_render_midi_pairs_overlapping_repeat_occurrences() -> None:
+    score = Score(
+        id="repeat-overlap",
+        meter=MeterMap(),
+        tempo=TempoMap(events=(TempoEvent(at=Fraction(0), bpm=120),)),
+        length=Fraction(2),
+        repeats=(Repeat(id="rep-1", start=Fraction(0), end=Fraction(1), times=2),),
+        voices=(
+            Voice(
+                id="piano",
+                instrument="osc.piano",
+                notes=(
+                    Note(
+                        id="n1",
+                        onset=Fraction(0),
+                        duration=Fraction(1),
+                        pitch=Pitch.parse("C4"),
+                    ),
+                ),
+            ),
+        ),
+    )
+    performance = Performance(
+        id="repeat-overlap-perf",
+        score_id=score.id,
+        notes=(NotePerformance(note_id="n1", duration_ratio=1.5),),
+    )
+    plan = build_render_plan(
+        score, performance, sample_rate=8000, include_worker=False
+    )
+    events = [event for event in plan.events if event.voice == "piano"]
+    midi_bytes, rendered_count = _midi_stream(
+        plan,
+        plan.instruments[0],
+        events,
+        index=build_default_index(),
+    )
+    assert rendered_count == 2
+    imported, _performance, _loss = import_midi(midi_bytes)
+    notes = imported.voices[0].notes
+    assert len(notes) == 2
+    assert [note.onset for note in notes] == [Fraction(0), Fraction(1)]
+    assert [note.duration for note in notes] == [Fraction(3, 2), Fraction(3, 2)]
+    assert {note.pitch.midi for note in notes} == {60}
 
 
 def test_cli_workflow_commands_and_score_revision_example(tmp_path) -> None:

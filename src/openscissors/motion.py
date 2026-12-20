@@ -275,6 +275,21 @@ def _scene_show(args) -> dict:
     }
 
 
+def _scene_controls(args) -> dict:
+    import hashlib
+
+    from .scene.patch import native_controls
+    from .scene.schema import canonical_scene_json
+
+    scene = _scene_load(args.scene)
+    canonical = canonical_scene_json(scene)
+    return {
+        **native_controls(scene),
+        "path": str(args.scene.resolve()),
+        "digest": hashlib.sha256(canonical.encode("utf8")).hexdigest(),
+    }
+
+
 def _scene_migrate(args) -> dict:
     from .scene.schema import migrate_file
 
@@ -532,6 +547,8 @@ def _execute_scene(args) -> dict:
         return _scene_list(args)
     if action == "show":
         return _scene_show(args)
+    if action == "controls":
+        return _scene_controls(args)
     if action == "validate":
         return _scene_validate(args)
     if action == "migrate":
@@ -761,6 +778,11 @@ def _add_scene_commands(sub):
 
     show = scene_sub.add_parser("show", help="Print a validated scene record")
     show.add_argument("scene", type=Path)
+
+    controls = scene_sub.add_parser(
+        "controls", help="Print the native editable control inventory for a scene"
+    )
+    controls.add_argument("scene", type=Path)
 
     validate = scene_sub.add_parser("validate", help="Validate a scene JSON document")
     validate.add_argument("scene", type=Path)

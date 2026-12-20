@@ -1,0 +1,592 @@
+{
+  "start": "2026-12-20T06:25:19Z",
+  "end": "2026-12-20T06:43:43Z",
+  "elapsed_seconds": 1104,
+  "calls": [
+    {
+      "source": "cli",
+      "command": "openscissors --help",
+      "purpose": "Discover top-level CLI command groups",
+      "outcome": "Listed repair, typography, inspect, moments, skills, render, preview, cost, show, apply, etc."
+    },
+    {
+      "source": "cli",
+      "command": "openscissors {repair,typography,inspect,render,preview,moments,skills,components,plan,show,apply} --help",
+      "purpose": "Discover subcommand syntax for the editorial workflow",
+      "outcome": "Found repair plan/apply/remove/inspect/loop, typography find/coverage/svg/styles/plan/apply/preview, inspect peek/sheet, moments classify/sheet"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors skills list; openscissors skills show base; openscissors skills show craft-typography; openscissors skills show revising-locked-cut",
+      "purpose": "Read bundled editorial skills (selection, revision safety, typography craft)",
+      "outcome": "Loaded base, craft-typography and revising-locked-cut guidance as data"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors -p /tmp/osc-discovery-proof/project.osc.json show > project-rev0-show.json",
+      "purpose": "Inspect saved baseline project at revision 0",
+      "outcome": "Revision 0: 6 assets, 9 tracks; Picture last-light clip frames 768-864 source_in 128/5; shared title-art on Brush; cards title-card-opening/closing"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors {inspect peek, inspect sheet, moments sheet, moments classify, repair plan/apply/loop/inspect, typography find/coverage/svg/styles/preview/plan/apply} --help",
+      "purpose": "Read exact flags and positional arguments for editorial commands",
+      "outcome": "Confirmed option syntax; inspect help showed options before subcommand"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors inspect peek 800 artifacts/frame-800-peek.png",
+      "purpose": "Render frame 800 to locate baked label",
+      "outcome": "Failed: argparse rejected output after peek subcommand"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors inspect --range 800 801 peek artifacts/frame-800-peek.png",
+      "purpose": "Render frame 800 peek (correct option order)",
+      "outcome": "Wrote 640x360 PNG showing baked label pill center-right"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors inspect sheet artifacts/sheet-768-840.png --range 768 840 --overwrite",
+      "purpose": "Render contact sheet across repair span [768,840)",
+      "outcome": "Wrote 12-frame 1286x544 sheet with timestamps; label fixed at x~358-575,y~107-165 fading in/out"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors moments classify 800 0.55 0.26 0.36 0.20",
+      "purpose": "Classify label region as editable vs baked",
+      "outcome": "baked_picture on layer:main:Picture:last-light; baked_text true; hint repair_region"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors moments classify 800 0 0 1 1",
+      "purpose": "Classify whole frame for editable overlays",
+      "outcome": "Only Picture last-light active; no editable overlays at frame 800"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors inspect --range {768,800,839,840,864,880,900,912} peek artifacts/peek-F.png --overwrite",
+      "purpose": "Inspect span edges and candidate clean source frames",
+      "outcome": "Rendered 8 peeks; label position static, absent after frame 840; source 28.0s+ clean"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors inspect --range {768..839} peek artifacts/fade-F.png --overwrite (14 frames)",
+      "purpose": "Measure baked label fade timing from rendered frames",
+      "outcome": "Estimated label alpha 0 at 768 rising to full by 776 and full until 832 falling to 0 at 839 (8-frame fades both ends)"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair plan --request repair-request-plan.json (span as [768,840])",
+      "purpose": "Plan label region repair",
+      "outcome": "Failed validation: FrameRange requires dict/instance, not list"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair plan --request repair-request-plan.json (span {start,end})",
+      "purpose": "Plan repair with source_offset 12/5 and feather 0.03",
+      "outcome": "Plan OK: Picture-repair track + clip repair-last-light-7f06d314, source_in 28s source_out 152/5s, handles in bounds, target untouched"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair plan --request repair-request-fade.json (fade_in/out 0.4 floats)",
+      "purpose": "Test opacity fade units on repair patch",
+      "outcome": "Failed validation: fade_in/fade_out must be integers"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair plan --request repair-request-fade.json (fade_in/out 12 ints)",
+      "purpose": "Inspect generated opacity keys for fades",
+      "outcome": "Plan OK; keys 768:0, 780:1, 828:1, 839:0; before_after.full_fade true"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair plan --request repair-request-final.json",
+      "purpose": "Plan final repair: region 0.55,0.28,0.36,0.195; fade_in/out 8 frames matching label fades",
+      "outcome": "Plan OK: instance repair-last-light-9140503c; mask center 0.73,0.3775 size 0.36x0.195 feather 0.03; keys 768:0,776:1,832:1,839:0; 72 affected frames"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair apply --request repair-request-final.json --expected 0",
+      "purpose": "Apply repair as atomic revision 1",
+      "outcome": "Applied revision 0->1; Picture-repair track and repair clip created; target Picture last-light untouched; undo_available true"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors show > show-rev1.json; openscissors repair inspect > repair-inspect-rev1.json",
+      "purpose": "Verify revision 1 and repair ownership sidecar",
+      "outcome": "Revision 1; instance repair-last-light-9140503c exists with request fade_in 8 fade_out 8 feather 0.03; Picture track identical to rev0"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors inspect --range {800,772,832} peek artifacts/after-repair-F.png --overwrite",
+      "purpose": "Visually verify repaired frames",
+      "outcome": "Frame 800 label region clean (0 dark label pixels); fade frames crossfade per opacity keys; frame 832 clean"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair loop rev:0 rev:1 artifacts/repair-before-after.png --span 768 840 --instance repair-last-light-9140503c --overwrite",
+      "purpose": "Trial before/after loop over full repair fade",
+      "outcome": "Wrote PNG+GIF; 14 sampled frames incl fade keys; 12 changed, 2 identical at opacity-0 endpoints"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography find --kind art",
+      "purpose": "Discover editable brush artwork objects",
+      "outcome": "Found brush-opening and brush-closing art objects sharing asset title-art"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography svg requirements assets/closing-signature.svg",
+      "purpose": "Check supplied SVG feature support and fallback",
+      "outcome": "Drawable builtin-partial: linearGradient approximated to #FF8E66, defs/stop skipped, external_required true"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography rasterizer-status",
+      "purpose": "Check available rasterizers and policy",
+      "outcome": "builtin-svg/1 available; no external rasterizers detected; durable fallback builtin-partial; never downloads/executes tools"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography plan --request - with top-level clip selector",
+      "purpose": "Probe TypographyRequest selector schema",
+      "outcome": "Failed validation: clip extra input not permitted"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography plan --request - with target {clip: brush-closing} scope clip",
+      "purpose": "Plan closing brush art replacement only",
+      "outcome": "Plan targets only typography:main:Brush:brush-closing; registers title-art-art-34332b from typography-media/7575...png; preserves assets/closing-signature.svg master"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography plan --request typography-request-art.json",
+      "purpose": "Plan closing brush replacement with label",
+      "outcome": "Plan OK; opening brush not targeted; 640x360 materialized PNG; SVG master preserved reference (copied false)"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography apply --request typography-request-art.json --expected 1",
+      "purpose": "Apply closing brush art swap as revision 2",
+      "outcome": "Applied revision 1->2; brush-closing asset title-art->title-art-art-34332b; picture/keys unchanged; opening brush still title-art"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors show > show-rev2.json; openscissors typography find --kind art; openscissors inspect --range {900,30} peek artifacts/after-brush-F.png --overwrite",
+      "purpose": "Verify revision 2 brush swap and opening brush preservation",
+      "outcome": "Closing art now vector_typography with preserved master assets/closing-signature.svg; opening art graphic_overlay on title-art; renders show signature at closing, original brush at opening"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography find --kind card",
+      "purpose": "Discover editable title card objects and lines",
+      "outcome": "title-closing card has line 0 'OpenScissors' and line 1 Chinese subtitle; title-opening card separate"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography coverage \"OpenScissors · 水线\" --font fonts/editorial-latin.ttf",
+      "purpose": "Verify primary font real glyph coverage",
+      "outcome": "verified true; coverage 0.8462; missing 水 U+6C34 and 线 U+7EBF"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography coverage \"OpenScissors · 水线\" --font fonts/editorial-latin.ttf --fallback fonts/editorial-full.ttf",
+      "purpose": "Verify fallback font real glyph coverage",
+      "outcome": "verified true; coverage 1.0 ok; fallback editorial-full covers both missing chars alone_ok true"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography styles list",
+      "purpose": "Check existing reusable title styles",
+      "outcome": "Catalog empty at that point"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography plan --request typography-request-title.json (fallbacks field)",
+      "purpose": "Plan closing title lettering replacement",
+      "outcome": "Failed validation: fallbacks field extra not permitted"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography plan --request typography-request-title.json (fallback_fonts)",
+      "purpose": "Plan closing line 0 replacement with require_coverage true",
+      "outcome": "Plan targets only title-closing line 0; chooses fallback fonts/editorial-full.ttf; coverage 1.0 ok; font_fallback hint; opening card untouched"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography styles save style-probe.json (minimal JSON)",
+      "purpose": "Probe TitleStyle schema",
+      "outcome": "Mistake: incomplete payload accepted with defaults and created closing_signature default style"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography styles save style-probe2.json",
+      "purpose": "Retry full style save",
+      "outcome": "Failed: Title style already exists: closing_signature; corrected later with --overwrite"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography apply --request typography-request-title.json --expected 2",
+      "purpose": "Apply closing title lettering revision 3",
+      "outcome": "Applied revision 2->3; only title-card-closing line 0 text->'OpenScissors · 水线' and font_file->fonts/editorial-full.ttf; title-opening unchanged"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography styles save title-style-closing-signature.json --overwrite; openscissors typography styles show closing_signature",
+      "purpose": "Overwrite closing_signature style with fields matching closing lettering",
+      "outcome": "Saved/verified: font Editorial Full, font_file fonts/editorial-full.ttf, size 0.064, color #FFFDF1, weight regular, align center, leading 1.2, no outline/shadow"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors show > show-rev3.json",
+      "purpose": "Confirm saved project revision 3",
+      "outcome": "Revision 3 with closing card line 0 update and closing brush asset"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography preview typography:main:Titles:title-closing artifacts/title-previews --aspect 16:9:640x360 --aspect 9:16:360x640 --aspect 1:1:480x480 --overwrite",
+      "purpose": "Render multi-aspect closing title previews",
+      "outcome": "Failed: aspect name containing colon rejected"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors typography preview typography:main:Titles:title-closing artifacts/title-previews --aspect 16x9:640x360 --aspect 9x16:360x640 --aspect 1x1:480x480 --overwrite",
+      "purpose": "Render 16:9, 9:16 and 1:1 closing title previews at requested sizes",
+      "outcome": "Wrote 3 PNGs (640x360, 360x640, 480x480); per-aspect coverage 1.0 ok, overflow false"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors cost --help; openscissors cost rev:0 rev:3",
+      "purpose": "Check public diff/cost utility between revisions",
+      "outcome": "Returned coarse render_settings-changed regions for whole timeline; used show JSON structural diff for exact final summary"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors show > show-final.json; openscissors typography find > find-final.json; openscissors repair inspect > repair-inspect-final.json; openscissors inspect --range {900,30} peek artifacts/final-F.png --overwrite",
+      "purpose": "Final verification of revision, sidecars, cards, brush and opening invariants",
+      "outcome": "Revision 3 verified; Picture track/target aerial clip and opening brush/title unchanged; closing brush art and closing title line 0 changed; renders confirm"
+    },
+    {
+      "source": "cli",
+      "command": "openscissors repair loop rev:0 rev:3 artifacts/repair-before-after.png --span 768 840 --instance repair-last-light-9140503c --overwrite",
+      "purpose": "Render final before/after loop through full repair fade",
+      "outcome": "Wrote 670x3090 PNG (14 sampled frames; fade keys 768:0,776:1,832:1,839:0) and companion 650x210 GIF (14 frames, 250ms, loop 0)"
+    }
+  ],
+  "errors": [
+    {
+      "command": "openscissors inspect peek 800 artifacts/frame-800-peek.png",
+      "error": "openscissors: error: unrecognized arguments: artifacts/frame-800-peek.png",
+      "correction": "Put options before the peek subcommand: openscissors inspect --range 800 801 peek artifacts/frame-800-peek.png"
+    },
+    {
+      "command": "openscissors repair plan --request repair-request-plan.json",
+      "error": "{\"error\": \"command_failed\", \"message\": \"1 validation error for RepairRequest\\nspan\\n  Input should be a valid dictionary or instance of FrameRange [type=model_type, input_value=[768, 840], input_type=list]\\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type\"}",
+      "correction": "Passed span as an object: {\"start\": 768, \"end\": 840}"
+    },
+    {
+      "command": "openscissors repair plan --request repair-request-fade.json",
+      "error": "{\"error\": \"command_failed\", \"message\": \"2 validation errors for RepairRequest\\nfade_in\\n  Input should be a valid integer [type=int_type, input_value=0.4, input_type=float]\\nfade_out\\n  Input should be a valid integer [type=int_type, input_value=0.4, input_type=float]\"}",
+      "correction": "Passed integer frame counts (fade_in 12/fade_out 12 for probe, then 8/8 matching label fades)"
+    },
+    {
+      "command": "openscissors typography plan --request - (top-level clip field)",
+      "error": "{\"error\": \"command_failed\", \"message\": \"1 validation error for TypographyRequest\\nclip\\n  Extra inputs are not permitted [type=extra_forbidden, input_value='brush-closing', input_type=str]\"}",
+      "correction": "Nested selector under target: {\"target\":{\"clip\":\"brush-closing\"}} with scope clip"
+    },
+    {
+      "command": "openscissors typography plan --request typography-request-title.json (fallbacks field)",
+      "error": "{\"error\": \"command_failed\", \"message\": \"1 validation error for TypographyRequest\\nfallbacks\\n  Extra inputs are not permitted [type=extra_forbidden, input_value=['fonts/editorial-full.ttf'], input_type=list]\"}",
+      "correction": "Used field name fallback_fonts: [\"fonts/editorial-full.ttf\"]"
+    },
+    {
+      "command": "openscissors typography styles save style-probe.json (minimal) then style-probe2.json",
+      "error": "(no error on minimal payload; it created closing_signature with defaults) then {\"error\": \"command_failed\", \"message\": \"Title style already exists: closing_signature\"}",
+      "correction": "Saved full TitleStyle matching closing lettering with --overwrite"
+    },
+    {
+      "command": "openscissors typography preview typography:main:Titles:title-closing artifacts/title-previews --aspect 16:9:640x360 ...",
+      "error": "{\"error\": \"command_failed\", \"message\": \"Aspect must be NAME:WxH, got '16:9:640x360'\"}",
+      "correction": "Used colon-free aspect names: --aspect 16x9:640x360 --aspect 9x16:360x640 --aspect 1x1:480x480"
+    }
+  ],
+  "source_lookups": [],
+  "docs_consulted": [
+    "README.md (usage snippets/search)",
+    "docs/EDITORIAL_TOOLS.md",
+    "docs/SKILLS.md",
+    "docs/REVISION.md",
+    "bundled skill base (via openscissors skills show base)",
+    "bundled skill craft-typography (via openscissors skills show craft-typography)",
+    "bundled skill revising-locked-cut (via openscissors skills show revising-locked-cut)",
+    "CLI --help outputs for all commands listed in calls"
+  ],
+  "final_revision": 3,
+  "artifacts": {
+    "repair_before_after_png": {
+      "path": "artifacts/repair-before-after.png",
+      "bytes": 413783,
+      "sha256": "ce6fe93faf7b79fd0918e4b824bcbe31a6668fc5609aed4e783f3709bda5365d",
+      "dimensions": [
+        670,
+        3090
+      ],
+      "report": "artifacts/repair-loop-report.json",
+      "span": {
+        "start": 768,
+        "end": 840
+      },
+      "frames_sampled": 14,
+      "revision": {
+        "before": 0,
+        "after": 3
+      }
+    },
+    "repair_before_after_gif": {
+      "path": "artifacts/repair-before-after.gif",
+      "bytes": 258855,
+      "sha256": "2f9156791c9effc681c58787860decf558f6bc63f8909f95ae3f11d6abdd5332",
+      "dimensions": [
+        650,
+        210
+      ],
+      "frames": 14,
+      "duration_ms": 250,
+      "loop": 0,
+      "note": "animated companion auto-produced at same stem"
+    },
+    "title_previews": {
+      "16:9": {
+        "path": "artifacts/title-previews/typography_main_Titles_title-closing-16x9.png",
+        "bytes": 2569,
+        "sha256": "19e9d178b019cbdecf8a5cdb88c71535dfe77f6a9fff1e5d05b069bd76b1f3a9",
+        "dimensions": [
+          640,
+          360
+        ],
+        "aspect": "16:9",
+        "overflow": false,
+        "coverage_ok": true
+      },
+      "9:16": {
+        "path": "artifacts/title-previews/typography_main_Titles_title-closing-9x16.png",
+        "bytes": 3124,
+        "sha256": "60811a02120676135c0a0f8e106c2439ff0b93efec1bfcb3b8b86dea1c5c5e85",
+        "dimensions": [
+          360,
+          640
+        ],
+        "aspect": "9:16",
+        "overflow": false,
+        "coverage_ok": true
+      },
+      "1:1": {
+        "path": "artifacts/title-previews/typography_main_Titles_title-closing-1x1.png",
+        "bytes": 3513,
+        "sha256": "5635d9f3d7c91f3c67cb7fda1cccbbbdd7d02a6e0dabc39f8db6e6ad6e7b11be",
+        "dimensions": [
+          480,
+          480
+        ],
+        "aspect": "1:1",
+        "overflow": false,
+        "coverage_ok": true
+      }
+    },
+    "materialized_svg_png_asset": {
+      "path": "typography-media/7575c4e7f2804b24.png",
+      "bytes": 23948,
+      "sha256": "7575c4e7f2804b2487aa350970255ef653383c3e39d948688943848623ab10a4",
+      "dimensions": [
+        640,
+        360
+      ],
+      "asset_id": "title-art-art-34332b",
+      "sha256_matches_asset_fingerprint": true
+    },
+    "preserved_svg_master": {
+      "path": "assets/closing-signature.svg",
+      "bytes": 716,
+      "sha256": "ec6b087cf5d4de93b61a3b49ffb7e2ade217cf6777d11212a0eca55d31e65355",
+      "copied": false,
+      "preserved": true,
+      "reference": "assets/closing-signature.svg"
+    },
+    "ownership_sidecars": {
+      "repair": {
+        "path": ".osc/editorial/repair.json",
+        "bytes": 19062,
+        "sha256": "4e03f012c9d6f0432b038d14ae8091c2519176d41f18298a6b0229ff2ff3898f"
+      },
+      "typography": {
+        "path": ".osc/editorial/typography.json",
+        "bytes": 9283,
+        "sha256": "4f072a60c169bbbe8fc8e5bd087e8e04611563ab9a682bd765e181eb7376da02"
+      },
+      "styles": {
+        "path": ".osc/editorial/styles.json",
+        "bytes": 447,
+        "sha256": "8a666ffc220a4913029c831bfec1c9b538493546cd56583c66c9a79e43c1dd5d"
+      }
+    },
+    "supporting_renders_and_reports": [
+      "artifacts/frame-800-peek.png",
+      "artifacts/sheet-768-840.png",
+      "artifacts/after-repair-800.png",
+      "artifacts/after-brush-900.png",
+      "artifacts/final-900.png",
+      "artifacts/final-30.png",
+      "artifacts/repair-loop-report.json",
+      "artifacts/title-previews/"
+    ]
+  },
+  "final_diff_summary": {
+    "from_revision": 0,
+    "to_revision": 3,
+    "revision_chain": [
+      {
+        "revision": 1,
+        "kind": "repair",
+        "instance": "repair-last-light-9140503c",
+        "operation": "apply repair: Picture-repair track + clip repair-last-light-9140503c",
+        "source_window": "source_in 28s to 152/5s (2.4s clean aerial window)",
+        "mask": "rectangle center (0.73,0.3775) size 0.36x0.195 feather 0.03",
+        "opacity_keys_local_frames": [
+          {
+            "frame": 0,
+            "value": 0.0
+          },
+          {
+            "frame": 8,
+            "value": 1.0
+          },
+          {
+            "frame": 64,
+            "value": 1.0
+          },
+          {
+            "frame": 71,
+            "value": 0.0
+          }
+        ],
+        "opacity_keys_timeline_frames": [
+          768,
+          776,
+          832,
+          839
+        ]
+      },
+      {
+        "revision": 2,
+        "kind": "typography",
+        "instance": "type-replace_art-16239df521",
+        "action": "replace_art",
+        "target": "typography:main:Brush:brush-closing",
+        "scope": "clip",
+        "changes": "brush-closing clip asset title-art -> title-art-art-34332b; SVG master assets/closing-signature.svg preserved; PNG typography-media/7575c4e7f2804b24.png materialized; picture/keys unchanged"
+      },
+      {
+        "revision": 3,
+        "kind": "typography",
+        "instance": "type-replace_text-5cb1df8f1a",
+        "action": "replace_text",
+        "target": "typography:main:Titles:title-closing line 0",
+        "changes": "text 'OpenScissors' -> 'OpenScissors · 水线'; font_file null -> fonts/editorial-full.ttf via primary fonts/editorial-latin.ttf + fallback fonts/editorial-full.ttf; coverage 1.0 ok; primary missing 水 U+6C34 and 线 U+7EBF"
+      }
+    ],
+    "exact_show_diff_leaf_paths": [
+      {
+        "path": "/revision",
+        "before": 0,
+        "after": 3
+      },
+      {
+        "path": "/assets/length",
+        "before": 6,
+        "after": 7
+      },
+      {
+        "path": "/assets/6 (added)",
+        "after": "asset title-art-art-34332b (image, typography-media/7575c4e7f2804b24.png, 640x360 RGBA, fingerprint sha256 7575c4e7...a4)"
+      },
+      {
+        "path": "/assets/5/card/lines/0/text",
+        "before": "OpenScissors",
+        "after": "OpenScissors · 水线"
+      },
+      {
+        "path": "/assets/5/card/lines/0/font_file",
+        "before": null,
+        "after": "fonts/editorial-full.ttf"
+      },
+      {
+        "path": "/sequences/0/tracks/length",
+        "before": 9,
+        "after": 10
+      },
+      {
+        "path": "/sequences/0/tracks/9 (added)",
+        "after": "track Picture-repair with clip repair-last-light-9140503c asset aerial span [768,840) source_in 28 mask feather 0.03 opacity keys 0/8/64/71"
+      },
+      {
+        "path": "/sequences/0/tracks/6/clips/1/asset",
+        "before": "title-art",
+        "after": "title-art-art-34332b"
+      }
+    ],
+    "added": {
+      "tracks": [
+        "Picture-repair (video) with clip repair-last-light-9140503c"
+      ],
+      "assets": [
+        "title-art-art-34332b (image, typography-media/7575c4e7f2804b24.png)"
+      ],
+      "media": [
+        "typography-media/7575c4e7f2804b24.png"
+      ],
+      "sidecars": [
+        ".osc/editorial/repair.json",
+        ".osc/editorial/typography.json",
+        ".osc/editorial/styles.json"
+      ],
+      "styles": [
+        "closing_signature"
+      ]
+    },
+    "modified": {
+      "assets": [
+        "title-card-closing (card line 0 text and font_file only)"
+      ],
+      "clips": [
+        "Brush/brush-closing asset reference only (picture.x/y/scale/opacity/keys unchanged)"
+      ]
+    },
+    "unchanged_verified": {
+      "Picture track (incl aerial last-light target clip)": true,
+      "aerial asset path/fingerprint": true,
+      "Brush/brush-opening clip and title-art asset": true,
+      "Titles/title-opening clip and title-card-opening asset": true,
+      "Repair/Left/Center/Right/Shade/Score tracks": true,
+      "sequence metadata, cues, styles, markers, protected": true,
+      "opening title render frame 30 vs rev0": true,
+      "assets/closing-signature.svg master sha256": "ec6b087cf5d4de93b61a3b49ffb7e2ade217cf6777d11212a0eca55d31e65355"
+    }
+  },
+  "workarounds": [
+    "inspect option ordering is not obvious from --help: `inspect peek 800 out.png` failed; options must precede the subcommand (`inspect --range 800 801 peek out.png`) while `inspect sheet out.png --range 768 840` works after the subcommand. Used README/WORKSTATION examples.",
+    "RepairRequest.span must be a FrameRange object {\"start\":N,\"end\":M}, not a two-element list; a request JSON example in docs would prevent the validation round-trip.",
+    "RepairRequest.fade_in/fade_out are integer frame counts (not rational seconds/floats like other time fields); validated by trial and matched 8-frame label fades documented in docs/REVISION.md.",
+    "TypographyRequest selectors must be nested under `target` (top-level clip rejected) and the font fallback field is `fallback_fonts` (coverage/MCP API uses `fallbacks`); documented shapes differ across surfaces.",
+    "typography styles save accepts a partial JSON object and silently fills defaults (created closing_signature with default DejaVu Sans); had to overwrite with --overwrite after building the full TitleStyle.",
+    "typography preview --aspect NAME:WxH cannot accept ratio-like names containing a colon (16:9:640x360 rejected); used colon-free names 16x9/9x16/1x1 with explicit dimensions.",
+    "The bundled synthetic fonts fonts/editorial-latin.ttf and fonts/editorial-full.ttf map every glyph to a uniform 400x500 box outline, so card previews/renders show block glyphs even though fontTools cmap coverage is real and 100% with fallback; expected fixture behavior, noted for reviewers.",
+    "repair loop includes span endpoints plus opacity key frames; with fade keys at 0 opacity at frames 768 and 839 those two sampled frames are necessarily identical before/after (before_after loop reports identical_frames). Without fades the patch endpoints pop due to the 2.4s source offset; 8-frame opacity fades match the baked label's own 8-frame fades.",
+    "openscissors cost rev:0 rev:3 reports whole-timeline render_settings changes (coarse), so final diff summary used structural comparison of public `show` JSON outputs.",
+    "CLI errors are JSON objects on stderr with exit code 1; useful for schema discovery, but would be easier if request schema examples were printed in `--help` or docs."
+  ],
+  "local_analysis_notes": [
+    "Rendered PNGs were analyzed with Pillow/numpy only to measure the baked label bbox, fade alpha curve, dark-pixel removal and artifact dimensions; no project or media files were hand-edited.",
+    "Font files were inspected with fontTools to confirm the synthetic box-glyph design and real cmap coverage; fonts/assets are workspace inputs, not implementation source."
+  ]
+}

@@ -304,6 +304,10 @@ def test_glyph_coverage_fallback_and_reusable_styles(tmp_path):
         save_title_style(root, style, overwrite=False)
     with pytest.raises(ValueError):
         get_title_style(root, "Unknown")
+    partial = save_title_style(root, {"name": "Partial", "color": "#123456"})
+    assert partial["style"]["name"] == "Partial"
+    assert {"font", "size", "weight", "align"} <= set(partial["defaults_filled"])
+    assert get_title_style(root, "Partial").color == "#123456"
 
     store = Store(root / "project.osc.json")
     store.create(project)
@@ -982,7 +986,17 @@ def test_typography_cli_and_mcp_surfaces(tmp_path):
     from mcp.client.stdio import stdio_client
 
     from openscissors import cli
+    from openscissors.editorial_cli import _parse_aspects
     from openscissors.editorial_cli import execute as editorial_execute
+
+    assert _parse_aspects(["16:9:640x360", "16x9:320x180"]) == [
+        {"name": "16:9", "width": 640, "height": 360},
+        {"name": "16x9", "width": 320, "height": 180},
+    ]
+    with pytest.raises(ValueError):
+        _parse_aspects(["16:9"])
+    with pytest.raises(ValueError):
+        _parse_aspects(["16:9:0x360"])
 
     root = tmp_path / "project"
     root.mkdir()

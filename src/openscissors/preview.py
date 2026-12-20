@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .cache import _read_active, active_job
-from .layers import raster_signature
+from .layers import content_digest, raster_signature
 from .model import Project, Sequence
 from .plan import region_reads
 from .timing import FrameRange
@@ -73,6 +73,32 @@ def _dedupe_missing(entries: list[dict]) -> list[dict]:
         if isinstance(entry, dict):
             unique[_canonical(entry)] = entry
     return [unique[key] for key in sorted(unique)]
+
+
+def _content_sources(dependencies: dict) -> list[dict]:
+    """Collect resolved source paths and byte digests from a dependency snapshot."""
+    entries: dict[str, str] = {}
+
+    def add(item) -> None:
+        if not isinstance(item, dict):
+            return
+        resolved = item.get("resolved")
+        digest = item.get("sha256")
+        if isinstance(resolved, str) and isinstance(digest, str):
+            entries[resolved] = digest
+
+    for info in dependencies.get("kinds", {}).values():
+        if not isinstance(info, dict):
+            continue
+        for item in info.get("items", []):
+            add(item)
+            if isinstance(item, dict) and isinstance(item.get("source"), dict):
+                add(item["source"])
+    for font in dependencies.get("factor_detail", {}).get("fonts", []):
+        add(font)
+    return [
+        {"path": path, "sha256": entries[path]} for path in sorted(entries)
+    ]
 
 
 def _sequence_of(project: Project, sequence: str | Sequence) -> Sequence:
@@ -178,6 +204,7 @@ def _image_identity(asset, root: Path) -> dict | None:
             resolved=str(path.resolve()),
             size=stat.st_size,
             mtime_ns=stat.st_mtime_ns,
+            sha256=content_digest(path),
         )
     else:
         ident.update(resolved=str(path), missing=True)
@@ -282,7 +309,8 @@ def _video_scope(
                 lut_path = root / lut
                 if lut_path.is_file():
                     stat = lut_path.stat()
-                    key.append(stat.st_mtime_ns)
+                    lut_digest = content_digest(lut_path)
+                    key.append(("lut", str(lut_path.resolve()), lut_digest))
                     lut_item = {
                         "id": f"video-lut:{clip.id}",
                         "kind": "source_reads",
@@ -292,6 +320,7 @@ def _video_scope(
                         "resolved": str(lut_path.resolve()),
                         "size": stat.st_size,
                         "mtime_ns": stat.st_mtime_ns,
+                        "sha256": lut_digest,
                     }
                 else:
                     key.append(("missing-lut", lut))
@@ -430,6 +459,7 @@ def _video_scope(
                                 resolved=str(font_path.resolve()),
                                 size=stat.st_size,
                                 mtime_ns=stat.st_mtime_ns,
+                                sha256=content_digest(font_path),
                             )
                         else:
                             font_item["missing"] = True
@@ -461,19 +491,28 @@ def _video_scope(
                 ident["fingerprint"] = asset.info.fingerprint
             if path.is_file():
                 stat = path.stat()
+                resolved = str(path.resolve())
+                content_sha = content_digest(path)
                 key.extend(
                     (
                         clip_json,
-                        str(path.resolve()),
+                        resolved,
                         stat.st_size,
                         stat.st_mtime_ns,
                         asset.info.rotation,
                     )
                 )
+                # Both preview dependency keys and video.region_spec keys
+                # include the selected source bytes (original or proxy), so a
+                # file rewritten in place with preserved size/mtime still
+                # invalidates cached frames; metadata `sources` remains a
+                # second check for legacy entries and later lookups.
+                key.append(("content", content_sha))
                 ident.update(
-                    resolved=str(path.resolve()),
+                    resolved=resolved,
                     size=stat.st_size,
                     mtime_ns=stat.st_mtime_ns,
+                    sha256=content_sha,
                 )
             else:
                 key.extend((clip_json, "missing", str(path), asset.info.rotation))
@@ -749,6 +788,7 @@ def _audio_scope(
                     resolved=str(path.resolve()),
                     size=stat.st_size,
                     mtime_ns=stat.st_mtime_ns,
+                    sha256=content_digest(path),
                 )
             else:
                 item["missing"] = True
@@ -840,6 +880,7 @@ def _subtitle_scope(
                     resolved=str(font_path.resolve()),
                     size=stat.st_size,
                     mtime_ns=stat.st_mtime_ns,
+                    sha256=content_digest(font_path),
                 )
             else:
                 font_item["missing"] = True
@@ -1368,6 +1409,45 @@ class FrameCache:
                 "zip_bytes": size,
                 "metadata": metadata,
             }
+        sources = metadata.get("sources")
+        if isinstance(sources, list):
+            for entry in sources:
+                if not isinstance(entry, dict):
+                    continue
+                source_path = entry.get("path")
+                expected = entry.get("sha256")
+                if not isinstance(source_path, str) or not isinstance(
+                    expected, str
+                ):
+                    continue
+                try:
+                    current = content_digest(Path(source_path))
+                except OSError:
+                    return {
+                        "cached": False,
+                        "reason": "missing_media",
+                        "message": (
+                            "cached frame region source is unavailable: "
+                            f"{source_path}"
+                        ),
+                        "digest": digest,
+                        "path": str(target),
+                        "zip_bytes": size,
+                        "metadata": metadata,
+                    }
+                if current != expected:
+                    return {
+                        "cached": False,
+                        "reason": "content_changed",
+                        "message": (
+                            "cached frame region source content changed: "
+                            f"{source_path}"
+                        ),
+                        "digest": digest,
+                        "path": str(target),
+                        "zip_bytes": size,
+                        "metadata": metadata,
+                    }
         return {
             "cached": True,
             "reason": "hit",
@@ -1395,6 +1475,7 @@ class FrameCache:
                 if kind in dependencies.get("kinds", {})
             },
             "missing_assets": dependencies.get("missing_assets", []),
+            "sources": _content_sources(dependencies),
         }
         if extra:
             metadata.update(extra)
@@ -1532,7 +1613,9 @@ class FrameCache:
         region = FrameRange(
             start=start, end=min(start + step, seq.duration_frames)
         )
-        dependencies = region_dependencies(project, seq, region, cache_root, preview=preview)
+        dependencies = region_dependencies(
+            project, seq, region, cache_root, preview=preview
+        )
         digest = dependencies["digest"]
         lookup = cache.lookup(digest)
         cache_hit = bool(lookup["cached"])
@@ -1540,11 +1623,65 @@ class FrameCache:
         local_stats = {"hits": 0, "misses": 0}
         if not cache_hit:
             from .video import frames as video_frames
+            from .video import region_spec
 
-            for _ in video_frames(
-                project, seq, region, cache_root, preview=True, stats=local_stats
-            ):
-                pass
+            # Remove any stale entry (corrupt metadata, changed source bytes)
+            # before rendering so video.frames cannot reuse an old region zip.
+            cache.invalidate(digest)
+            spec_digest = None
+            use_video_cache = False
+            if preview:
+                _, _, spec_digest = region_spec(
+                    project, seq, region, cache_root, preview=True
+                )
+                use_video_cache = spec_digest == digest
+            if use_video_cache:
+                for _ in video_frames(
+                    project,
+                    seq,
+                    region,
+                    cache_root,
+                    preview=True,
+                    stats=local_stats,
+                ):
+                    pass
+            else:
+                if preview and spec_digest is not None and spec_digest != digest:
+                    # The legacy frame key differs (for example a content-keyed
+                    # LUT or repaired source); drop it so the render is fresh.
+                    cache.invalidate(spec_digest)
+                cache.directory.mkdir(parents=True, exist_ok=True)
+                handle = tempfile.NamedTemporaryFile(
+                    dir=cache.directory,
+                    prefix=f".{digest}.",
+                    suffix=".zip.part",
+                    delete=False,
+                )
+                temp_zip = Path(handle.name)
+                handle.close()
+                try:
+                    render_stats: dict = {}
+                    with zipfile.ZipFile(
+                        temp_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=1
+                    ) as archive:
+                        for number, data in zip(
+                            range(region.start, region.end),
+                            video_frames(
+                                project,
+                                seq,
+                                region,
+                                cache_root,
+                                preview=preview,
+                                stats=render_stats,
+                            ),
+                            strict=True,
+                        ):
+                            archive.writestr(str(number), data)
+                    os.replace(temp_zip, cache.path(digest))
+                except BaseException:
+                    temp_zip.unlink(missing_ok=True)
+                    raise
+                local_stats = {"hits": 0, "misses": 1}
             cache.write_meta(digest, dependencies)
             lookup = cache.lookup(digest)
             if not lookup["cached"]:
@@ -2891,7 +3028,7 @@ def _run_with_cancel(
                 proc.kill()
                 raise InterruptedError("Render cancelled")
             try:
-                proc.wait(timeout=0.1)
+                proc.wait(timeout=0.005)
             except subprocess.TimeoutExpired:
                 continue
         if proc.wait():
@@ -3069,7 +3206,7 @@ def _encode_software_encoded_segment(
                 proc.kill()
                 raise InterruptedError("Render cancelled")
             try:
-                proc.wait(timeout=0.1)
+                proc.wait(timeout=0.005)
             except subprocess.TimeoutExpired:
                 continue
         if proc.wait():
@@ -3828,6 +3965,116 @@ class PreviewService:
             except OSError:
                 pass
 
+    def _supersede_active_locked(self, request_id: str) -> None:
+        for other in self._requests.values():
+            if other.state in ("queued", "running"):
+                other.cancel_event.set()
+                other.superseded_by = request_id
+                other.stale = True
+                other.current = False
+                other.stale_reason = "superseded by newer request"
+                self._events.append(
+                    {
+                        "event": "cancel_requested",
+                        "request_id": other.id,
+                        "reason": other.stale_reason,
+                        "superseded_by": request_id,
+                    }
+                )
+
+    def _demote_current_locked(self, digest: str) -> None:
+        previous = (
+            self._requests.get(self._current_id)
+            if self._current_id is not None
+            else None
+        )
+        if previous is not None and previous.current:
+            if previous.digest != digest:
+                previous.stale = True
+                previous.stale_reason = "project content changed"
+                self._events.append(
+                    {
+                        "event": "stale",
+                        "request_id": previous.id,
+                        "reason": previous.stale_reason,
+                    }
+                )
+            previous.current = False
+
+    def _complete_reused_locked(
+        self,
+        *,
+        key: str,
+        digest: str,
+        snapshot: Project,
+        sequence: str,
+        window: FrameRange,
+        preview: bool,
+        segmented: bool | None,
+        output: Path,
+        overwrite: bool,
+        source_request: PreviewRequest,
+        cancel_previous: bool,
+    ) -> dict:
+        self._counter += 1
+        new_id = f"preview-{self._counter:04d}"
+        if cancel_previous:
+            self._supersede_active_locked(new_id)
+        self._generation += 1
+        generation = self._generation
+        self._demote_current_locked(digest)
+        reused = PreviewRequest(
+            new_id,
+            key,
+            generation,
+            snapshot,
+            sequence,
+            snapshot.revision,
+            digest,
+            window,
+            bool(preview),
+            segmented,
+            self.root,
+            output,
+            None,
+            overwrite,
+        )
+        reused.state = "done"
+        reused.current = True
+        reused.stale = False
+        reused.stale_reason = None
+        reused.published_path = str(output)
+        reused.cancelled = False
+        reused.reused = True
+        reused.finished = time.perf_counter()
+        reused.started = reused.finished
+        self._requests[new_id] = reused
+        self._orders.append(new_id)
+        self._current_id = new_id
+        self._events.append(
+            {
+                "event": "reused",
+                "request_id": new_id,
+                "source_request": source_request.id,
+                "output": str(output),
+                "key": key,
+            }
+        )
+        self._events.append(
+            {
+                "event": "done",
+                "request_id": new_id,
+                "output": str(output),
+                "key": key,
+            }
+        )
+        self._condition.notify_all()
+        return {
+            **reused.summary(),
+            "reused": True,
+            "source_request": source_request.id,
+        }
+
     def submit(
         self,
         project: Project,
@@ -3862,7 +4109,7 @@ class PreviewService:
         with self._condition:
             if self._closed:
                 raise ValueError("PreviewService is closed")
-            for request in self._requests.values():
+            for request in list(self._requests.values()):
                 if request.key != key:
                     continue
                 if (
@@ -3880,14 +4127,14 @@ class PreviewService:
                     and Path(request.published_path).is_file()
                 ):
                     source = Path(request.published_path)
-                    if source.resolve() == out:
+                    if source.resolve() == out and request.revision == snapshot.revision:
                         return {
                             **request.summary(),
                             "reused": True,
                             "source_request": request.id,
                         }
-                    self._validate_output(out, overwrite)
                     if source.resolve() != out:
+                        self._validate_output(out, overwrite)
                         temp = out.with_name(
                             f".{out.name}.{uuid.uuid4().hex}.reuse"
                         )
@@ -3897,47 +4144,19 @@ class PreviewService:
                         except BaseException:
                             temp.unlink(missing_ok=True)
                             raise
-                    self._counter += 1
-                    generation = self._counter
-                    new_id = f"preview-{self._counter:04d}"
-                    reused = PreviewRequest(
-                        new_id,
-                        key,
-                        generation,
-                        snapshot,
-                        seq.id,
-                        snapshot.revision,
-                        digest,
-                        win,
-                        bool(preview),
-                        segmented,
-                        self.root,
-                        out,
-                        None,
-                        overwrite,
+                    return self._complete_reused_locked(
+                        key=key,
+                        digest=digest,
+                        snapshot=snapshot,
+                        sequence=seq.id,
+                        window=win,
+                        preview=bool(preview),
+                        segmented=segmented,
+                        output=out,
+                        overwrite=overwrite,
+                        source_request=request,
+                        cancel_previous=cancel_previous,
                     )
-                    reused.state = "done"
-                    reused.published_path = str(out)
-                    reused.cancelled = False
-                    reused.reused = True
-                    reused.finished = time.perf_counter()
-                    reused.started = reused.finished
-                    self._requests[new_id] = reused
-                    self._orders.append(new_id)
-                    self._events.append(
-                        {
-                            "event": "reused",
-                            "request_id": new_id,
-                            "source_request": request.id,
-                            "output": str(out),
-                            "key": key,
-                        }
-                    )
-                    return {
-                        **reused.summary(),
-                        "reused": True,
-                        "source_request": request.id,
-                    }
             self._validate_output(out, overwrite)
             self._counter += 1
             request_id = f"preview-{self._counter:04d}"
@@ -3961,38 +4180,8 @@ class PreviewService:
                 overwrite,
             )
             if cancel_previous:
-                for other in self._requests.values():
-                    if other.state in ("queued", "running"):
-                        other.cancel_event.set()
-                        other.superseded_by = request_id
-                        other.stale = True
-                        other.current = False
-                        other.stale_reason = "superseded by newer request"
-                        self._events.append(
-                            {
-                                "event": "cancel_requested",
-                                "request_id": other.id,
-                                "reason": other.stale_reason,
-                                "superseded_by": request_id,
-                            }
-                        )
-            previous = (
-                self._requests.get(self._current_id)
-                if self._current_id is not None
-                else None
-            )
-            if previous is not None and previous.current:
-                if previous.digest != digest:
-                    previous.stale = True
-                    previous.stale_reason = "project content changed"
-                    self._events.append(
-                        {
-                            "event": "stale",
-                            "request_id": previous.id,
-                            "reason": previous.stale_reason,
-                        }
-                    )
-                previous.current = False
+                self._supersede_active_locked(request_id)
+            self._demote_current_locked(digest)
             self._requests[request_id] = request
             self._orders.append(request_id)
             self._events.append(

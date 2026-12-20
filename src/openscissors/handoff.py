@@ -1254,10 +1254,12 @@ def _validate_manifest(manifest: Any) -> dict:
         if dep.get("files") is not None:
             if not isinstance(dep["files"], list):
                 raise ValueError(f"Dependency {dep_id} files must be a list")
-            for item in dep["files"]:
+            for index, item in enumerate(dep["files"]):
                 if not isinstance(item, dict) or "path" not in item:
                     raise ValueError(f"Dependency {dep_id} has an invalid file entry")
-                _validate_manifest_path(item["path"], field=f"{dep_id}.files")
+                _validate_manifest_path(
+                    item["path"], field=f"{dep_id}.files[{index}].path"
+                )
     licenses = manifest["licenses"]
     if not isinstance(licenses, dict) or licenses.get("format") != NOTICE_FORMAT:
         raise ValueError("Unsupported license notice format")
@@ -1311,6 +1313,12 @@ def _manifest_disclosures(manifest: dict) -> list[dict]:
     for dep in manifest.get("dependencies", []):
         check(f"dependencies[{dep.get('id')}].path", dep.get("path"))
         check(f"dependencies[{dep.get('id')}].bundle_path", dep.get("bundle_path"))
+        for index, item in enumerate(dep.get("files") or []):
+            if isinstance(item, dict):
+                check(
+                    f"dependencies[{dep.get('id')}].files[{index}].path",
+                    item.get("path"),
+                )
     check("project.file", manifest.get("project", {}).get("file"))
     check("preview.file", manifest.get("preview", {}).get("file"))
     rebuild = manifest.get("rebuild") or {}
@@ -1659,11 +1667,14 @@ def _rebuild_recipe(
     recipe_file: str | None,
     script_file: str | None,
 ) -> dict:
+    frame_count = (
+        selection.length if selection is not None else sequence.duration_frames
+    )
     outputs = [
         {
             "path": "output.mp4",
             "sequence": sequence.id,
-            "frames": sequence.duration_frames,
+            "frames": frame_count,
             "fps": str(sequence.fps),
             "width": sequence.width,
             "height": sequence.height,
@@ -1934,7 +1945,26 @@ def _assert_project_portable(project: Project) -> None:
             )
 
 
-def _publish_directory(temp_dir: Path, output: Path, *, overwrite: bool) -> None:
+def _assert_output_outside_root(output: Path, root: Path) -> None:
+    """Refuse an output path that would delete the project root on overwrite."""
+    resolved_root = Path(root).resolve()
+    resolved_output = Path(output).resolve(strict=False)
+    if resolved_output == resolved_root or resolved_root.is_relative_to(resolved_output):
+        raise ValueError(
+            "Output must not replace the project root or any ancestor directory "
+            "that contains it"
+        )
+
+
+def _publish_directory(
+    temp_dir: Path,
+    output: Path,
+    *,
+    overwrite: bool,
+    protected_root: Path | None = None,
+) -> None:
+    if protected_root is not None:
+        _assert_output_outside_root(output, protected_root)
     if output.exists():
         if not overwrite:
             raise FileExistsError(f"Output already exists: {output}")
@@ -1954,7 +1984,15 @@ def _publish_directory(temp_dir: Path, output: Path, *, overwrite: bool) -> None
         os.replace(temp_dir, output)
 
 
-def _publish_file(temp_file: Path, output: Path, *, overwrite: bool) -> None:
+def _publish_file(
+    temp_file: Path,
+    output: Path,
+    *,
+    overwrite: bool,
+    protected_root: Path | None = None,
+) -> None:
+    if protected_root is not None:
+        _assert_output_outside_root(output, protected_root)
     if output.exists():
         if not overwrite:
             raise FileExistsError(f"Output already exists: {output}")
@@ -2002,6 +2040,7 @@ def create_handoff_package(
     if not root.is_dir():
         raise FileNotFoundError(f"Project root is not a directory: {root}")
     output = Path(output)
+    _assert_output_outside_root(output, root)
     archive_format = _archive_format_for(output, archive)
     if output.exists():
         if not overwrite:
@@ -2010,8 +2049,6 @@ def create_handoff_package(
             raise IsADirectoryError(f"Output is a directory: {output}")
         if archive_format is None and output.is_file():
             raise IsADirectoryError(f"Output is not a directory: {output}")
-    if output.resolve() == root:
-        raise ValueError("Output must not replace the project root")
     seq = project.sequence(sequence)
     _validate_window(selection, seq)
     preview_window = _coerce_window(preview_window, seq)
@@ -2218,7 +2255,9 @@ def create_handoff_package(
                     archive_format=archive_format,
                     modes=modes,
                 )
-                _publish_file(archive_path, output, overwrite=overwrite)
+                _publish_file(
+                    archive_path, output, overwrite=overwrite, protected_root=root
+                )
                 archive_report = {
                     "format": report["format"],
                     "size": report["size"],
@@ -2228,7 +2267,9 @@ def create_handoff_package(
             finally:
                 shutil.rmtree(staging, ignore_errors=True)
         else:
-            _publish_directory(temp_dir, output, overwrite=overwrite)
+            _publish_directory(
+                temp_dir, output, overwrite=overwrite, protected_root=root
+            )
             temp_dir = None  # type: ignore[assignment]
         result_sha = (
             archive_report["sha256"] if archive_report else manifest_sha
@@ -2608,23 +2649,36 @@ def _resolution_expected_digest(dep: dict) -> str | None:
     return dep.get("sha256")
 
 
-def _verify_directory_dependency(target: Path, dep: dict) -> dict:
+def _verify_directory_dependency(target: Path | None, dep: dict) -> dict:
     files = dep.get("files") or []
     verified = 0
     problems: list[dict] = []
     actual_files: list[dict] = []
-    if not target.is_dir():
+    if target is None or not target.is_dir():
+        name = (
+            target.name
+            if target is not None
+            else str(dep.get("id") or "dependency")
+        )
         return {
             "ok": False,
             "type": "missing",
             "files": 0,
             "verified": 0,
-            "problems": [{"path": target.name, "reason": "missing"}],
+            "problems": [{"path": name, "reason": "missing"}],
         }
     for item in files:
-        candidate = resolve_within(target, item["path"])
+        item_path = item.get("path") if isinstance(item, dict) else None
+        if not isinstance(item_path, str) or not item_path:
+            problems.append({"path": str(item_path), "reason": "unsafe_path"})
+            continue
+        try:
+            candidate = resolve_within(target, item_path)
+        except (ValueError, OSError):
+            problems.append({"path": item_path, "reason": "unsafe_path"})
+            continue
         if not candidate.is_file():
-            problems.append({"path": item["path"], "reason": "missing"})
+            problems.append({"path": item_path, "reason": "missing"})
             continue
         actual = sha256_file(candidate)
         size = candidate.stat().st_size
@@ -2706,7 +2760,7 @@ def _check_bundled_dependencies(
         if dep.get("policy") in ("include", "freeze") and bundle_path:
             try:
                 target = resolve_within(root, bundle_path)
-            except ValueError:
+            except (ValueError, OSError):
                 blockers.append(
                     {
                         "code": "unsafe_dependency_path",
@@ -3389,8 +3443,22 @@ def preflight_handoff(
             if dep.get("policy") in ("include", "freeze") and dep.get("bundle_path") and base_dir is not None:
                 try:
                     target = resolve_within(base_dir, dep["bundle_path"])
-                except ValueError:
-                    target = None
+                except (ValueError, OSError):
+                    blockers.append(
+                        {
+                            "code": "unsafe_dependency_path",
+                            "dependency": dep_id,
+                            "message": f"Dependency {dep_id} has an unsafe bundle path",
+                        }
+                    )
+                    report.update(
+                        status="unsafe",
+                        online=False,
+                        match=False,
+                        bundle_path=dep.get("bundle_path"),
+                    )
+                    dependency_reports.append(report)
+                    continue
                 if _dependency_is_directory(dep):
                     check = _verify_directory_dependency(target, dep)
                     online = check.get("type") != "missing"
@@ -3617,39 +3685,205 @@ def preflight_handoff(
 # Checksum-aware relink and resealing
 
 
+def _atomic_copy_file(source: Path, destination: Path) -> tuple[str, int]:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with source.open("rb") as reader, tempfile.NamedTemporaryFile(
+        dir=destination.parent, delete=False
+    ) as temp:
+        temporary = Path(temp.name)
+        try:
+            shutil.copyfileobj(reader, temp, length=1024 * 1024)
+            temp.flush()
+            os.fsync(temp.fileno())
+        except BaseException:
+            temp.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return sha256_file(destination), destination.stat().st_size
+
+
+def _atomic_copy_tree(source: Path, destination: Path, files: list[dict]) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".osc-replace-", dir=destination.parent))
+    try:
+        for item in files:
+            target_rel = item["path"]
+            staged = resolve_within(staging, target_rel)
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            _atomic_copy_file(source / target_rel, staged)
+        if destination.exists() or destination.is_symlink():
+            if destination.is_symlink() or not destination.is_dir():
+                raise ValueError(
+                    f"Refusing to replace non-directory bundle path: {destination.name}"
+                )
+            backup_parent = Path(
+                tempfile.mkdtemp(prefix=".osc-replace-old-", dir=destination.parent)
+            )
+            backup = backup_parent / "old"
+            try:
+                os.replace(destination, backup)
+                try:
+                    os.replace(staging, destination)
+                except BaseException:
+                    os.replace(backup, destination)
+                    raise
+            finally:
+                shutil.rmtree(backup_parent, ignore_errors=True)
+        else:
+            os.replace(staging, destination)
+        staging = None
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+
+
+def _component_bundle_relative(dep: dict) -> str:
+    for candidate in (dep.get("bundle_path"), dep.get("path")):
+        if isinstance(candidate, str) and candidate.startswith(".osc/components/"):
+            try:
+                relative = safe_relative_path(candidate).as_posix()
+            except ValueError:
+                continue
+            if relative.startswith(".osc/components/"):
+                return relative
+    return f".osc/components/{_slug(dep['id'], 'component')}"
+
+
+def _replace_bundled_dependency(
+    target: Path,
+    dep: dict,
+    root: Path,
+    files_records: dict[str, dict],
+    *,
+    write: bool,
+    digest: str,
+    scan: dict | None = None,
+) -> str:
+    if dep.get("kind") == "component":
+        relative = _component_bundle_relative(dep)
+        tree_scan = scan if scan is not None else _scan_directory(target)
+        if write:
+            destination = resolve_within(root, relative)
+            _atomic_copy_tree(target, destination, tree_scan["files"])
+            for item in tree_scan["files"]:
+                dest_rel = f"{relative}/{item['path']}"
+                dest = resolve_within(root, dest_rel)
+                files_records[dest_rel] = _path_record(dest, dest_rel)
+        return relative
+    if target.is_dir():
+        tree_scan = scan if scan is not None else _scan_directory(target)
+        relative_root = f"dependencies/trees/{digest[:2]}/{digest}"
+        if write:
+            destination = resolve_within(root, relative_root)
+            _atomic_copy_tree(target, destination, tree_scan["files"])
+            for item in tree_scan["files"]:
+                dest_rel = f"{relative_root}/{item['path']}"
+                dest = resolve_within(root, dest_rel)
+                files_records[dest_rel] = _path_record(dest, dest_rel)
+        return relative_root
+    relative = f"dependencies/sha256/{digest[:2]}/{digest}{_safe_suffix(target)}"
+    if write:
+        destination = resolve_within(root, relative)
+        _atomic_copy_file(target, destination)
+        files_records[relative] = _path_record(destination, relative)
+    return relative
+
+
+def _is_content_addressed_bundle_path(relative: str) -> bool:
+    parts = relative.split("/")
+    if len(parts) != 4 or parts[0] != "dependencies":
+        return False
+    if parts[1] not in ("sha256", "trees"):
+        return False
+    prefix, name = parts[2], parts[3]
+    if not re.fullmatch(r"[0-9a-f]{2}", prefix):
+        return False
+    if parts[1] == "trees":
+        return bool(re.fullmatch(r"[0-9a-f]{64}", name))
+    return bool(re.fullmatch(r"[0-9a-f]{64}(\.[A-Za-z0-9]{1,10})?", name))
+
+
+def _remove_stale_bundle_paths(
+    root: Path,
+    stale_paths: list[str],
+    deps: list[dict],
+    project: Project,
+) -> None:
+    if not stale_paths:
+        return
+    referenced_deps = {
+        dep.get("bundle_path")
+        for dep in deps
+        if isinstance(dep.get("bundle_path"), str)
+    }
+    project_values = {value for _, value in _project_path_values(project)}
+    for old_path in sorted(set(stale_paths)):
+        if not isinstance(old_path, str):
+            continue
+        try:
+            relative = safe_relative_path(old_path).as_posix()
+        except ValueError:
+            continue
+        if not _is_content_addressed_bundle_path(relative):
+            continue
+        if relative in referenced_deps:
+            continue
+        if any(
+            value == relative or value.startswith(relative + "/")
+            for value in project_values
+        ):
+            continue
+        try:
+            target = resolve_within(root, relative)
+        except (ValueError, OSError):
+            continue
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        elif target.exists():
+            target.unlink()
+
+
 def _copy_dependency_bytes_for_relink(
     target: Path,
     dep: dict,
     root: Path,
     files_records: dict[str, dict],
+    *,
+    write: bool = True,
 ) -> str:
     if dep.get("kind") == "component":
-        relative = dep.get("path") or f".osc/components/{_slug(dep['id'], 'component')}"
-        if not relative.startswith(".osc/components/"):
-            relative = f".osc/components/{_slug(dep['id'], 'component')}"
+        relative = _component_bundle_relative(dep)
         scan = _scan_directory(target)
-        for item in scan["files"]:
-            source_file = target / item["path"]
-            dest_rel = f"{relative}/{item['path']}"
-            dest = resolve_within(root, dest_rel)
-            _copy_file(source_file, dest)
-            files_records[dest_rel] = _path_record(dest, dest_rel)
+        if write:
+            destination = resolve_within(root, relative)
+            _atomic_copy_tree(target, destination, scan["files"])
+            for item in scan["files"]:
+                dest_rel = f"{relative}/{item['path']}"
+                dest = resolve_within(root, dest_rel)
+                files_records[dest_rel] = _path_record(dest, dest_rel)
         return relative
     if target.is_dir():
         scan = _scan_directory(target)
         digest = scan["sha256"]
         relative_root = f"dependencies/trees/{digest[:2]}/{digest}"
-        for item in scan["files"]:
-            dest_rel = f"{relative_root}/{item['path']}"
-            dest = resolve_within(root, dest_rel)
-            _copy_file(target / item["path"], dest)
-            files_records[dest_rel] = _path_record(dest, dest_rel)
+        if write:
+            destination = resolve_within(root, relative_root)
+            _atomic_copy_tree(target, destination, scan["files"])
+            for item in scan["files"]:
+                dest_rel = f"{relative_root}/{item['path']}"
+                dest = resolve_within(root, dest_rel)
+                files_records[dest_rel] = _path_record(dest, dest_rel)
         return relative_root
     digest = sha256_file(target)
     relative = f"dependencies/sha256/{digest[:2]}/{digest}{_safe_suffix(target)}"
-    dest = resolve_within(root, relative)
-    _copy_file(target, dest)
-    files_records[relative] = _path_record(dest, relative)
+    if write:
+        destination = resolve_within(root, relative)
+        _atomic_copy_file(target, destination)
+        files_records[relative] = _path_record(destination, relative)
     return relative
 
 
@@ -3703,6 +3937,7 @@ def relink_handoff(
     replaced: list[dict] = []
     unresolved: list[dict] = []
     copied: list[dict] = []
+    stale_bundle_paths: list[str] = []
 
     for dep in deps:
         dep_id = dep["id"]
@@ -3736,7 +3971,7 @@ def relink_handoff(
         elif evaluation["match"]:
             status = "verified" if resolution["source"] == "bundle" else "relinked"
             reason = None
-        elif replace:
+        elif replace and _target_exists(target, dep):
             status = "replaced"
             action = "replaced"
             reason = None
@@ -3745,6 +3980,8 @@ def relink_handoff(
                 "include",
                 "freeze",
             )
+            old_bundle_path = dep.get("bundle_path") if bundled_artifact else None
+            scan = None
             if _dependency_is_directory(dep):
                 scan = _scan_directory(target)
                 dep["files"] = scan["files"]
@@ -3759,6 +3996,20 @@ def relink_handoff(
                 dep["sha256"] = new_digest
                 if dep.get("frozen") and dep.get("frozen_sha256") is not None:
                     dep["frozen_sha256"] = new_digest
+            if bundled_artifact:
+                new_bundle_path = _replace_bundled_dependency(
+                    target,
+                    dep,
+                    root,
+                    files_records,
+                    write=write,
+                    digest=new_digest,
+                    scan=scan,
+                )
+                dep["bundle_path"] = new_bundle_path
+                report["bundle_path"] = new_bundle_path
+                if old_bundle_path and old_bundle_path != new_bundle_path:
+                    stale_bundle_paths.append(old_bundle_path)
             replaced.append(
                 {
                     "id": dep_id,
@@ -3770,7 +4021,7 @@ def relink_handoff(
             )
             evaluation = {"match": True, "actual": new_digest, "reason": None}
         else:
-            status = "unresolved" if not target.is_file() else "changed"
+            status = "unresolved" if not _target_exists(target, dep) else "changed"
             reason = evaluation.get("reason") or "checksum_mismatch"
         actual = evaluation.get("actual")
         if status in ("verified", "relinked", "replaced"):
@@ -3783,7 +4034,7 @@ def relink_handoff(
                 if not target.is_file() and not target.is_dir():
                     raise ValueError(f"Cannot copy missing dependency {dep_id}")
                 copy_relative = _copy_dependency_bytes_for_relink(
-                    target, dep, root, files_records
+                    target, dep, root, files_records, write=write
                 )
                 dep["policy"] = "include"
                 dep["bundle_path"] = copy_relative
@@ -3945,6 +4196,7 @@ def relink_handoff(
         "schema_version": updated_project.schema_version,
     }
     manifest["revision"] = updated_project.revision
+    _remove_stale_bundle_paths(root, stale_bundle_paths, deps, updated_project)
     manifest["files"] = _bundle_files_records(root)
     _validate_manifest(manifest)
     _assert_manifest_portable(manifest, root)

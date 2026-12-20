@@ -80,11 +80,81 @@ This log records what each working session completed and what comes next.
   `tests/test_incremental_preview.py` + `tests/test_segment_reuse.py`).
   CLI/MCP wiring: `cost` query kind, opt-in `--segment-cache`/`segment_cache`
   through `media.render` (defaults unchanged), `PreviewService` cancellation
-  and stale-request isolation. Measured on the synthetic fixture: warm 720p
-  proxy seek p95 2.89 ms; changed 2 s loop p95 669.37 ms; warm title revision
-  p50 3.08×/p95 3.14× faster than full rebuild (11 of 13 segments + audio mix
-  reused). Transition boundaries crossing splits fall back to full render with
-  structured reasons. Remaining: real-media measurements and other codecs.
+  and stale-request isolation.
+- Review hardening (`d7247f2`): content-addressed identity across LUTs,
+  images/cards/fonts, video originals/proxies (`video.region_spec` and preview
+  keys), audio mixes and segments, including a content-keyed compositor LUT
+  LRU; frame metadata `sources` verification (`content_changed`/`missing_media`);
+  `seek_frame(preview=...)` cold-population consistency; `PreviewService` reuse
+  publications update `current()`/generation and supersede running work.
+  Regression tests mutate bytes while restoring size/mtime and assert both key
+  misses and changed pixels/PCM.
+- Re-measured after content keys (20 warm / 3 full samples): warm 720p proxy
+  seek p50 2.69/p95 3.12 ms (cold 577.23 ms; <250 ms target); changed 2 s loop
+  p50 612.10/p95 665.60 ms (<2 s); title revision warm p50 1530.01/p95 1550.06
+  ms vs full p50 4773.74/p95 4894.27 ms, speedup 3.12×/3.16× (13 segments, 11
+  reused, 2 encoded, cached audio mix reused). Five preview/cache suites: 30
+  passed in 18.88s. Remaining: real-media measurements and other codecs.
+
+### R3 complete (editorial tools + fresh-agent discovery proof)
+- Editorial moments, repair and typography modules plus CLI/MCP wiring
+  (`0ea780e`, `docs/EDITORIAL_TOOLS.md`, `examples/waterline_revision.py`,
+  `tests/test_editorial_{moments,repair,typography}.py`: 10 passed in 7.07s;
+  CLI/MCP surface integration included). All inspection stays optional and
+  edits commit through the shared `Store`/operations engine.
+- Fresh-agent discovery proof: a new agent using only public CLI/docs/Skills
+  (0 source lookups) took 1104 s across 45 calls with 7 corrected interface
+  errors to apply the repair (`[768,840)` feathered patch with 8-frame fades),
+  closing art replacement preserving the SVG master, and closing text
+  replacement with real coverage/fallback plus saved style and 3 aspect
+  previews (final revision 3). Full log/diff committed at
+  `docs/evidence/r3-discovery-proof.json`; artifacts under
+  `/tmp/osc-discovery-proof`.
+- Integrator export checks: rev 0 vs rev 3 pre-encode frames outside the
+  changed windows are byte-identical, decoded PCM is byte-identical
+  (6,144,000 bytes), repaired label dark pixels drop 341→0, and decoded H.264
+  frames in the same GOP as changed windows show only small lossy-prediction
+  differences (mean <1/255; reported honestly).
+- Discovery friction fixed in `4a05bdc`: `RepairRequest.span` accepts two-int
+  lists, `typography preview --aspect` accepts ratio-style colon names,
+  `save_title_style` reports `defaults_filled`, and request JSON examples plus
+  CLI conventions are documented. Remaining external: real Waterline media,
+  human usability study, real browser automation; synthetic fonts are box
+  outlines and previews are aspect/layout previews, not timeline renders.
+
+### R5 complete (native motion + external pinned Remotion validation)
+- Native scene engine, TS authoring SDK, static TSX translator, workflow fixtures and
+  pinned-Remotion compatibility completed and wired (`6efc8ef`,
+  `docs/MOTION_NATIVE.md`, `docs/REMOTION_COVERAGE.md`): anchor-pivot transform
+  parity, masks/paths/springs/easing, sequences/trim/nested clocks/audio alignment,
+  translation boundaries and frozen fallback, `native_controls()` schema v1, CLI
+  `motion scene controls`, MCP scene query action `controls`, and loopback desk
+  `/api/desk/scenes` + `/api/desk/controls` + Controls tab with digest/revision
+  conflict checks and atomic patching.
+- Verification: motion suites `41 passed, 1 skipped in 11.67s`; CLI/MCP/desk wiring
+  suites `28 passed in 9.26s`; ruff and extracted `desk.html` `node --check` clean.
+  Opt-in external pinned runtime fixture independently rerun `1 passed in 41.07s`
+  (shape IoU min 0.9481, non-text alpha mean max 1.630/255, CJK +5.17px baseline
+  offset; missing-asset/network-block failures and frozen refresh exercised).
+  Runtime/browser/font staged only at `/tmp/r5-remotion-runtime`, not shipped; A–G
+  unresolved items (real starter projects, arbitrary TSX, JS layout, marker bindings,
+  component presets, extensions/Studio/cloud, shared timeline scene UI) kept visible
+  in `docs/REMOTION_COVERAGE.md`.
+
+### R4 complete (local review desk)
+- Loopback-only browser desk on the shared live server and edit engine
+  (`desk.py`, `desk.html`, CLI `desk`, commit `dc53a73`, `docs/DESK.md`):
+  monitor/timecode/filmstrip/waveform/timeline zoom and selection, coordinate
+  mapping across proxy scaling/crop/rotation/vertical reframing, region
+  annotations with local-vs-shared visibility, candidate edits with
+  side-by-side/wipe previews, fine-tune/accept/reject and stale/conflict
+  recovery, durable human/agent handoffs, SSE replay and reconnect, two-client
+  collaboration conflict/no-overwrite plus disjoint-track rebase.
+- Tests: `tests/test_review_desk.py` (8, including R5 scene controls) + `tests/test_review_collab.py` (2);
+  coordinated live/collab/viewer/compare/desk suites 28 passed in 10.74s; Node
+  syntax/DOM-stub checks on `desk.html`; ruff clean. Remaining: real desktop
+  browser automation and visual review are not in CI; single-user local tool
+  without auth/TLS.
 
 ### R7 complete (synthetic shoot and calibration)
 - Rushes fixture/logging/selection/exclusion explanations, component-driven
@@ -503,3 +573,47 @@ This log records what each working session completed and what comes next.
   tree clean.
 - No incomplete in-repository roadmap items remain; next work is external
   validation listed in the documented limitations.
+
+### Session 2026-12-20 — Default test suite runtime under 150 seconds
+
+- Kept all 678 tests and the same single opt-in skip; reduced the default full
+  suite from `193.36s` to `134.74s` (`135.38s` wall, 75 warnings), with
+  `pytest -q` run only once at the end. Development used targeted modules only.
+- Performance work (no behavior or coverage removed):
+  - `workers.compare_renders` audio lag search now uses FFT cross-correlation
+    with the same tolerance and tie-breaking; `tests/test_workers.py` dropped
+    from ~24s to `18 passed in 2.76s`.
+  - Packaging smoke checks run their three Python subprocesses concurrently,
+    disable bytecode/thread oversubscription in the isolated environment, and
+    use deflate level 6 while preserving deterministic archives;
+    `tests/test_packaging.py`: `26 passed in 14.47s` (was ~23.8s).
+  - Queue publication takes lock-free fast paths for fresh claims, skips
+    locking paired done artifacts, and runs orphan cleanup only when the
+    incoming queue is empty; `tests/test_queue_publication.py`:
+    `5 passed in 4.67s`.
+  - Bundled component registry scans are cached by directory while local
+    registries rescan; synthetic rushes generation runs independent FFmpeg
+    synthesis jobs concurrently and reads audio metrics through PyAV;
+    `tests/test_rushes.py`: `2 passed in 2.70s` (was ~8.6s).
+  - Raw frame/audio test decoding in `test_segment_reuse.py` and
+    `test_segmented.py` uses PyAV instead of spawning FFmpeg per assertion;
+    `tests/test_segment_reuse.py`: `7 passed in 7.90s` (was 11.35s).
+  - Workflow brief generation runs independent briefs concurrently;
+    `tests/test_workflow_examples.py`: `4 passed in 8.09s` (was ~9.3s).
+  - Render/segment/pipe wait loops poll at 5 ms bounds for prompt cancellation
+    without changing encoder graph or output.
+  - `openscissors` and `openscissors.scoring` package exports are lazy
+    (PEP 562), CLI command modules import per command, and CLI startup has
+    exact-shape fast paths for `schema` and `mcp`; MCP server tool dependencies
+    are lazy proxies and the instrument index builds on demand. `import
+    openscissors` dropped from ~112 ms to ~7 ms and server import from
+    ~576 ms to ~242 ms; MCP/schema subprocess tests remain green.
+- Verification: `ruff check src tests examples` clean; final full
+  `.venv/bin/python -m pytest -q`: `678 passed, 1 skipped, 75 warnings in
+  134.74s`. Targeted post-change suites (`test_packaging`,
+  `test_portable_release`, `test_handoff`, `test_scoring_workflow`,
+  `test_workflow_examples`, `test_branches`, `test_observations`,
+  `test_progress`, `test_skills_brands`, `test_compare`, `test_tune`,
+  `test_revision_fixture`, `test_editorial_repair`,
+  `test_editorial_typography`, `test_cli`, `test_server`,
+  `test_component_surfaces`, `test_mcp_motion_scoring`) all passed.

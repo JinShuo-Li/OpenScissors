@@ -123,22 +123,37 @@ class Registry:
         dirs.extend((path, "local") for path in self.search_paths)
         return dirs
 
+    _bundled_cache: dict[Path, dict[str, RegistryEntry]] = {}
+
+    def _scan_directory(self, directory: Path, source: str) -> dict[str, RegistryEntry]:
+        entries: dict[str, RegistryEntry] = {}
+        seen: set[str] = set()
+        for manifest_path in sorted(directory.rglob("component.toml")):
+            manifest = inspect_package(manifest_path.parent)
+            if manifest.id in seen:
+                raise ValueError(f"Duplicate component ID in {directory}: {manifest.id}")
+            seen.add(manifest.id)
+            entries[manifest.id] = RegistryEntry(
+                manifest=manifest,
+                directory=manifest_path.parent.resolve(),
+                source=source,
+            )
+        return entries
+
     def _scan(self) -> dict[str, RegistryEntry]:
         entries: dict[str, RegistryEntry] = {}
         for directory, source in self._directories():
             if not directory.is_dir():
                 continue
-            seen: set[str] = set()
-            for manifest_path in sorted(directory.rglob("component.toml")):
-                manifest = inspect_package(manifest_path.parent)
-                if manifest.id in seen:
-                    raise ValueError(f"Duplicate component ID in {directory}: {manifest.id}")
-                seen.add(manifest.id)
-                entries[manifest.id] = RegistryEntry(
-                    manifest=manifest,
-                    directory=manifest_path.parent.resolve(),
-                    source=source,
-                )
+            if source == "bundled":
+                key = directory.resolve()
+                scanned = self._bundled_cache.get(key)
+                if scanned is None:
+                    scanned = self._scan_directory(directory, source)
+                    self._bundled_cache[key] = scanned
+                entries.update(scanned)
+                continue
+            entries.update(self._scan_directory(directory, source))
         return entries
 
     def entries(self) -> dict[str, RegistryEntry]:

@@ -540,6 +540,384 @@ def test_desk_http_guards_html_and_read_endpoints(desk_store):
         server.stop()
 
 
+def test_desk_scene_controls_listing_get_patch_dry_run_and_validation(desk_store):
+    import hashlib
+    from urllib.parse import quote
+
+    from openscissors.scene import builders as B
+    from openscissors.scene.schema import canonical_scene_json, dump_scene, load_scene
+
+    root = desk_store.path.parent
+    scene = B.scene(
+        "desk_controls",
+        title="Desk controls",
+        width=64,
+        height=48,
+        fps=24,
+        duration_in_frames=24,
+        background="#000000",
+        props={"title": B.prop("string", default="Hello")},
+        layers=[
+            B.rect(
+                "panel",
+                box=B.box(0.1, 0.1, 0.8, 0.8),
+                fill="#112233",
+                mask=B.mask(
+                    shape="rectangle",
+                    x=0.5,
+                    y=0.5,
+                    width=0.8,
+                    height=0.8,
+                    feather=0.02,
+                    invert=False,
+                ),
+                transform=B.transform(
+                    opacity=B.track([(0, 0, "out"), (12, 1, "linear")]),
+                    anchor_x=0.25,
+                    anchor_y=0.75,
+                ),
+            ),
+            B.path(
+                "rule",
+                "M 0 0 L 10 10",
+                box=B.box(0.2, 0.2, 0.2, 0.2),
+                fill=None,
+                stroke="#FF0000",
+                stroke_width=0.02,
+                trim_end=B.track([(0, 0, "in-out"), (8, 1, "linear")]),
+            ),
+            B.group(
+                "grouped",
+                [
+                    B.text(
+                        "label",
+                        "{title}",
+                        box=B.box(0.1, 0.4, 0.8, 0.2),
+                        font_family="DejaVu Sans",
+                        size=0.1,
+                        color="#FFFFFF",
+                    )
+                ],
+            ),
+        ],
+    )
+    scene_path = root / "scenes" / "desk.scene.json"
+    dump_scene(scene, scene_path)
+    other_path = root / "scenes" / "alpha.scene.json"
+    dump_scene(
+        B.scene(
+            "alpha",
+            width=32,
+            height=32,
+            fps=24,
+            duration_in_frames=2,
+            layers=[B.solid("alpha_bg", color="#000000")],
+        ),
+        other_path,
+    )
+    (root / "scenes" / "broken.scene.json").write_text(
+        "{not valid json", encoding="utf8"
+    )
+    digest = hashlib.sha256(
+        canonical_scene_json(scene).encode("utf8")
+    ).hexdigest()
+    original_bytes = scene_path.read_bytes()
+
+    server = _start_desk(desk_store)
+    try:
+        client = HttpClient(server.url)
+        state = client.request("/api/desk/state").json()
+        assert state["capabilities"]["scenes"] is True
+        assert state["capabilities"]["controls"] is True
+        assert state["capabilities"]["scene_controls"] is True
+        assert state["endpoints"]["scenes"] == "/api/desk/scenes"
+        assert state["endpoints"]["controls"] == "/api/desk/controls"
+
+        listed_response = client.request("/api/desk/scenes")
+        assert listed_response.status == 200
+        listed = listed_response.json()
+        assert listed["format"] == "openscissors.desk.scenes/1"
+        assert listed["protocol"] == "openscissors.desk/1"
+        assert listed["revision"] == state["revision"]
+        assert listed["digest"] == state["digest"]
+        assert listed["count"] == 3
+        by_id = {item["id"]: item for item in listed["scenes"]}
+        assert by_id["desk_controls"]["path"] == "scenes/desk.scene.json"
+        assert by_id["desk_controls"]["error"] is None
+        assert by_id["desk_controls"]["width"] == 64
+        assert by_id["alpha"]["path"] == "scenes/alpha.scene.json"
+        assert by_id["broken.scene"]["error"]
+        assert listed["folders"][""] == ["alpha", "desk_controls"]
+        assert [item["path"] for item in listed["scenes"]] == sorted(
+            item["path"] for item in listed["scenes"]
+        )
+        assert client.request("/api/desk/scenes", method="POST", body={}).status == 405
+
+        missing_query = client.request("/api/desk/controls")
+        assert missing_query.status == 400
+        assert missing_query.json()["error"]["code"] == "invalid_query"
+        unknown_query = client.request(
+            "/api/desk/controls?scene=scenes/desk.scene.json&bogus=1"
+        )
+        assert unknown_query.status == 400
+        assert unknown_query.json()["error"]["code"] == "invalid_query"
+        traversal = client.request("/api/desk/controls?scene=..%2Fescape.scene.json")
+        assert traversal.status == 403
+        assert traversal.json()["error"]["code"] == "path_escape"
+        absolute = client.request(
+            f"/api/desk/controls?scene={quote(str(scene_path.resolve()), safe='')}"
+        )
+        assert absolute.status == 403
+        assert absolute.json()["error"]["code"] == "path_escape"
+        missing = client.request("/api/desk/controls?scene=scenes/nope.scene.json")
+        assert missing.status == 404
+        assert missing.json()["error"]["code"] == "scene_not_found"
+        invalid_scene = client.request(
+            "/api/desk/controls?scene=scenes/broken.scene.json"
+        )
+        assert invalid_scene.status == 400
+        assert invalid_scene.json()["error"]["code"] == "invalid_scene"
+
+        controls_response = client.request(
+            "/api/desk/controls?scene=scenes/desk.scene.json"
+        )
+        assert controls_response.status == 200
+        controls = controls_response.json()
+        assert controls["format"] == "openscissors.desk.controls/1"
+        assert controls["protocol"] == "openscissors.desk/1"
+        assert controls["scene"] == "scenes/desk.scene.json"
+        assert controls["scene_path"] == "scenes/desk.scene.json"
+        assert controls["scene_digest"] == digest
+        assert controls["revision"] == state["revision"]
+        assert controls["digest"] == state["digest"]
+        assert controls["document"]["props"]["title"]["default"] == "Hello"
+        inventory = controls["controls"]
+        assert inventory["schema_version"] == 1
+        assert inventory["layer_paths"]["label"] == "layers[2].children[0]"
+        assert inventory["layer_paths"]["rule"] == "layers[1]"
+        assert inventory["hierarchy"][2]["id"] == "grouped"
+        assert inventory["hierarchy"][2]["children"][0]["id"] == "label"
+        assert inventory["props"]["title"]["default_editable_path"] == (
+            "props.title.default"
+        )
+        assert inventory["reusable_props"][0]["resolved"]["title"] == "Hello"
+        assert inventory["anchors"][0]["editable_paths"]["anchor_x"] == (
+            "layers[0].transform.anchor_x"
+        )
+        rule_entry = next(item for item in inventory["paths"] if item["layer_id"] == "rule")
+        assert rule_entry["editable_paths"]["d"] == "layers[1].d"
+        mask_entry = next(item for item in inventory["masks"] if item["layer_id"] == "panel")
+        assert mask_entry["editable_paths"]["feather"] == "layers[0].mask.feather"
+        assert any(
+            curve["editable_path"] == "layers[0].transform.opacity.keys[0].ease"
+            and curve["curve"]["kind"] == "out"
+            for curve in inventory["easing_curves"]
+        )
+
+        dry = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {
+                    "props.title.default": "Dry run",
+                    "layers[0].transform.anchor_x": 0.4,
+                },
+                "dry_run": True,
+                "expected_scene_digest": digest,
+            },
+        )
+        assert dry.status == 200, dry.text
+        dry_data = dry.json()
+        assert dry_data["format"] == "openscissors.desk.controls.patch/1"
+        assert dry_data["protocol"] == "openscissors.desk/1"
+        assert dry_data["scene"] == "scenes/desk.scene.json"
+        assert dry_data["changed"] is True
+        assert dry_data["dry_run"] is True
+        assert dry_data["written"] is False
+        assert dry_data["current_scene_digest"] == digest
+        assert dry_data["scene_digest"] != digest
+        assert dry_data["patches"] == {
+            "props.title.default": "Dry run",
+            "layers[0].transform.anchor_x": 0.4,
+        }
+        assert dry_data["controls"]["reusable_props"][0]["resolved"]["title"] == (
+            "Dry run"
+        )
+        assert dry_data["document"]["layers"][0]["transform"]["anchor_x"] == 0.4
+        assert scene_path.read_bytes() == original_bytes
+        assert load_scene(scene_path).props["title"].default == "Hello"
+
+        stale_revision = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {"props.title.default": "Nope"},
+                "expected_revision": state["revision"] + 1,
+            },
+        )
+        assert stale_revision.status == 409
+        assert stale_revision.json()["error"]["code"] == "revision_conflict"
+        assert stale_revision.json()["error"]["details"]["current_revision"] == (
+            state["revision"]
+        )
+        stale_digest = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {"props.title.default": "Nope"},
+                "expected_scene_digest": "0" * 64,
+            },
+        )
+        assert stale_digest.status == 409
+        assert stale_digest.json()["error"]["code"] == "scene_conflict"
+        assert stale_digest.json()["error"]["details"]["current_scene_digest"] == digest
+        stale_alias = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {"props.title.default": "Nope"},
+                "expected_digest": "0" * 64,
+            },
+        )
+        assert stale_alias.status == 409
+        assert stale_alias.json()["error"]["code"] == "scene_conflict"
+        assert scene_path.read_bytes() == original_bytes
+
+        unknown_path = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {"layers[0].missing": 1},
+            },
+        )
+        assert unknown_path.status == 400
+        assert unknown_path.json()["error"]["code"] == "invalid_patch"
+        invalid_patch = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {"layers[0].id": "label"},
+            },
+        )
+        assert invalid_patch.status == 400
+        assert invalid_patch.json()["error"]["code"] == "invalid_patch"
+        assert scene_path.read_bytes() == original_bytes
+        non_finite = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body=(
+                '{"scene":"scenes/desk.scene.json",'
+                '"patches":{"props.title.default":NaN}}'
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+        assert non_finite.status == 400
+        assert non_finite.json()["error"]["code"] == "invalid_json"
+        bad_patches = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={"scene": "scenes/desk.scene.json", "patches": []},
+        )
+        assert bad_patches.status == 400
+        assert bad_patches.json()["error"]["code"] == "invalid_request"
+        post_traversal = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "../escape.scene.json",
+                "patches": {"props.title.default": "Nope"},
+            },
+        )
+        assert post_traversal.status == 403
+        assert post_traversal.json()["error"]["code"] == "path_escape"
+        post_absolute = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": str(scene_path.resolve()),
+                "patches": {"props.title.default": "Nope"},
+            },
+        )
+        assert post_absolute.status == 403
+        assert post_absolute.json()["error"]["code"] == "path_escape"
+        assert scene_path.read_bytes() == original_bytes
+
+        applied = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {
+                    "props.title.default": "Updated",
+                    "layers[0].transform.anchor_x": 0.4,
+                    "layers[2].children[0].box.width": 0.6,
+                },
+                "expected_revision": state["revision"],
+                "expected_scene_digest": digest,
+            },
+        )
+        assert applied.status == 200, applied.text
+        applied_data = applied.json()
+        assert applied_data["changed"] is True
+        assert applied_data["written"] is True
+        assert applied_data["dry_run"] is False
+        assert applied_data["scene"] == "scenes/desk.scene.json"
+        assert applied_data["current_scene_digest"] == digest
+        assert applied_data["digest"] == state["digest"]
+        assert applied_data["controls"]["reusable_props"][0]["resolved"]["title"] == (
+            "Updated"
+        )
+        assert (
+            applied_data["controls"]["layers"][0]["transform"]["anchor_x"]["value"]
+            == 0.4
+        )
+        reloaded = load_scene(scene_path)
+        assert reloaded.props["title"].default == "Updated"
+        assert reloaded.layers[0].transform.anchor_x == 0.4
+        assert reloaded.layers[2].children[0].box.width == 0.6
+        new_digest = hashlib.sha256(
+            canonical_scene_json(reloaded).encode("utf8")
+        ).hexdigest()
+        assert applied_data["scene_digest"] == new_digest
+        assert applied_data["scene_digest"] != digest
+
+        refreshed = client.request(
+            "/api/desk/controls?scene=scenes/desk.scene.json"
+        ).json()
+        assert refreshed["scene_digest"] == new_digest
+        assert refreshed["controls"]["reusable_props"][0]["resolved"]["title"] == (
+            "Updated"
+        )
+        assert (
+            refreshed["controls"]["layers"][0]["transform"]["anchor_x"]["value"]
+            == 0.4
+        )
+        assert refreshed["document"]["layers"][2]["children"][0]["box"]["width"] == 0.6
+
+        noop = client.request(
+            "/api/desk/controls",
+            method="POST",
+            body={
+                "scene": "scenes/desk.scene.json",
+                "patches": {"props.title.default": "Updated"},
+                "expected_scene_digest": new_digest,
+            },
+        )
+        assert noop.status == 200
+        noop_data = noop.json()
+        assert noop_data["changed"] is False
+        assert noop_data["written"] is False
+        assert noop_data["scene_digest"] == new_digest
+    finally:
+        server.stop()
+
+
 def test_desk_annotations_local_share_reference_and_sse(desk_store):
     server = _start_desk(desk_store)
     try:
@@ -1364,6 +1742,16 @@ def test_desk_html_node_syntax_and_core_functions(tmp_path):
     html = html_path.read_text(encoding="utf8")
     assert "<script src" not in html
     assert "http://" not in html and "https://" not in html
+    assert 'data-tab="controls"' in html
+    assert 'id="tab-controls"' in html
+    assert 'id="controlScene"' in html
+    assert 'id="controlHierarchy"' in html
+    assert 'id="controlSections"' in html
+    assert 'id="controlProps"' in html
+    assert 'id="controlPath"' in html
+    assert 'id="controlValue"' in html
+    assert "/api/desk/scenes" in html
+    assert "/api/desk/controls" in html
     scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
     assert len(scripts) == 1
     script = scripts[0]
@@ -1485,6 +1873,19 @@ assert.equal(api.stepForPlayback(0, -1, 48, true, 0, 48), 47);
 assert.equal(api.stepForPlayback(47, 1, 48, false, 0, 48), 47);
 assert.equal(api.tickStep(1, 24), 42);
 assert.equal(api.escapeHtml("<b>&\"'"), "&lt;b&gt;&amp;&quot;&#39;");
+assert.equal(
+  JSON.stringify(api.parseControlPath("layers[1].children[0].box.width")),
+  JSON.stringify(["layers", 1, "children", 0, "box", "width"])
+);
+assert.throws(() => api.parseControlPath("layers[0]..box"));
+assert.equal(
+  api.controlValueAt({ layers: [{ box: { width: 0.5 } }] }, "layers[0].box.width"),
+  0.5
+);
+assert.equal(api.controlValueAt({ layers: [] }, "layers[2].box.width"), undefined);
+assert.equal(api.formatControlValue(0.5), "0.5");
+assert.equal(api.parseControlJson('{"a":1}').a, 1);
+assert.throws(() => api.parseControlJson("NaN"));
 assert.equal(
   JSON.stringify(api.parseOperationsJson('[{"op":"trim"}]')),
   JSON.stringify([{ op: "trim" }])

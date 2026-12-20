@@ -28,6 +28,32 @@ _FLAT_STEPS = ("C", "D", "D", "E", "E", "F", "G", "G", "A", "A", "B", "B")
 _FLAT_ALTER = (0, -1, 0, -1, 0, 0, -1, 0, -1, 0, -1, 0)
 _ARTICULATION = re.compile(r"^[a-z][a-z0-9_-]*$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_SAFE_PACKAGE_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+
+
+def validate_package_name(value: str, *, label: str = "Package base name") -> str:
+    """Require a single filename component safe to join under a package directory."""
+    if not isinstance(value, str) or not _SAFE_PACKAGE_NAME.fullmatch(value):
+        raise ValueError(f"{label} must be a single safe filename component: {value!r}")
+    return value
+
+
+def validate_package_relative_path(
+    value: str, *, label: str = "Frozen reference path"
+) -> str:
+    """Require a POSIX-style relative path without traversal or absolute forms."""
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{label} must be a non-empty relative path")
+    if any(ord(character) < 32 or character == "\x7f" for character in value):
+        raise ValueError(f"{label} contains control characters: {value!r}")
+    if "\\" in value:
+        raise ValueError(f"{label} must use '/' separators: {value!r}")
+    if value.startswith("/") or re.match(r"^[A-Za-z]:", value):
+        raise ValueError(f"{label} must be relative: {value!r}")
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError(f"{label} contains an unsafe path segment: {value!r}")
+    return value
 
 CHORD_INTERVALS: dict[str, tuple[int, ...]] = {
     "maj": (0, 4, 7),

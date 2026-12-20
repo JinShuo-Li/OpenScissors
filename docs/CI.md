@@ -55,6 +55,15 @@ external"` for the dedicated evidence job. Clean-install and FFmpeg diagnostics
 fail explicitly when required tools are absent; CI installs FFmpeg rather than
 skipping them.
 
+### Default suite runtime
+
+Keep the complete default suite under 150 seconds on the local WSL2 development
+host without dropping tests or assertions. On 2026-12-20 the suite went from
+`193.36s` to `134.74s` (`678 passed, 1 skipped, 75 warnings`) through
+production optimizations and faster test helpers; see the test-runtime session
+entry in [PROGRESS.md](PROGRESS.md). During development run targeted modules
+only; run the full `python -m pytest -q` once at the end of a task.
+
 ### Skip policy
 
 - Optional external-runtime tests call `pytest.skip()` with an actionable reason

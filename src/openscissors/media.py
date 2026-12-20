@@ -374,7 +374,7 @@ def _render_impl(
                             if cancelled and cancelled.is_set():
                                 raise InterruptedError("Render cancelled")
                             try:
-                                proc.wait(timeout=0.25)
+                                proc.wait(timeout=0.005)
                             except subprocess.TimeoutExpired:
                                 continue
                     else:

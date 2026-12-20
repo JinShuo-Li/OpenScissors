@@ -1,4 +1,5 @@
 import hashlib
+import os
 import shutil
 import subprocess
 import threading
@@ -27,6 +28,7 @@ from openscissors.media import probe, render
 from openscissors.model import Asset, Clip, Track
 from openscissors.preview import (
     SegmentCache,
+    audio_dependencies,
     default_segment_settings,
     encoded_segment_settings,
     render_delivery_reuse,
@@ -53,15 +55,28 @@ def ffmpeg(*args):
 
 
 def raw_frames(path):
-    data = ffmpeg("-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
-    return np.frombuffer(data, dtype=np.uint8).astype(np.int16)
+    import av
+
+    chunks = []
+    with av.open(str(path)) as container:
+        for frame in container.decode(video=0):
+            chunks.append(frame.to_ndarray(format="rgb24").tobytes())
+    return np.frombuffer(b"".join(chunks), dtype=np.uint8).astype(np.int16)
 
 
 def raw_audio(path, rate=48000):
-    data = ffmpeg(
-        "-i", path, "-vn", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"
-    )
-    return np.frombuffer(data, dtype=np.int16).astype(np.int32)
+    import av
+
+    chunks = []
+    with av.open(str(path)) as container:
+        stream = container.streams.audio[0]
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
+        for frame in container.decode(stream):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray().reshape(-1).tobytes())
+        for out in resampler.resample(None):
+            chunks.append(out.to_ndarray().reshape(-1).tobytes())
+    return np.frombuffer(b"".join(chunks), dtype=np.int16).astype(np.int32)
 
 
 def mean_diff(left, right):
@@ -94,6 +109,16 @@ def make_media(tmp_path, name, color, hz=440, fps="24", duration="4"):
         path,
     )
     return probe(name, path)
+
+
+def _replace_restoring_stat(path, data):
+    stat = path.stat()
+    assert len(data) == stat.st_size
+    path.write_bytes(data)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    current = path.stat()
+    assert current.st_size == stat.st_size
+    assert current.st_mtime_ns == stat.st_mtime_ns
 
 
 @pytest.fixture
@@ -1264,3 +1289,90 @@ def test_fractional_fps_nested_transition_and_ramp_reference(tmp_path):
     )
     assert ramp_warm["summary"]["reused"] == 1
     assert ramp_warm["summary"]["encoded"] == 0
+
+
+def test_audio_mix_and_segment_content_change_with_restored_mtime(tmp_path):
+    video_path = tmp_path / "video.mkv"
+    blue_video = tmp_path / "video-blue.mkv"
+    for path, color in ((video_path, "red"), (blue_video, "blue")):
+        ffmpeg(
+            "-f",
+            "lavfi",
+            "-i",
+            f"color={color}:s=64x48:r=24:d=1",
+            "-c:v",
+            "ffv1",
+            path,
+        )
+    assert video_path.stat().st_size == blue_video.stat().st_size
+    wav_a = tmp_path / "score-a.wav"
+    wav_b = tmp_path / "score-b.wav"
+    for path, hz in ((wav_a, 440), (wav_b, 880)):
+        ffmpeg(
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency={hz}:sample_rate=48000:duration=1",
+            "-c:a",
+            "pcm_s16le",
+            path,
+        )
+    assert wav_a.stat().st_size == wav_b.stat().st_size
+    project = Project(sequences=[Sequence(id="main", width=64, height=48, fps=24)])
+    project = apply(
+        project,
+        Register(asset=probe("video", video_path)),
+        Register(asset=probe("score", wav_a)),
+        AddTrack(track="V1", kind="video"),
+        AddTrack(track="A1", kind="audio"),
+        Place(
+            track="V1",
+            clip={"id": "picture", "asset": "video", "span": {"start": 0, "end": 24}},
+        ),
+        Place(
+            track="A1",
+            clip={"id": "music", "asset": "score", "span": {"start": 0, "end": 24}},
+        ),
+    )
+    first = tmp_path / "first.mp4"
+    r1 = render_delivery_reuse(project, "main", first, root=tmp_path, gop=24)
+    assert r1["mode"] == "delivery-reuse"
+    assert r1["summary"]["full_render_required"] is False
+    assert r1["audio"]["decision"] == "encode"
+    assert r1["audio"]["reused"] is False
+
+    seq = project.sequence("main")
+    window = FrameRange(start=0, end=24)
+    audio_before = audio_dependencies(project, "main", tmp_path, window=window)
+    _replace_restoring_stat(wav_a, wav_b.read_bytes())
+    audio_after = audio_dependencies(project, "main", tmp_path, window=window)
+    assert audio_after["digest"] != audio_before["digest"]
+    second = tmp_path / "second.mp4"
+    r2 = render_delivery_reuse(project, "main", second, root=tmp_path, gop=24)
+    assert r2["audio"]["decision"] == "encode"
+    assert r2["audio"]["reused"] is False
+    assert r2["audio"]["key"] != r1["audio"]["key"]
+    assert r2["summary"]["reused"] == r1["summary"]["segments"]
+    assert r2["summary"]["encoded"] == 0
+    audio_first = raw_audio(first)
+    audio_second = raw_audio(second)
+    assert audio_first.shape == audio_second.shape
+    assert mean_diff(audio_second, audio_first) > 100
+
+    _replace_restoring_stat(video_path, blue_video.read_bytes())
+    plans = reuse_plan(
+        project,
+        project,
+        tmp_path,
+        settings=encoded_segment_settings(seq, gop=24),
+    )
+    assert plans["segments"][0]["decision"] == "render"
+    assert not plans["segments"][0]["cached"]
+    third = tmp_path / "third.mp4"
+    r3 = render_delivery_reuse(project, "main", third, root=tmp_path, gop=24)
+    assert r3["summary"]["reused"] == 0
+    assert r3["summary"]["encoded"] == r3["summary"]["segments"]
+    assert all(entry["decision"] == "encoded" for entry in r3["segments"])
+    assert r3["audio"]["decision"] == "reuse"
+    assert r3["audio"]["reused"] is True
+    assert mean_diff(raw_frames(third), raw_frames(first)) > 20

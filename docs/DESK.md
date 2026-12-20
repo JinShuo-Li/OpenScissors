@@ -65,7 +65,7 @@ loop-preview video, large SMPTE timecode and frame readout, active revision
 badge and connection/collab status, transport controls, a scrubbable timeline
 with ruler, filmstrip, waveform canvas and zoomable track rows (clip bars show
 selection, lock/disabled state, protected ranges and keyframe counts), and
-tabs for annotations, candidates, handoff and collaboration.
+tabs for annotations, candidates, handoff, controls and collaboration.
 
 Transport: play/pause, step, shuttle, loop with in/out points, scrub, zoom
 tracks, and `Render preview` for the current loop range. Monitor clicks select
@@ -98,6 +98,13 @@ compare viewer. The UI shows progress, stale previews, conflicts and
 reconnect status; accept/reject/fine-tune actions send explicit
 `expected_revision` values and never overwrite silently.
 
+The Controls tab lists project-local `*.scene.json` documents, loads the native
+control inventory for the selected scene, displays the layer hierarchy plus
+anchors, transform channels, paths, masks, easing curves and reusable props, and
+lets a reviewer edit a selected control's JSON value and apply or dry-run the
+patch with validation/conflict feedback. It uses only the local desk API and
+remains usable without collaboration or external network access.
+
 ## HTTP endpoints
 
 JSON responses use the common error envelope
@@ -128,12 +135,54 @@ Desk endpoints (in addition to the inherited live endpoints):
 | `GET /api/desk/handoff` (`?sequence=&limit=&direction=`) | Append-only handoff list |
 | `GET /api/desk/handoff/{id}` | Single handoff |
 | `POST /api/desk/handoff` | Create handoff record (POST to an existing id is `405`) |
+| `GET /api/desk/scenes` | Project-local scene summaries (`openscissors.desk.scenes/1`) and folders via `SceneRegistry` under the project root |
+| `GET /api/desk/controls` (`?scene=`) | Native controls inventory (`schema_version: 1`) plus scene path, canonical `scene_digest`, scene document and project revision/digest |
+| `POST /api/desk/controls` | Validate and apply editable-path `patches` to a project-local scene (`dry_run`, `expected_revision`, `expected_scene_digest`/`expected_digest` optional) |
 
 Inherited/relayed live endpoints: `GET /api/index`, `/api/manifest`,
 `/api/media`, `/api/frame/{frame}`, `/api/thumbnail/{frame}`, `POST
 /api/render`, `GET /api/events` (SSE), `GET /api/collab/state`, `POST
 /api/collab`, and `GET /api/collab/events` (SSE). Query allow-lists apply to
-every route.
+every route. `GET /api/desk/state` exposes `capabilities.scenes`,
+`capabilities.controls`, `capabilities.scene_controls` and
+`endpoints.scenes` / `endpoints.controls`.
+
+### Native scene controls
+
+Scene endpoints are read-only or validated patch writers; they never execute
+project code, TSX or builders. Paths must be project-relative POSIX strings
+(no absolute paths, backslashes, NUL bytes or `..` segments); the resolved path
+must stay inside the project root. Escapes return `403 path_escape`, malformed
+scene values `400 invalid_scene`, missing files `404 scene_not_found`, and
+invalid scene JSON `400 invalid_scene`.
+
+- `GET /api/desk/scenes` scans `*.scene.json` recursively under the desk root
+  with `SceneRegistry`, returning deterministic sorted summaries (including
+  `error` for invalid files) and sorted folders plus `format`
+  `openscissors.desk.scenes/1`, `protocol`, `revision` and project `digest`.
+- `GET /api/desk/controls?scene=...` loads and validates the scene, returns
+  `format: openscissors.desk.controls/1`, `protocol`, `scene`/`scene_path`
+  (relative POSIX), `scene_digest` (SHA-256 of `canonical_scene_json`), the
+  active project `revision`/`digest`, `controls` (`native_controls(scene)` with
+  layers, hierarchy, layer_paths, anchors, paths, masks, easing_curves, props,
+  reusable_props, assets, canvas, metadata and scene), and `document` (the
+  canonical scene JSON object) for UI prefill.
+- `POST /api/desk/controls` accepts `{scene, patches}` with optional
+  `dry_run: bool`, `expected_revision: int`, and
+  `expected_scene_digest` (alias `expected_digest`) strings. It validates patch
+  paths/values with `load_scene` + `patch_scene_many` under a `FileLock` on
+  `<scene>.lock`; unknown paths or invalid resulting scenes return
+  `400 invalid_patch`, non-finite JSON bodies are rejected by the JSON guard
+  (`400 invalid_json`), and in-process non-finite patch values return
+  `400 invalid_value`. A stale `expected_revision` returns `409
+  revision_conflict`; a stale scene digest returns `409 scene_conflict` with
+  `details.current_scene_digest`; lock timeout returns `409 scene_locked`.
+  When changed and not `dry_run`, the scene is written atomically with
+  `dump_scene` (canonical JSON). The response (`openscissors.desk.controls.patch/1`)
+  includes `changed`, `written`, `dry_run`, `patches`, `paths`, `scene`,
+  `scene_digest` (resulting document digest, or would-be result on dry run),
+  `current_scene_digest`, active project `revision`/`digest`, updated
+  `controls` and `document`. Dry runs never modify the scene file.
 
 ### Selection and hit-testing
 
@@ -400,7 +449,7 @@ playhead, selection, shared references and stale candidate state.
 Verified on 2026-12-20 from base `6ace478` (shared working tree; integrator
 wiring and commits owned by the integrator):
 
-- Desk tests: `tests/test_review_desk.py` (7 tests) — coordinate numerics
+- Desk tests: `tests/test_review_desk.py` (8 tests) — coordinate numerics
   (proxy scaling, crop, rotation, scale, reframing, invalid inputs), real
   loopback `DeskServer` over ephemeral port (HTML/CSP/security headers, raw
   Host guard and traversal rejection, query guards, state/timeline/selection/
@@ -409,9 +458,13 @@ wiring and commits owned by the integrator):
   lifecycle using the shared edit engine (`trim`, `mix`, `captions`, `picture`
   with keyframes), preview media Range/304, stale detection, conflict and
   rebase fine-tune, reject/closed errors, SSE progress/ready and recovery
-  replay with `Last-Event-ID` precedence, CLI parser/execute wiring, and Node
-  `node --check` plus VM helper/DOM-stub assertions on extracted `desk.html`
-  JavaScript.
+  replay with `Last-Event-ID` precedence, native scene listing via
+  `GET /api/desk/scenes`, controls inventory GET, dry-run and applied
+  `POST /api/desk/controls` patches with file updates and inventory refresh,
+  traversal/absolute/unknown-path/non-finite/stale-revision/stale-digest
+  rejection, CLI parser/execute wiring, and Node `node --check` plus VM
+  helper/DOM-stub assertions on extracted `desk.html` JavaScript including the
+  Controls-tab presence and control path/value helpers.
 - Collaboration tests: `tests/test_review_collab.py` (2 tests) — two clients on
   the same clip with explicit conflict/no overwrite plus a third client on a
   disjoint track rebased through `FileCollabBroker`, log replay parity; and a
@@ -431,8 +484,21 @@ wiring and commits owned by the integrator):
 # extracted desk.html script -> node --check -> NODE_CHECK_OK
 ```
 
-The full suite was not run by this workstream; the integrator should run
-`python -m pytest -q` after wiring.
+Scene controls verification on 2026-12-20 (current working tree):
+
+```bash
+.venv/bin/python -m pytest -q tests/test_motion_parity.py \
+  tests/test_review_desk.py tests/test_motion_workflows.py tests/test_cli.py \
+  tests/test_mcp_motion_scoring.py
+# 28 passed in 9.26s
+.venv/bin/ruff check src/openscissors/desk.py src/openscissors/motion.py \
+  src/openscissors/server.py tests/test_motion_parity.py \
+  tests/test_review_desk.py tests/test_mcp_motion_scoring.py
+# All checks passed!
+# extracted desk.html script -> node --check -> NODE_CHECK_OK
+```
+
+The full suite is reserved for final integration verification (`python -m pytest -q`).
 
 ## Limitations
 
@@ -460,6 +526,12 @@ The full suite was not run by this workstream; the integrator should run
 - Waveform/filmstrip decode through the existing live pipelines (in-memory
   bounded caches); no audio-device or long-timeline performance claims are
   made here.
+- Native scene controls read and patch `*.scene.json` files outside the project
+  document and its undo history: `expected_revision` checks the active project
+  revision while `expected_scene_digest` guards the scene file itself. The
+  Controls tab shows inventory/values from the last load and does not render
+  scene frames; after an external scene change, reload controls before patching
+  to avoid a `scene_conflict`.
 
 ## CLI and packaging integration
 

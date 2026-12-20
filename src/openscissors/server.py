@@ -1,6 +1,10 @@
 """Project-bound stdio bridge. No shell, script evaluation or network listener."""
 
+from __future__ import annotations
+
 import copy
+import hashlib
+import importlib
 import json
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -13,47 +17,64 @@ from uuid import uuid4
 from filelock import FileLock
 from mcp.server.fastmcp import FastMCP
 
-from . import delivery, handoff, interchange, packaging, player, workers
-from .analysis import analyze_asset as run_analysis
-from .brands import describe_brand, list_brands
-from .components import (
-    get_component,
-    inspect_instances,
-    list_components,
-    plan_component,
-    source_handles,
-)
-from .edit import Batch, ComponentEdit, Register, UpdateAsset, apply
-from .inspection import View
-from .inspection import inspect as review
-from .library import catalog
-from .media import probe
-from .media import render as export
-from .multicam import Multicam, sync
-from .observations import query_observations, timeline_observations
-from .providers import available_providers
-from .scene import patch as scene_patch
-from .scene import remotion as scene_remotion
-from .scene import render as scene_render
-from .scene import schema as scene_schema
-from .scene.evaluate import SceneEvaluator
-from .scoring import audio_io as scoring_audio_io
-from .scoring import clock as scoring_clock
-from .scoring import exercises as scoring_exercises
-from .scoring import instruments as scoring_instruments
-from .scoring import models as scoring_models
-from .scoring import one_clock as scoring_one_clock
-from .scoring import performance as scoring_performance
-from .scoring import render as scoring_render
-from .scoring import studio as scoring_studio
-from .skills import get_skill, list_skills
-from .store import ConflictError, Store
 from .timing import FrameRange
-from .tracking import track_region
+
+
+class _LazyModule:
+    __slots__ = ("_name", "_module")
+
+    def __init__(self, name: str):
+        self._name = name
+        self._module = None
+
+    def __getattr__(self, attribute: str):
+        module = self._module
+        if module is None:
+            module = importlib.import_module(self._name, __package__)
+            self._module = module
+        return getattr(module, attribute)
+
+
+def _lazy(name: str) -> _LazyModule:
+    return _LazyModule(name)
+
+
+View = Literal["plan", "peek", "sheet", "scopes", "listen", "measure"]
+delivery = _lazy(".delivery")
+handoff = _lazy(".handoff")
+interchange = _lazy(".interchange")
+packaging = _lazy(".packaging")
+player = _lazy(".player")
+workers = _lazy(".workers")
+analysis = _lazy(".analysis")
+brands = _lazy(".brands")
+components = _lazy(".components")
+edit_ops = _lazy(".edit")
+library = _lazy(".library")
+media = _lazy(".media")
+multicam = _lazy(".multicam")
+observations = _lazy(".observations")
+providers = _lazy(".providers")
+scene_patch = _lazy(".scene.patch")
+scene_remotion = _lazy(".scene.remotion")
+scene_render = _lazy(".scene.render")
+scene_schema = _lazy(".scene.schema")
+scene_evaluate = _lazy(".scene.evaluate")
+scoring_audio_io = _lazy(".scoring.audio_io")
+scoring_clock = _lazy(".scoring.clock")
+scoring_exercises = _lazy(".scoring.exercises")
+scoring_instruments = _lazy(".scoring.instruments")
+scoring_models = _lazy(".scoring.models")
+scoring_one_clock = _lazy(".scoring.one_clock")
+scoring_performance = _lazy(".scoring.performance")
+scoring_render = _lazy(".scoring.render")
+scoring_studio = _lazy(".scoring.studio")
+skills_module = _lazy(".skills")
+tracking = _lazy(".tracking")
 
 
 def _schema(operation):
-    schema = Batch.json_schema()
+    schema = edit_ops.Batch.json_schema()
     if not operation:
         return sorted(schema["items"]["discriminator"]["mapping"])
     ref = schema["items"]["discriminator"]["mapping"].get(operation)
@@ -78,13 +99,19 @@ def _schema(operation):
     return {"$ref": ref, "$defs": defs}
 
 
-def serve(store: Store):
+def serve(store):
     app = FastMCP("OpenScissors")
     root = store.path.parent
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="openscissors")
     tasks = {}
     guard = Lock()
-    instrument_index = scoring_instruments.build_default_index()
+    instrument_index_cache = None
+
+    def instruments_index():
+        nonlocal instrument_index_cache
+        if instrument_index_cache is None:
+            instrument_index_cache = scoring_instruments.build_default_index()
+        return instrument_index_cache
 
     def local(name):
         path = (root / name).resolve()
@@ -361,10 +388,10 @@ def serve(store: Store):
             "review": ["plan", "peek", "sheet", "scopes", "listen", "measure"],
             "observations": ["word", "speech", "beat", "shot"],
             "analysis": ["speech", "beats", "onsets", "shots", "words", "speakers"],
-            "providers": available_providers(),
+            "providers": providers.available_providers(),
             "search": ["index", "image", "text"],
-            "skills": list_skills(),
-            "brands": list_brands(root),
+            "skills": skills_module.list_skills(),
+            "brands": brands.list_brands(root),
             "interchange": {
                 "formats": interchange.FORMAT_VERSION,
                 "loss_report": interchange.LOSS_REPORT_FORMAT,
@@ -427,7 +454,7 @@ def serve(store: Store):
                     "lock_choice": "openscissors.scoring.lock_choice/1",
                     "audition_inventory": "openscissors.scoring.audition_inventory/1",
                 },
-                "instruments": instrument_index.summary(),
+                "instruments": instruments_index().summary(),
                 "palette": scoring_studio.catalog(),
                 "exercises": scoring_exercises.exercise_catalog(),
                 "one_clock": {
@@ -446,18 +473,18 @@ def serve(store: Store):
             },
         }
         if component:
-            detail = get_component(component, root, include)
+            detail = components.get_component(component, root, include)
             result = {**base, **detail, "component": detail}
             if skill:
-                result["workflow_skill"] = get_skill(skill)
+                result["workflow_skill"] = skills_module.get_skill(skill)
             if brand:
-                result["brand_pack"] = describe_brand(brand, root)
+                result["brand_pack"] = brands.describe_brand(brand, root)
             return result
         if skill:
-            return {**base, "skill": get_skill(skill)}
+            return {**base, "skill": skills_module.get_skill(skill)}
         if brand:
-            return {**base, "brand": describe_brand(brand, root)}
-        return {**base, "components": list_components(root, intent=intent)}
+            return {**base, "brand": brands.describe_brand(brand, root)}
+        return {**base, "components": components.list_components(root, intent=intent)}
 
     @app.tool()
     def query(
@@ -489,7 +516,7 @@ def serve(store: Store):
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index, inspects one entry/coverage, or classifies audition candidates via options.action='auditions' and options.requested. Score action='edit_view' returns synchronized piano-roll/meter/tempo/notation/control lanes. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence. Handoff verifies or runs an offline preflight on a project-relative package via options action/target. Moments runs read-only source/timeline mapping, cut neighborhoods, region classification, selection and repair inspection via options.action. Typography lists editable objects, glyph coverage, SVG requirements, rasterizer status and saved styles via options.action."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects, reports metadata or returns native editable controls (action='controls') for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index, inspects one entry/coverage, or classifies audition candidates via options.action='auditions' and options.requested. Score action='edit_view' returns synchronized piano-roll/meter/tempo/notation/control lanes. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence. Handoff verifies or runs an offline preflight on a project-relative package via options action/target. Moments runs read-only source/timeline mapping, cut neighborhoods, region classification, selection and repair inspection via options.action. Typography lists editable objects, glyph coverage, SVG requirements, rasterizer status and saved styles via options.action."""
         project = store.load()
         opts = options or {}
         if kind == "moments":
@@ -754,26 +781,26 @@ def serve(store: Store):
                     ]
                 }
         elif kind == "catalog":
-            data = catalog(project, root, search)
+            data = library.catalog(project, root, search)
         elif kind == "sequence":
             seq = project.sequence(sequence)
             data = {"sequence": seq.model_dump(mode="json"), "orphans": seq.orphans}
         elif kind == "probe":
-            op = Register(asset=probe(opts["asset_id"], local(opts["path"])))
+            op = edit_ops.Register(asset=media.probe(opts["asset_id"], local(opts["path"])))
             data = {"operations": [op.model_dump(mode="json")]}
         elif kind == "sync":
-            data = sync(project, root, **opts)
+            data = multicam.sync(project, root, **opts)
         elif kind == "track":
-            data = track_region(project, root, sequence, **opts)
+            data = tracking.track_region(project, root, sequence, **opts)
         elif kind == "multicam":
-            ops = Multicam(sequence=sequence, **opts).edits(project)
+            ops = multicam.Multicam(sequence=sequence, **opts).edits(project)
             data = {"operations": [op.model_dump(mode="json") for op in ops]}
         elif kind == "observations":
             if opts.get("timeline"):
                 window = (
                     FrameRange.model_validate(opts["window"]) if opts.get("window") else None
                 )
-                data = timeline_observations(
+                data = observations.timeline_observations(
                     project,
                     sequence=sequence,
                     window=window,
@@ -783,7 +810,7 @@ def serve(store: Store):
                     include_stale=opts.get("include_stale", False),
                 )
             else:
-                data = query_observations(
+                data = observations.query_observations(
                     project,
                     asset=opts.get("asset"),
                     kind=opts.get("kind"),
@@ -794,26 +821,26 @@ def serve(store: Store):
             asset = options.pop("asset")
             analysis_kind = options.pop("kind")
             cache = options.pop("cache", True)
-            data = run_analysis(
+            data = analysis.analyze_asset(
                 project, root, asset, analysis_kind, cache=cache, **options
             )
         elif kind == "components":
             data = {
-                "components": list_components(
+                "components": components.list_components(
                     root,
                     search=opts.get("search", search),
                     intent=opts.get("intent"),
                 )
             }
         elif kind == "instances":
-            data = inspect_instances(
+            data = components.inspect_instances(
                 project,
                 search=opts.get("search", search),
                 instance=opts.get("instance"),
                 component=opts.get("component"),
             )
         elif kind == "handles":
-            data = source_handles(
+            data = components.source_handles(
                 project,
                 sequence=sequence,
                 search=opts.get("search", search),
@@ -837,7 +864,7 @@ def serve(store: Store):
                     "scenes": [item.model_dump(mode="json") for item in registry.scan()],
                     "folders": registry.folders(),
                 }
-            elif action in ("show", "inspect", "metadata"):
+            elif action in ("show", "inspect", "metadata", "controls"):
                 spec = opts.get("scene")
                 if not isinstance(spec, str) or not spec:
                     raise ValueError("Scene selection requires a scene path or id")
@@ -867,6 +894,18 @@ def serve(store: Store):
                         "value": scene_patch.inspect_scene(scene_obj, path_spec),
                         "effective_metadata": effective,
                     }
+                elif action == "controls":
+                    canonical = scene_schema.canonical_scene_json(scene_obj)
+                    data = {
+                        "scene": relative,
+                        "scene_path": relative,
+                        "scene_digest": hashlib.sha256(
+                            canonical.encode("utf8")
+                        ).hexdigest(),
+                        "controls": scene_patch.native_controls(scene_obj),
+                        "effective_metadata": effective,
+                        "resolved_props": resolved,
+                    }
                 else:
                     data = {
                         "scene": scene_patch.inspect_scene(scene_obj),
@@ -876,7 +915,7 @@ def serve(store: Store):
                     }
             else:
                 raise ValueError(
-                    "Scene query action must be list, folders, show, inspect or metadata"
+                    "Scene query action must be list, folders, show, inspect, metadata or controls"
                 )
         elif kind == "remotion":
             action = opts.get("action", "inventory")
@@ -1227,6 +1266,7 @@ def serve(store: Store):
                 )
         elif kind == "instruments":
             action = opts.get("action", "index")
+            instrument_index = instruments_index()
             if action in ("auditions", "audition-inventory"):
                 from .scoring.audition_inventory import classify_auditions
 
@@ -1480,6 +1520,8 @@ def serve(store: Store):
                 if expected_revision is not None:
                     current = store.load()
                     if current.revision != expected_revision:
+                        from .store import ConflictError
+
                         raise ConflictError(
                             f"Expected revision {expected_revision}, found {current.revision}"
                         )
@@ -1553,6 +1595,8 @@ def serve(store: Store):
                 if expected_revision is not None:
                     current = store.load()
                     if current.revision != expected_revision:
+                        from .store import ConflictError
+
                         raise ConflictError(
                             f"Expected revision {expected_revision}, found {current.revision}"
                         )
@@ -1628,14 +1672,16 @@ def serve(store: Store):
                 payload["reset"] = reset
             if speech_seconds is not None:
                 payload["speech_seconds"] = speech_seconds
-            edit_obj = ComponentEdit.model_validate(payload)
+            edit_obj = edit_ops.ComponentEdit.model_validate(payload)
             old = store.load()
             if expected_revision is not None and old.revision != expected_revision:
+                from .store import ConflictError
+
                 raise ConflictError(
                     f"Expected revision {expected_revision}, found {old.revision}"
                 )
             if dry_run:
-                planned = plan_component(old, root, edit_obj)
+                planned = components.plan_component(old, root, edit_obj)
                 scoped(planned.project)
                 return {
                     "revision": old.revision,
@@ -1643,7 +1689,7 @@ def serve(store: Store):
                     "changed": planned.project != old,
                     **planned.report,
                 }
-            planned = plan_component(old, root, edit_obj)
+            planned = components.plan_component(old, root, edit_obj)
             scoped(planned.project)
             project, report = store.commit_component(
                 edit_obj, expected=expected_revision
@@ -1673,15 +1719,15 @@ def serve(store: Store):
                     branch, expected=expected_revision, remove=False
                 )
                 return {"branch": branch, "revision": project.revision}
-            ops = Batch.validate_python(operations or [])
+            ops = edit_ops.Batch.validate_python(operations or [])
             old = store.branch(branch) if branch in store.branches() else store.load()
             for op in ops:
-                if isinstance(op, (Register, UpdateAsset)):
+                if isinstance(op, (edit_ops.Register, edit_ops.UpdateAsset)):
                     if op.asset.path:
                         local(op.asset.path)
                     if op.asset.proxy:
                         local(op.asset.proxy)
-            scoped(apply(old, *ops, root=root))
+            scoped(edit_ops.apply(old, *ops, root=root))
             if branch not in store.branches():
                 store.create_branch(branch, expected=expected_revision)
             project = store.branch_commit(branch, *ops, expected=expected_revision)
@@ -1689,14 +1735,14 @@ def serve(store: Store):
         if branch is not None:
             raise ValueError("Use action='branch' to edit a branch")
         old = store.load()
-        ops = Batch.validate_python(operations)
+        ops = edit_ops.Batch.validate_python(operations)
         for op in ops:
-            if isinstance(op, (Register, UpdateAsset)):
+            if isinstance(op, (edit_ops.Register, edit_ops.UpdateAsset)):
                 if op.asset.path:
                     local(op.asset.path)
                 if op.asset.proxy:
                     local(op.asset.proxy)
-        candidate = apply(old, *ops, root=root)
+        candidate = edit_ops.apply(old, *ops, root=root)
         scoped(candidate)
         project = store.commit(
             *ops, expected=old.revision if expected_revision is None else expected_revision
@@ -1751,7 +1797,7 @@ def serve(store: Store):
                 if frame is not None:
                     if isinstance(frame, bool) or not isinstance(frame, (int, float)):
                         raise ValueError("Scene diagnostic frame must be a number")
-                    with SceneEvaluator(scene_obj, props=resolved, root=root) as evaluator:
+                    with scene_evaluate.SceneEvaluator(scene_obj, props=resolved, root=root) as evaluator:
                         evaluator.validate_assets()
                         array = evaluator.frame(frame)
                         report["frame"] = {
@@ -1955,6 +2001,8 @@ def serve(store: Store):
             info["trusted"] = scene_remotion.is_trusted(project_dir, entry=entry)
             info["project_execution"] = "none"
             return info
+        from .inspection import inspect as review
+
         return review(
             store.load(),
             root,
@@ -1998,7 +2046,7 @@ def serve(store: Store):
 
             def run():
                 stats = {}
-                result = export(
+                result = media.render(
                     project,
                     sequence,
                     destination,

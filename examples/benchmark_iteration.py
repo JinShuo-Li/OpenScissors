@@ -14,7 +14,7 @@ from pathlib import Path
 from statistics import median
 
 from openscissors import Project, Sequence
-from openscissors.edit import AddTrack, Place, Register, apply
+from openscissors.edit import AddTrack, Place, apply
 from openscissors.media import probe, render
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

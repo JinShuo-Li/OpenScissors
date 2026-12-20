@@ -9,10 +9,11 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .colors import rgba
 from .effects import Grade, Picture
+from .layers import content_digest
 
 
 @lru_cache(maxsize=8)
-def _lut(path, stamp):
+def _lut(path, digest):
     size = 0
     values = []
     for line in path.read_text(encoding="utf8").splitlines():
@@ -78,7 +79,7 @@ def grade(image, g, root, exposure, saturation):
             rgb = cv2.LUT(rgb, np.uint8(table + 0.5).reshape(256, 1, 3))
     if g.lut:
         path = root / g.lut
-        rgb = np.asarray(Image.fromarray(rgb).filter(_lut(path, path.stat().st_mtime_ns)))
+        rgb = np.asarray(Image.fromarray(rgb).filter(_lut(path, content_digest(path))))
     return rgb
 
 
