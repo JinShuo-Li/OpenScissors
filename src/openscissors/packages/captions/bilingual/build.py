@@ -13,6 +13,15 @@ from fontTools.ttLib import TTCollection, TTFont
 from PIL import ImageFont
 
 from openscissors.captions import Cue, CueWord, Style
+from openscissors.component_support import (
+    is_cjk as _is_cjk,
+)
+from openscissors.component_support import (
+    own_cue as _own_cue,
+)
+from openscissors.component_support import (
+    own_style as _own_style,
+)
 from openscissors.components import InspectionHint, Proposal, TaskRequest
 from openscissors.edit import Captions
 from openscissors.timing import FrameRange
@@ -34,20 +43,8 @@ _UNITS = {
     "hz", "khz", "mhz", "ghz", "kb", "mb", "gb", "tb", "v", "w", "kw", "mah",
     "x", "°c", "°f", "degrees", "dollars", "euros",
 }
-_CJK_RANGE = (
-    (0x2E80, 0x9FFF),
-    (0xF900, 0xFAFF),
-    (0xFE30, 0xFE4F),
-    (0xFF00, 0xFFEF),
-    (0x20000, 0x2FA1F),
-)
 _FONT_SUFFIXES = {".ttf", ".otf", ".ttc", ".otc"}
 _MAX_SAMPLES = 250_000
-
-
-def _is_cjk(ch: str) -> bool:
-    code = ord(ch)
-    return any(start <= code <= end for start, end in _CJK_RANGE)
 
 
 def _needs_space(previous: str, following: str) -> bool:
@@ -1172,28 +1169,6 @@ def _unique_cue_base(prefix: str, first_key: str, used: set[str]) -> str:
     return candidate
 
 
-def _own_cue(ctx, seq_id, cue):
-    dumped = cue.model_dump(mode="json")
-    return [
-        ctx.own(
-            f"sequences/{seq_id}/cues/{cue.id}/{field}",
-            dumped[field],
-        )
-        for field in Cue.model_fields
-    ]
-
-
-def _own_style(ctx, seq_id, style):
-    dumped = style.model_dump(mode="json")
-    return [
-        ctx.own(
-            f"sequences/{seq_id}/styles/{style.name}/{field}",
-            dumped[field],
-        )
-        for field in Style.model_fields
-    ]
-
-
 def build(ctx):
     params = ctx.params
     seq = ctx.sequence
@@ -1489,9 +1464,9 @@ def build(ctx):
 
     generated = []
     for cue in generated_cues:
-        generated.extend(_own_cue(ctx, seq.id, cue))
+        generated.extend(_own_cue(ctx, cue))
     for style in styles:
-        generated.extend(_own_style(ctx, seq.id, style))
+        generated.extend(_own_style(ctx, style))
 
     operation = Captions(
         sequence=seq.id,

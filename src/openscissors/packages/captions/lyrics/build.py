@@ -5,13 +5,15 @@ import re
 
 from openscissors.captions import Cue, Style
 from openscissors.component_support import (
-    caption_style_from_tokens,
+    caption_style_with_font,
     cue_style_names,
     ensure_unique_style_name,
-    font_file_token,
     owned_cue_ids,
     owned_style_names,
 )
+from openscissors.component_support import is_cjk as _is_cjk
+from openscissors.component_support import own_cue as _own_cue
+from openscissors.component_support import own_style as _own_style
 from openscissors.components import InspectionHint, Proposal, TaskRequest
 from openscissors.edit import Captions
 from openscissors.timing import FrameRange
@@ -19,19 +21,7 @@ from openscissors.timing import FrameRange
 _SENTENCE_END = (".", "?", "!", "…", "。", "！", "？")
 _CLOSE_CHARS = set(",.;:!?%)]}»”’…。，；：！？、）】》」』")
 _OPEN_CHARS = set("([{«“‘（【《「『")
-_CJK_RANGE = (
-    (0x2E80, 0x9FFF),
-    (0xF900, 0xFAFF),
-    (0xFE30, 0xFE4F),
-    (0xFF00, 0xFFEF),
-    (0x20000, 0x2FA1F),
-)
 _SPEAKER_BREAK = re.compile(r"[,\r\n]+")
-
-
-def _is_cjk(ch: str) -> bool:
-    code = ord(ch)
-    return any(start <= code <= end for start, end in _CJK_RANGE)
 
 
 def _needs_space(previous: str, following: str) -> bool:
@@ -309,7 +299,7 @@ def _beat_spans(beats: list[int], line_count: int, beats_per_line: int):
 
 
 def _style_from_tokens(ctx, name: str) -> Style:
-    style = caption_style_from_tokens(
+    return caption_style_with_font(
         ctx,
         name,
         role="lyrics",
@@ -319,28 +309,6 @@ def _style_from_tokens(ctx, name: str) -> Style:
         size=56,
         box=False,
     )
-    font_file = font_file_token(ctx, "caption.lyrics_font_file")
-    if font_file:
-        style = Style.model_validate(
-            {**style.model_dump(mode="json"), "font_file": font_file}
-        )
-    return style
-
-
-def _own_cue(ctx, seq_id: str, cue: Cue):
-    dumped = cue.model_dump(mode="json")
-    return [
-        ctx.own(f"sequences/{seq_id}/cues/{cue.id}/{field}", dumped[field])
-        for field in Cue.model_fields
-    ]
-
-
-def _own_style(ctx, seq_id: str, style: Style):
-    dumped = style.model_dump(mode="json")
-    return [
-        ctx.own(f"sequences/{seq_id}/styles/{style.name}/{field}", dumped[field])
-        for field in Style.model_fields
-    ]
 
 
 def _analysis_assets(ctx):
@@ -630,8 +598,8 @@ def build(ctx):
     final_styles = [*base_styles, style]
     generated = []
     for cue in generated_cues:
-        generated.extend(_own_cue(ctx, seq.id, cue))
-    generated.extend(_own_style(ctx, seq.id, style))
+        generated.extend(_own_cue(ctx, cue))
+    generated.extend(_own_style(ctx, style))
     operation = Captions(
         sequence=seq.id,
         cues=tuple(final_cues),

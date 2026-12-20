@@ -1200,3 +1200,115 @@ def track_clip_centers(ctx, track, clip: Clip, region, step: int, weighting: str
         if "mask_x" in values and "mask_y" in values
     )
     return points, result
+
+
+CJK_RANGES = (
+    (0x2E80, 0x9FFF),
+    (0xF900, 0xFAFF),
+    (0xFE30, 0xFE4F),
+    (0xFF00, 0xFFEF),
+    (0x20000, 0x2FA1F),
+)
+
+
+def is_cjk(ch: str) -> bool:
+    code = ord(ch)
+    return any(start <= code <= end for start, end in CJK_RANGES)
+
+
+def caption_style_with_font(
+    ctx,
+    name: str,
+    *,
+    role: str,
+    alignment: int,
+    margin: int,
+    size: int,
+    box: bool,
+    margin_x: int = 0,
+) -> Style:
+    style = caption_style_from_tokens(
+        ctx,
+        name,
+        role=role,
+        alignment=alignment,
+        margin=margin,
+        margin_x=margin_x,
+        size=size,
+        box=box,
+    )
+    font_file = font_file_token(ctx, f"caption.{role}_font_file")
+    if font_file:
+        style = Style.model_validate(
+            {**style.model_dump(mode="json"), "font_file": font_file}
+        )
+    return style
+
+
+def fit_card_lines(
+    ctx,
+    specs,
+    box,
+    padding,
+    font_file,
+    *,
+    too_small_message: str,
+    overflow_message: str,
+):
+    seq = ctx.sequence
+    min_dim = min(seq.width, seq.height)
+    available = box[3] * seq.height - 2.0 * padding * min_dim
+    if available <= 0:
+        raise ValueError(too_small_message)
+    factor = 1.0
+    for _ in range(10):
+        adjusted = []
+        for raw, options in specs:
+            sized = dict(options)
+            sized["size"] = round(float(options.get("size", 0.06)) * factor, 6)
+            adjusted.append((raw, sized))
+        lines = add_card_lines(
+            ctx, adjusted, box=box, padding=padding, font_file=font_file
+        )
+        total = sum(
+            len(line.text.split("\n")) * line.size * min_dim * line.leading
+            for line in lines
+        )
+        if total <= available + 1e-6:
+            return lines, factor
+        ratio = available / total
+        next_factor = max(0.1, min(factor * 0.92, factor * ratio * 0.98))
+        if next_factor >= factor - 1e-4:
+            break
+        factor = next_factor
+    raise ValueError(overflow_message)
+
+
+def source_aspect(asset: Asset, seq) -> float:
+    width, height = asset.info.width, asset.info.height
+    if width and height and width > 0 and height > 0:
+        if asset.info.rotation % 180 == 90:
+            width, height = height, width
+        return width / height
+    aspect = asset.info.aspect
+    if isinstance(aspect, str) and aspect:
+        for separator in (":", "/"):
+            if separator in aspect:
+                left, _, right = aspect.partition(separator)
+                try:
+                    a, b = float(left), float(right)
+                except ValueError:
+                    break
+                if a > 0 and b > 0:
+                    return a / b
+    return seq.width / seq.height
+
+
+def box_quad(box):
+    x, y, width, height = box
+    return (
+        (round(x, 6), round(y, 6)),
+        (round(x + width, 6), round(y, 6)),
+        (round(x + width, 6), round(y + height, 6)),
+        (round(x, 6), round(y + height, 6)),
+    )

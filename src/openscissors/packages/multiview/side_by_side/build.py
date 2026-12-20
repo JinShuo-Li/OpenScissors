@@ -2,31 +2,19 @@
 
 import math
 
-from openscissors.component_support import parse_region, resolve_clips_for_ref
+from openscissors.component_support import (
+    box_quad as _quad,
+)
+from openscissors.component_support import (
+    parse_region,
+    resolve_clips_for_ref,
+)
+from openscissors.component_support import (
+    source_aspect as _source_aspect,
+)
 from openscissors.components import InspectionHint, Proposal
 from openscissors.edit import Visual
 from openscissors.effects import Shadow
-from openscissors.model import Asset
-
-
-def _source_aspect(asset: Asset, seq) -> float:
-    width, height = asset.info.width, asset.info.height
-    if width and height and width > 0 and height > 0:
-        if asset.info.rotation % 180 == 90:
-            width, height = height, width
-        return width / height
-    aspect = asset.info.aspect
-    if isinstance(aspect, str) and aspect:
-        for separator in (":", "/"):
-            if separator in aspect:
-                left, _, right = aspect.partition(separator)
-                try:
-                    a, b = float(left), float(right)
-                except ValueError:
-                    break
-                if a > 0 and b > 0:
-                    return a / b
-    return seq.width / seq.height
 
 
 def _cover_crop(
@@ -50,16 +38,6 @@ def _cover_crop(
         round(top, 6),
         round(left + width, 6),
         round(top + height, 6),
-    )
-
-
-def _quad(box):
-    x, y, width, height = box
-    return (
-        (round(x, 6), round(y, 6)),
-        (round(x + width, 6), round(y, 6)),
-        (round(x + width, 6), round(y + height, 6)),
-        (round(x, 6), round(y + height, 6)),
     )
 
 

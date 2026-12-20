@@ -1,10 +1,10 @@
 """Build a centered full-frame opening title card with fade and scale keys."""
 
 from openscissors.component_support import (
-    add_card_lines,
     asset_register_ops,
     ensure_overlay_track,
     fade_opacity_keys,
+    fit_card_lines,
     font_file_token,
     plan_overlay_clips,
     sanitize_id,
@@ -17,35 +17,17 @@ from openscissors.timing import FrameRange
 
 
 def _fit_lines(ctx, specs, box, padding, font_file):
-    seq = ctx.sequence
-    min_dim = min(seq.width, seq.height)
-    available = box[3] * seq.height - 2.0 * padding * min_dim
-    if available <= 0:
-        raise ValueError("Title card box is too small for its padding")
-    factor = 1.0
-    for _ in range(10):
-        adjusted = []
-        for raw, options in specs:
-            sized = dict(options)
-            sized["size"] = round(float(options.get("size", 0.06)) * factor, 6)
-            adjusted.append((raw, sized))
-        lines = add_card_lines(
-            ctx, adjusted, box=box, padding=padding, font_file=font_file
-        )
-        total = sum(
-            len(line.text.split("\n")) * line.size * min_dim * line.leading
-            for line in lines
-        )
-        if total <= available + 1e-6:
-            return lines, factor
-        ratio = available / total
-        next_factor = max(0.1, min(factor * 0.92, factor * ratio * 0.98))
-        if next_factor >= factor - 1e-4:
-            break
-        factor = next_factor
-    raise ValueError(
-        "Opening title text does not fit inside the card; shorten the lines or "
-        "increase the selection duration"
+    return fit_card_lines(
+        ctx,
+        specs,
+        box,
+        padding,
+        font_file,
+        too_small_message="Title card box is too small for its padding",
+        overflow_message=(
+            "Opening title text does not fit inside the card; shorten the lines or "
+            "increase the selection duration"
+        ),
     )
 
 

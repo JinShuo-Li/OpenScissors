@@ -4,14 +4,15 @@ import re
 
 from openscissors.captions import Cue, Style
 from openscissors.component_support import (
-    caption_style_from_tokens,
+    caption_style_with_font,
     cue_style_names,
     ensure_unique_style_name,
-    font_file_token,
     owned_cue_ids,
     owned_style_names,
     sanitize_id,
 )
+from openscissors.component_support import own_cue as _own_cue
+from openscissors.component_support import own_style as _own_style
 from openscissors.components import InspectionHint, Proposal, TaskRequest
 from openscissors.edit import Captions
 from openscissors.timing import FrameRange
@@ -56,7 +57,7 @@ def _resolve_labels(ctx):
 
 
 def _style_from_tokens(ctx, name: str) -> Style:
-    style = caption_style_from_tokens(
+    return caption_style_with_font(
         ctx,
         name,
         role="label",
@@ -66,12 +67,6 @@ def _style_from_tokens(ctx, name: str) -> Style:
         size=32,
         box=False,
     )
-    font_file = font_file_token(ctx, "caption.label_font_file")
-    if font_file:
-        style = Style.model_validate(
-            {**style.model_dump(mode="json"), "font_file": font_file}
-        )
-    return style
 
 
 def _overlaps_window(span: FrameRange, window: FrameRange | None) -> bool:
@@ -186,22 +181,6 @@ def _label_text(speaker: str, template: str, mapping: dict[str, str]) -> str:
     if not text:
         raise ValueError(f"Speaker label text is empty for speaker {speaker!r}")
     return text
-
-
-def _own_cue(ctx, seq_id: str, cue: Cue):
-    dumped = cue.model_dump(mode="json")
-    return [
-        ctx.own(f"sequences/{seq_id}/cues/{cue.id}/{field}", dumped[field])
-        for field in Cue.model_fields
-    ]
-
-
-def _own_style(ctx, seq_id: str, style: Style):
-    dumped = style.model_dump(mode="json")
-    return [
-        ctx.own(f"sequences/{seq_id}/styles/{style.name}/{field}", dumped[field])
-        for field in Style.model_fields
-    ]
 
 
 def _analysis_assets(ctx):
@@ -418,8 +397,8 @@ def build(ctx):
     final_cues = [*base_cues, *generated_cues]
     generated = []
     for cue in generated_cues:
-        generated.extend(_own_cue(ctx, seq.id, cue))
-    generated.extend(_own_style(ctx, seq.id, style))
+        generated.extend(_own_cue(ctx, cue))
+    generated.extend(_own_style(ctx, style))
 
     operation = Captions(
         sequence=seq.id,

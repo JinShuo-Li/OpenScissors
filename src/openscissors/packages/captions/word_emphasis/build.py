@@ -4,12 +4,12 @@ import re
 
 from openscissors.captions import Cue, Emphasis, Style
 from openscissors.component_support import (
-    caption_style_from_tokens,
+    caption_style_with_font,
     cue_style_names,
     ensure_unique_style_name,
-    font_file_token,
     owned_style_names,
 )
+from openscissors.component_support import own_style as _own_style
 from openscissors.components import InspectionHint, Proposal
 from openscissors.edit import Captions
 from openscissors.timing import FrameRange
@@ -60,7 +60,7 @@ def _resolve_keywords(ctx):
 
 
 def _style_from_tokens(ctx, name: str) -> Style:
-    style = caption_style_from_tokens(
+    return caption_style_with_font(
         ctx,
         name,
         role="emphasis",
@@ -69,12 +69,6 @@ def _style_from_tokens(ctx, name: str) -> Style:
         size=52,
         box=False,
     )
-    font_file = font_file_token(ctx, "caption.emphasis_font_file")
-    if font_file:
-        style = Style.model_validate(
-            {**style.model_dump(mode="json"), "font_file": font_file}
-        )
-    return style
 
 
 def _is_word_char(ch: str) -> bool:
@@ -147,14 +141,6 @@ def _own_cue_emphasis(ctx, seq_id: str, cue_id: str, emphasis):
     path = f"sequences/{seq_id}/cues/{cue_id}/emphasis"
     dumped = [part.model_dump(mode="json") for part in emphasis]
     return ctx.own(path, dumped)
-
-
-def _own_style(ctx, seq_id: str, style: Style):
-    dumped = style.model_dump(mode="json")
-    return [
-        ctx.own(f"sequences/{seq_id}/styles/{style.name}/{field}", dumped[field])
-        for field in Style.model_fields
-    ]
 
 
 def build(ctx):
@@ -308,7 +294,7 @@ def build(ctx):
 
     style = _style_from_tokens(ctx, style_name)
     final_styles = [*base_styles, style]
-    generated.extend(_own_style(ctx, seq.id, style))
+    generated.extend(_own_style(ctx, style))
     operations = (
         Captions(
             sequence=seq.id,
