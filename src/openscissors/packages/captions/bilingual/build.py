@@ -592,6 +592,15 @@ def _entry_sort_key(entry):
             "arial",
             "helvetica",
             "segoe",
+            "yahei",
+            "simsun",
+            "simhei",
+            "dengxian",
+            "jhenghei",
+            "meiryo",
+            "malgun",
+            "mingliu",
+            "kaiu",
         )
     ) else 1
     return (preferred, family, entry[0], entry[1])
