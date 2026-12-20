@@ -615,6 +615,41 @@ def test_manifest_rejects_non_finite_invalid_states_disclosure_and_overwrites(
         create_handoff_package(project, root, root, overwrite=True)
 
 
+def test_package_output_refuses_project_root_and_ancestors(tmp_path, media):
+    root, _ = _setup_root(tmp_path, media, name="studio/project")
+    project = Store(root / "project.osc.json").load()
+    ancestor = root.parent
+    sibling = ancestor / "sibling.txt"
+    sibling.write_text("keep me", encoding="utf8")
+    original_project = (root / "project.osc.json").read_bytes()
+    original_media = (root / "media/film.mkv").read_bytes()
+    with pytest.raises(ValueError, match="project root or any ancestor"):
+        create_handoff_package(
+            project,
+            root,
+            ancestor,
+            dependencies=_extra_deps(),
+            policies=_all_policies(),
+            preview=False,
+            overwrite=True,
+        )
+    assert (root / "project.osc.json").read_bytes() == original_project
+    assert (root / "media/film.mkv").read_bytes() == original_media
+    assert sibling.read_text(encoding="utf8") == "keep me"
+    assert not (ancestor / "handoff.json").exists()
+    with pytest.raises(ValueError, match="project root or any ancestor"):
+        create_handoff_package(
+            project,
+            root,
+            ancestor,
+            archive="zip",
+            overwrite=True,
+            preview=False,
+        )
+    assert sibling.read_text(encoding="utf8") == "keep me"
+    assert not (ancestor / "bundle.zip").exists()
+
+
 # ---------------------------------------------------------------------------
 # Policies, licenses and preview permissions
 
@@ -906,6 +941,37 @@ def test_package_archive_unicode_determinism_and_rebuild_recipe(tmp_path, media)
     assert verify_handoff(archive_path)["ok"] is True
 
 
+def test_rebuild_recipe_honors_selection(tmp_path, media):
+    root, _ = _setup_root(tmp_path, media, create_store=False)
+    Store(root / "project.osc.json").create(_short_project(root))
+    project = Store(root / "project.osc.json").load()
+    selection = FrameRange(start=1, end=4)
+    manifest = create_handoff_manifest(project, root, selection=selection)
+    assert manifest["selection"] == selection.model_dump()
+    assert manifest["rebuild"]["outputs"][0]["frames"] == selection.length == 3
+    output = tmp_path / "selection bundle"
+    result = create_handoff_package(
+        project,
+        root,
+        output,
+        selection=selection,
+        preview=False,
+    )
+    recipe = json.loads((output / "rebuild.json").read_text(encoding="utf8"))
+    assert recipe["selection"] == selection.model_dump()
+    assert recipe["outputs"][0]["frames"] == selection.length == 3
+    assert recipe["steps"][1]["command"][4] == "output.mp4"
+    assert recipe["steps"][1]["command"][-2:] == ["1", "4"]
+    assert result["manifest"]["selection"] == selection.model_dump()
+    assert result["manifest"]["rebuild"]["outputs"][0]["frames"] == 3
+    selection_payload = json.loads(
+        (output / "selection.json").read_text(encoding="utf8")
+    )
+    assert selection_payload["window"] == selection.model_dump()
+    assert verify_handoff(output)["ok"] is True
+    assert preflight_handoff(output, check_tools=False)["ok"] is True
+
+
 def test_package_verify_preflight_tamper_unexpected_and_disclosure(tmp_path, media):
     root, _ = _setup_root(tmp_path, media)
     project = Store(root / "project.osc.json").load()
@@ -972,6 +1038,92 @@ def test_package_verify_preflight_tamper_unexpected_and_disclosure(tmp_path, med
     assert preflight_report["ok"] is False
     assert any(
         blocker["code"] == "local_path_disclosure"
+        for blocker in preflight_report["blockers"]
+    )
+
+
+def test_manifest_unsafe_dependency_paths_report_blockers(tmp_path, media):
+    root, _ = _setup_root(tmp_path, media, name="unsafe studio")
+    project = Store(root / "project.osc.json").load()
+    deps = [
+        *_extra_deps(),
+        {"id": "dir:art", "kind": "external", "path": "art"},
+    ]
+    output = tmp_path / "unsafe path package"
+    create_handoff_package(
+        project,
+        root,
+        output,
+        dependencies=deps,
+        licenses=_policy_map(),
+        policies=_all_policies(),
+        preview=False,
+    )
+    manifest = json.loads((output / "handoff.json").read_text(encoding="utf8"))
+    art_dep = next(dep for dep in manifest["dependencies"] if dep["id"] == "dir:art")
+    assert art_dep["files"] and art_dep["bundle_path"].startswith("dependencies/trees/")
+
+    def tampered_copy(name, mutate):
+        copy = tmp_path / name
+        shutil.copytree(output, copy)
+        manifest_path = copy / "handoff.json"
+        data = json.loads(manifest_path.read_text(encoding="utf8"))
+        mutate(next(dep for dep in data["dependencies"] if dep["id"] == "dir:art"))
+        manifest_path.write_text(json_text(data), encoding="utf8")
+        return copy
+
+    absolute = tampered_copy(
+        "absolute nested file",
+        lambda dep: dep["files"][0].__setitem__("path", "/outside/private.txt"),
+    )
+    verify_report = verify_handoff(absolute)
+    assert verify_report["ok"] is False
+    assert any(
+        blocker["code"] == "local_path_disclosure"
+        and "files[0].path" in blocker["field"]
+        for blocker in verify_report["blockers"]
+    )
+    assert any(
+        entry["id"] == "dir:art" and entry["status"] != "verified"
+        for entry in verify_report["dependencies"]
+    )
+    preflight_report = preflight_handoff(absolute, check_tools=False)
+    assert preflight_report["ok"] is False
+    assert any(
+        blocker["code"] == "local_path_disclosure"
+        and "files[0].path" in blocker["field"]
+        for blocker in preflight_report["blockers"]
+    )
+    assert any(
+        entry["id"] == "dir:art" and entry["status"] != "verified"
+        for entry in preflight_report["dependencies"]
+    )
+
+    traversal = tampered_copy(
+        "traversal nested file",
+        lambda dep: dep["files"][0].__setitem__("path", "../escape.txt"),
+    )
+    with pytest.raises(ValueError, match="Unsafe bundle path"):
+        verify_handoff(traversal)
+    with pytest.raises(ValueError, match="Unsafe bundle path"):
+        preflight_handoff(traversal, check_tools=False)
+
+    unsafe_bundle = tampered_copy(
+        "unsafe directory bundle",
+        lambda dep: dep.__setitem__("bundle_path", "/outside/bundle/tree"),
+    )
+    verify_report = verify_handoff(unsafe_bundle)
+    assert verify_report["ok"] is False
+    assert any(
+        blocker["code"] == "unsafe_dependency_path"
+        and blocker.get("dependency") == "dir:art"
+        for blocker in verify_report["blockers"]
+    )
+    preflight_report = preflight_handoff(unsafe_bundle, check_tools=False)
+    assert preflight_report["ok"] is False
+    assert any(
+        blocker["code"] == "unsafe_dependency_path"
+        and blocker.get("dependency") == "dir:art"
         for blocker in preflight_report["blockers"]
     )
 
@@ -1228,6 +1380,96 @@ def test_relink_reference_search_copy_replace_and_manifest_only(tmp_path, media)
         check_tools=False,
     )
     assert resolved_manifest["ok"] is True
+
+
+def test_relink_replace_bundled_include_and_frozen_dependencies(tmp_path, media):
+    root, _ = _setup_root(tmp_path, media, name="bundled replace studio")
+    project = Store(root / "project.osc.json").load()
+    deps = [
+        *_extra_deps(),
+        {"id": "dir:art", "kind": "external", "path": "art"},
+    ]
+    output = tmp_path / "bundled replace bundle"
+    result = create_handoff_package(
+        project,
+        root,
+        output,
+        dependencies=deps,
+        licenses=_policy_map(),
+        policies=_all_policies(),
+        preview=False,
+    )
+    before = {dep["id"]: dep for dep in result["dependencies"]}
+    film = before["asset:film"]
+    frozen = before["frozen:score"]
+    art = before["dir:art"]
+    old_film_bundle = output / film["bundle_path"]
+    old_frozen_bundle = output / frozen["bundle_path"]
+    old_art_bundle = output / art["bundle_path"]
+    assert old_film_bundle.is_file()
+    assert old_frozen_bundle.is_file()
+    assert old_art_bundle.is_dir()
+    changed_film = tmp_path / "changed film.mkv"
+    changed_film.write_bytes(old_film_bundle.read_bytes() + b"changed-film")
+    changed_frozen = tmp_path / "changed frozen.wav"
+    changed_frozen.write_bytes(old_frozen_bundle.read_bytes() + b"changed-frozen")
+    changed_art = tmp_path / "changed art"
+    shutil.copytree(root / "art", changed_art)
+    (changed_art / "mark.svg").write_text(
+        (root / "art/mark.svg").read_text(encoding="utf8") + "<!-- changed -->\n",
+        encoding="utf8",
+    )
+    film_digest = sha256_file(changed_film)
+    frozen_digest = sha256_file(changed_frozen)
+    relinked = relink_handoff(
+        output,
+        resolve={
+            "asset:film": str(changed_film),
+            "frozen:score": str(changed_frozen),
+            "dir:art": str(changed_art),
+        },
+        replace=True,
+        require_online=True,
+    )
+    assert relinked["ok"] is True and relinked["written"] is True
+    reports = {entry["id"]: entry for entry in relinked["dependencies"]}
+    assert reports["asset:film"]["status"] == "replaced"
+    assert reports["frozen:score"]["status"] == "replaced"
+    assert reports["dir:art"]["status"] == "replaced"
+    assert {entry["id"] for entry in relinked["replaced"]} >= {
+        "asset:film",
+        "frozen:score",
+        "dir:art",
+    }
+    manifest = json.loads((output / "handoff.json").read_text(encoding="utf8"))
+    after = {dep["id"]: dep for dep in manifest["dependencies"]}
+    assert after["asset:film"]["sha256"] == film_digest
+    assert after["asset:film"]["bundle_path"] != film["bundle_path"]
+    assert (output / after["asset:film"]["bundle_path"]).read_bytes() == (
+        changed_film.read_bytes()
+    )
+    assert after["frozen:score"]["frozen_sha256"] == frozen_digest
+    assert after["frozen:score"]["sha256"] == frozen["sha256"]
+    assert after["frozen:score"]["bundle_path"] != frozen["bundle_path"]
+    assert (output / after["frozen:score"]["bundle_path"]).read_bytes() == (
+        changed_frozen.read_bytes()
+    )
+    assert after["dir:art"]["bundle_path"] != art["bundle_path"]
+    new_art_tree = output / after["dir:art"]["bundle_path"]
+    assert (new_art_tree / "mark.svg").read_text(encoding="utf8") == (
+        changed_art / "mark.svg"
+    ).read_text(encoding="utf8")
+    assert not old_film_bundle.exists()
+    assert not old_art_bundle.exists()
+    assert old_frozen_bundle.exists()
+    project_after = Store(output / "project.osc.json").load()
+    assert project_after.asset("film").path == after["asset:film"]["bundle_path"]
+    assert project_after.asset("film").info.fingerprint == film_digest
+    verified = verify_handoff(output)
+    assert verified["ok"] is True, verified["blockers"]
+    assert verified["ready"] is True, verified["blockers"]
+    preflight = preflight_handoff(output, check_tools=False)
+    assert preflight["ok"] is True, preflight["blockers"]
 
 
 # ---------------------------------------------------------------------------
