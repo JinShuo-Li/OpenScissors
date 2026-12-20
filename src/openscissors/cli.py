@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import delivery, interchange, live, motion, packaging, player, tune, workers
+from . import delivery, handoff, interchange, live, motion, packaging, player, tune, workers
 from .brands import describe_brand, list_brands
 from .captions import encode, read_cues
 from .components import (
@@ -218,6 +218,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("-p", "--project", type=Path, default=Path("project.osc.json"))
     commands = parser.add_subparsers(dest="command", required=True)
     delivery.add_commands(commands)
+    handoff.add_commands(commands)
     interchange.add_commands(commands)
     live.add_commands(commands)
     motion.add_commands(commands)
@@ -569,6 +570,8 @@ def _execute(args: argparse.Namespace) -> dict:
     match args.command:
         case "delivery":
             return delivery.execute(store, args)
+        case "handoff":
+            return handoff.execute(store, args)
         case "interchange":
             return interchange.execute(store, args)
         case "motion":

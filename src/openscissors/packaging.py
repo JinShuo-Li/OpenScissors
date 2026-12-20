@@ -60,6 +60,7 @@ REQUIRED_CORE_FILES = (
     "motion.py",
     "tune.py",
     "delivery.py",
+    "handoff.py",
     "interchange.py",
     "workers.py",
     "player.py",

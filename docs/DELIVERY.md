@@ -32,6 +32,7 @@ silently discarding data.
 | `openscissors.workers` | Frame-aligned chunk planning, persisted worker protocol, local render worker, content-addressed cache, assembly and comparison |
 | `openscissors.player` | Self-contained HTML/JS/CSS preview package and stable `OpenScissorsPlayer` API |
 | `openscissors.packaging` | Completeness checks, deterministic release bundles/archives/wheels, launchers and smoke verification |
+| `openscissors.handoff` | Portable manifest, offline preflight, checksum-aware relink, license notices, rebuild recipe, package verification and exchange loss audit ([HANDOFF.md](HANDOFF.md)) |
 
 ## NLE interchange
 
@@ -128,6 +129,11 @@ extension, and generated documents are checked by independent
 EDL/FCPXML/OTIO parsers.
 
 ## Relinkable delivery bundles
+
+Portable handoff manifests, explicit `include`/`reference`/`freeze`
+dependencies, offline preflight, checksum-aware relink, license notices,
+rebuild recipes and installed-release evidence are documented in
+[HANDOFF.md](HANDOFF.md).
 
 ### APIs and CLI
 
