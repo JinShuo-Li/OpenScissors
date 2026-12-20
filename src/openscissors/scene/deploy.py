@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 import zipfile
@@ -21,6 +22,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 import numpy as np
+from filelock import FileLock
 
 from ..timing import Record
 from .evaluate import SceneEvaluator, _is_cancelled
@@ -202,14 +204,51 @@ class ChunkAdapter(Protocol):
     def cancel(self, job_id: str) -> None: ...
 
 
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Publish a file through a same-directory temporary and atomic rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp"
+    try:
+        with temporary.open("wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink(missing_ok=True)
+    if os.name == "posix":
+        try:
+            directory = os.open(path.parent, os.O_RDONLY)
+        except OSError:
+            return
+        try:
+            os.fsync(directory)
+        except OSError:
+            pass
+        finally:
+            os.close(directory)
+
+
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    data = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf8")
+    _atomic_write_bytes(path, data)
+
+
 class DirectoryQueueAdapter:
     """Durable filesystem envelope queue with an optional inline worker runner.
 
     Envelopes are plain JSON records that a remote worker fleet can pick up.
-    ``auto_run=True`` executes each submitted job in the local worker process,
-    which makes the adapter directly useful for local distributed rendering as
-    well as a test double for remote control planes.
+    All publication uses fsynced temporary files and atomic renames, so readers
+    never observe partial JSON or an output artifact without its metadata.
+    Exclusive claims use per-job file locks; abandoned claims are recovered
+    once their lease expires or their owner process is gone. Resubmitting a job
+    with the same idempotency key reuses an in-flight or completed job, while a
+    failed or cancelled key starts a fresh attempt and a conflicting payload is
+    rejected.
     """
+
+    TERMINAL_DIRS = ("done", "failed", "cancelled")
 
     def __init__(
         self,
@@ -217,91 +256,343 @@ class DirectoryQueueAdapter:
         *,
         auto_run: bool = True,
         runner=None,
+        claim_lease_seconds: float = 300.0,
     ):
         self.root = Path(directory).resolve()
         self.auto_run = auto_run
         self.runner = runner or execute_chunk_job
-        for name in ("queue", "work", "done", "failed", "cancelled"):
+        if not isinstance(claim_lease_seconds, (int, float)) or not (
+            claim_lease_seconds > 0
+        ):
+            raise ValueError("claim_lease_seconds must be positive")
+        self.claim_lease_seconds = float(claim_lease_seconds)
+        for name in (
+            "queue",
+            "work",
+            "done",
+            "failed",
+            "cancelled",
+            "claims",
+            "locks",
+            "index",
+        ):
             (self.root / name).mkdir(parents=True, exist_ok=True)
         self._results: dict[str, dict[str, Any]] = {}
+        self._cleanup_orphans()
 
     def _envelope_path(self, job_id: str) -> Path:
         return self.root / "queue" / f"{job_id}.json"
 
+    def _claim_path(self, job_id: str) -> Path:
+        return self.root / "claims" / f"{job_id}.json"
+
+    def _job_lock(self, job_id: str) -> FileLock:
+        return FileLock(self.root / "locks" / f"job-{job_id}.lock", timeout=30.0)
+
+    def _terminal_state(self, job_id: str) -> str | None:
+        for name in self.TERMINAL_DIRS:
+            if (self.root / name / f"{job_id}.json").is_file():
+                return name
+        return None
+
     def _state(self, job_id: str) -> str:
-        if (self.root / "done" / f"{job_id}.json").is_file():
-            return "done"
-        if (self.root / "failed" / f"{job_id}.json").is_file():
-            return "failed"
-        if (self.root / "cancelled" / f"{job_id}.json").is_file():
-            return "cancelled"
-        if (self.root / "work" / job_id).exists():
+        terminal = self._terminal_state(job_id)
+        if terminal is not None:
+            return terminal
+        if self._claim_path(job_id).is_file():
             return "running"
         if self._envelope_path(job_id).is_file():
             return "queued"
+        if (self.root / "work" / job_id).exists():
+            return "running"
         return "unknown"
 
     def submit(self, job: dict[str, Any]) -> str:
-        job_id = f"job-{uuid.uuid4().hex[:16]}"
+        if not isinstance(job, dict):
+            raise ValueError("Queue jobs must be JSON objects")
         materialized = dict(job)
-        materialized.setdefault(
-            "idempotency_key",
-            hashlib.sha256(
+        existing_key = materialized.get("idempotency_key")
+        if not isinstance(existing_key, str) or not existing_key:
+            materialized["idempotency_key"] = hashlib.sha256(
                 json.dumps(job, sort_keys=True, separators=(",", ":")).encode()
-            ).hexdigest(),
-        )
-        envelope = {"job_id": job_id, "job": materialized, "status": "queued"}
-        path = self._envelope_path(job_id)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(envelope, sort_keys=True, separators=(",", ":")),
-            encoding="utf8",
-        )
-        os.replace(temporary, path)
+            ).hexdigest()
+        key = materialized["idempotency_key"]
+        key_digest = hashlib.sha256(key.encode("utf8")).hexdigest()
+        payload_digest = hashlib.sha256(
+            json.dumps(
+                {
+                    name: value
+                    for name, value in materialized.items()
+                    if name != "idempotency_key"
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+        index_path = self.root / "index" / f"{key_digest}.json"
+        with FileLock(self.root / "locks" / f"idem-{key_digest}.lock", timeout=30.0):
+            existing = None
+            if index_path.is_file():
+                try:
+                    existing = json.loads(index_path.read_text(encoding="utf8"))
+                except (OSError, json.JSONDecodeError):
+                    existing = None
+            if isinstance(existing, dict) and isinstance(existing.get("job_id"), str):
+                if existing.get("payload_sha256") != payload_digest:
+                    raise ValueError(
+                        "Idempotency key was reused with a different job payload"
+                    )
+                job_id = existing["job_id"]
+                if self._state(job_id) in ("queued", "running", "done"):
+                    if self.auto_run and self._state(job_id) == "queued":
+                        self._claim_and_run(job_id)
+                    return job_id
+            job_id = f"job-{uuid.uuid4().hex[:16]}"
+            _atomic_write_json(
+                index_path,
+                {
+                    "schema_version": 1,
+                    "idempotency_key": key,
+                    "payload_sha256": payload_digest,
+                    "job_id": job_id,
+                },
+            )
+            envelope = {"job_id": job_id, "job": materialized, "status": "queued"}
+            _atomic_write_json(self._envelope_path(job_id), envelope)
         if self.auto_run:
-            self._run(job_id, materialized)
+            self._claim_and_run(job_id)
         return job_id
 
-    def _run(self, job_id: str, job: dict[str, Any]) -> None:
-        envelope = self._envelope_path(job_id)
-        if envelope.exists():
-            envelope.unlink()
+    def _claim_job(self, job_id: str) -> dict[str, Any] | None:
+        with self._job_lock(job_id):
+            if self._terminal_state(job_id):
+                return None
+            envelope_path = self._envelope_path(job_id)
+            if not envelope_path.is_file():
+                return None
+            try:
+                envelope = json.loads(envelope_path.read_text(encoding="utf8"))
+            except FileNotFoundError:
+                return None
+            job = envelope.get("job") if isinstance(envelope, dict) else None
+            if not isinstance(job, dict):
+                job = {}
+            token = uuid.uuid4().hex
+            claim = {
+                "schema_version": 1,
+                "job_id": job_id,
+                "idempotency_key": job.get("idempotency_key"),
+                "job": job,
+                "claimed_at": time.time(),
+                "pid": os.getpid(),
+                "token": token,
+            }
+            _atomic_write_json(self._claim_path(job_id), claim)
+            envelope_path.unlink(missing_ok=True)
+            return claim
+
+    def _claim_and_run(self, job_id: str) -> None:
+        claim = self._claim_job(job_id)
+        if claim is not None:
+            self._run(job_id, claim.get("job", {}), claim.get("token"))
+            return
+        deadline = time.monotonic() + max(30.0, self.claim_lease_seconds)
+        while time.monotonic() < deadline:
+            if self._terminal_state(job_id):
+                return
+            time.sleep(0.005)
+
+    def _heartbeat(self, claim_path: Path, stop: threading.Event) -> None:
+        interval = max(0.02, self.claim_lease_seconds / 3.0)
+        while not stop.wait(interval):
+            try:
+                os.utime(claim_path, None)
+            except OSError:
+                return
+
+    def _publish_failed(self, job_id: str, job: dict[str, Any], exc: BaseException) -> None:
+        record = {
+            "job_id": job_id,
+            "index": job.get("index") if isinstance(job, dict) else None,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        with self._job_lock(job_id):
+            if self._terminal_state(job_id) is None:
+                _atomic_write_json(self.root / "failed" / f"{job_id}.json", record)
+
+    def _run(
+        self,
+        job_id: str,
+        job: dict[str, Any],
+        token: str | None = None,
+    ) -> None:
         work = self.root / "work" / job_id
         work.mkdir(parents=True, exist_ok=True)
+        claim_path = self._claim_path(job_id)
+        stop = threading.Event()
+        heartbeat = threading.Thread(
+            target=self._heartbeat, args=(claim_path, stop), daemon=True
+        )
+        heartbeat.start()
+        interrupted = False
         try:
             result = self.runner(job, work)
-            output = work / result["output_name"]
-            destination = self.root / "done" / f"{job_id}.mkv"
-            os.replace(output, destination)
-            record = {**result, "job_id": job_id}
-            (self.root / "done" / f"{job_id}.json").write_text(
-                json.dumps(record, sort_keys=True, separators=(",", ":")),
-                encoding="utf8",
-            )
-            self._results[job_id] = record
+            if not isinstance(result, dict):
+                raise ValueError("Chunk runner must return a result object")
+            output_name = result.get("output_name")
+            if (
+                not isinstance(output_name, str)
+                or not output_name
+                or Path(output_name).name != output_name
+            ):
+                raise ValueError("Chunk runner returned an unsafe output_name")
+            output = work / output_name
+            if not output.is_file():
+                raise FileNotFoundError(
+                    f"Chunk runner did not produce declared output {output_name}"
+                )
+            with self._job_lock(job_id):
+                if self._terminal_state(job_id) is not None:
+                    return
+                destination = self.root / "done" / f"{job_id}.mkv"
+                if os.name == "posix":
+                    try:
+                        with output.open("rb") as handle:
+                            os.fsync(handle.fileno())
+                    except OSError:
+                        pass
+                os.replace(output, destination)
+                record = {**result, "job_id": job_id}
+                try:
+                    _atomic_write_json(
+                        self.root / "done" / f"{job_id}.json", record
+                    )
+                except BaseException:
+                    destination.unlink(missing_ok=True)
+                    raise
+                self._results[job_id] = record
+        except (KeyboardInterrupt, SystemExit):
+            interrupted = True
+            raise
         except BaseException as exc:
-            record = {
-                "job_id": job_id,
-                "index": job.get("index"),
-                "error": f"{type(exc).__name__}: {exc}",
-            }
-            (self.root / "failed" / f"{job_id}.json").write_text(
-                json.dumps(record, sort_keys=True, separators=(",", ":")),
-                encoding="utf8",
-            )
+            self._publish_failed(job_id, job, exc)
         finally:
+            stop.set()
+            heartbeat.join(timeout=1.0)
             shutil.rmtree(work, ignore_errors=True)
+            if not interrupted:
+                with self._job_lock(job_id):
+                    claim_path.unlink(missing_ok=True)
+
+    @staticmethod
+    def _claim_is_stale(
+        claim_path: Path, claim: Any, lease_seconds: float
+    ) -> bool:
+        try:
+            age = time.time() - claim_path.stat().st_mtime
+        except OSError:
+            return False
+        if age > lease_seconds:
+            return True
+        pid = claim.get("pid") if isinstance(claim, dict) else None
+        if isinstance(pid, int) and os.name == "posix" and pid != os.getpid():
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            except PermissionError:
+                return False
+            except OSError:
+                return False
+        return False
+
+    def _recover_stale_claims(self) -> list[str]:
+        reclaimed: list[str] = []
+        for claim_path in sorted((self.root / "claims").glob("*.json")):
+            job_id = claim_path.stem
+            with self._job_lock(job_id):
+                if not claim_path.is_file():
+                    continue
+                try:
+                    claim = json.loads(claim_path.read_text(encoding="utf8"))
+                except (OSError, json.JSONDecodeError):
+                    claim = None
+                if self._terminal_state(job_id) is not None:
+                    claim_path.unlink(missing_ok=True)
+                    shutil.rmtree(self.root / "work" / job_id, ignore_errors=True)
+                    continue
+                if not self._claim_is_stale(
+                    claim_path, claim, self.claim_lease_seconds
+                ):
+                    continue
+                envelope_path = self._envelope_path(job_id)
+                if isinstance(claim, dict) and isinstance(claim.get("job"), dict):
+                    if not envelope_path.exists():
+                        _atomic_write_json(
+                            envelope_path,
+                            {
+                                "job_id": job_id,
+                                "job": claim["job"],
+                                "status": "queued",
+                                "recovered": True,
+                            },
+                        )
+                claim_path.unlink(missing_ok=True)
+                shutil.rmtree(self.root / "work" / job_id, ignore_errors=True)
+                reclaimed.append(job_id)
+        return reclaimed
+
+    def _cleanup_orphans(self) -> list[str]:
+        removed: list[str] = []
+        done_dir = self.root / "done"
+        for artifact in sorted(done_dir.glob("*.mkv")):
+            job_id = artifact.stem
+            with self._job_lock(job_id):
+                if not artifact.exists():
+                    continue
+                if not (done_dir / f"{job_id}.json").is_file():
+                    artifact.unlink(missing_ok=True)
+                    removed.append(job_id)
+        for record in sorted(done_dir.glob("*.json")):
+            job_id = record.stem
+            with self._job_lock(job_id):
+                if not record.exists():
+                    continue
+                if not (done_dir / f"{job_id}.mkv").is_file():
+                    record.unlink(missing_ok=True)
+                    if job_id not in removed:
+                        removed.append(job_id)
+        work_dir = self.root / "work"
+        for work in sorted(work_dir.iterdir()):
+            if not work.is_dir():
+                continue
+            job_id = work.name
+            with self._job_lock(job_id):
+                if not (
+                    self._claim_path(job_id).is_file()
+                    or self._envelope_path(job_id).is_file()
+                ):
+                    shutil.rmtree(work, ignore_errors=True)
+        return removed
+
+    def recover(self) -> dict[str, Any]:
+        """Reclaim abandoned claims and remove orphaned outputs or work dirs."""
+        reclaimed = self._recover_stale_claims()
+        orphans = self._cleanup_orphans()
+        return {"reclaimed": reclaimed, "orphans_removed": orphans}
 
     def drain_once(self) -> str | None:
         """Process the oldest queued envelope; returns its job id or None."""
-        queue = sorted((self.root / "queue").glob("*.json"))
-        if not queue:
-            return None
-        path = queue[0]
-        envelope = json.loads(path.read_text(encoding="utf8"))
-        job_id = envelope["job_id"]
-        self._run(job_id, envelope["job"])
-        return job_id
+        self._recover_stale_claims()
+        self._cleanup_orphans()
+        for path in sorted((self.root / "queue").glob("*.json")):
+            job_id = path.stem
+            claim = self._claim_job(job_id)
+            if claim is None:
+                continue
+            self._run(job_id, claim.get("job", {}), claim.get("token"))
+            return job_id
+        return None
 
     def drain_all(self) -> int:
         count = 0
@@ -313,12 +604,13 @@ class DirectoryQueueAdapter:
         return self._state(job_id)
 
     def result(self, job_id: str) -> dict[str, Any] | None:
-        path = self.root / "done" / f"{job_id}.json"
-        if path.is_file():
-            return json.loads(path.read_text(encoding="utf8"))
-        path = self.root / "failed" / f"{job_id}.json"
-        if path.is_file():
-            return json.loads(path.read_text(encoding="utf8"))
+        for name in ("done", "failed"):
+            path = self.root / name / f"{job_id}.json"
+            if path.is_file():
+                try:
+                    return json.loads(path.read_text(encoding="utf8"))
+                except FileNotFoundError:
+                    continue
         return None
 
     def fetch(self, job_id: str, destination: Path) -> Path:
@@ -327,21 +619,23 @@ class DirectoryQueueAdapter:
             raise FileNotFoundError(f"Chunk job {job_id} has no completed output")
         destination = Path(destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, destination)
+        temporary = destination.parent / f".{destination.name}.{uuid.uuid4().hex}.tmp"
+        try:
+            shutil.copyfile(source, temporary)
+            os.replace(temporary, destination)
+        finally:
+            temporary.unlink(missing_ok=True)
         return destination
 
     def cancel(self, job_id: str) -> None:
-        if self.poll(job_id) in ("done", "failed", "cancelled"):
-            return
-        envelope = self._envelope_path(job_id)
-        if envelope.is_file():
-            target = self.root / "cancelled" / f"{job_id}.json"
-            os.replace(envelope, target)
-        else:
-            (self.root / "cancelled" / f"{job_id}.json").write_text(
-                json.dumps({"job_id": job_id, "status": "cancelled"}),
-                encoding="utf8",
+        with self._job_lock(job_id):
+            if self._terminal_state(job_id) is not None:
+                return
+            _atomic_write_json(
+                self.root / "cancelled" / f"{job_id}.json",
+                {"job_id": job_id, "status": "cancelled"},
             )
+            self._envelope_path(job_id).unlink(missing_ok=True)
 
 
 class HttpQueueError(RuntimeError):
