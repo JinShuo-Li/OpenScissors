@@ -76,6 +76,40 @@ This log records what each working session completed and what comes next.
   reused). Transition boundaries crossing splits fall back to full render with
   structured reasons. Remaining: real-media measurements and other codecs.
 
+### R5 complete (native motion + external pinned Remotion validation)
+- Native scene engine, TS authoring SDK, static TSX translator, workflow fixtures and
+  pinned-Remotion compatibility completed and wired (`6efc8ef`,
+  `docs/MOTION_NATIVE.md`, `docs/REMOTION_COVERAGE.md`): anchor-pivot transform
+  parity, masks/paths/springs/easing, sequences/trim/nested clocks/audio alignment,
+  translation boundaries and frozen fallback, `native_controls()` schema v1, CLI
+  `motion scene controls`, MCP scene query action `controls`, and loopback desk
+  `/api/desk/scenes` + `/api/desk/controls` + Controls tab with digest/revision
+  conflict checks and atomic patching.
+- Verification: motion suites `41 passed, 1 skipped in 11.67s`; CLI/MCP/desk wiring
+  suites `28 passed in 9.26s`; ruff and extracted `desk.html` `node --check` clean.
+  Opt-in external pinned runtime fixture independently rerun `1 passed in 41.07s`
+  (shape IoU min 0.9481, non-text alpha mean max 1.630/255, CJK +5.17px baseline
+  offset; missing-asset/network-block failures and frozen refresh exercised).
+  Runtime/browser/font staged only at `/tmp/r5-remotion-runtime`, not shipped; A–G
+  unresolved items (real starter projects, arbitrary TSX, JS layout, marker bindings,
+  component presets, extensions/Studio/cloud, shared timeline scene UI) kept visible
+  in `docs/REMOTION_COVERAGE.md`.
+
+### R4 complete (local review desk)
+- Loopback-only browser desk on the shared live server and edit engine
+  (`desk.py`, `desk.html`, CLI `desk`, commit `dc53a73`, `docs/DESK.md`):
+  monitor/timecode/filmstrip/waveform/timeline zoom and selection, coordinate
+  mapping across proxy scaling/crop/rotation/vertical reframing, region
+  annotations with local-vs-shared visibility, candidate edits with
+  side-by-side/wipe previews, fine-tune/accept/reject and stale/conflict
+  recovery, durable human/agent handoffs, SSE replay and reconnect, two-client
+  collaboration conflict/no-overwrite plus disjoint-track rebase.
+- Tests: `tests/test_review_desk.py` (8, including R5 scene controls) + `tests/test_review_collab.py` (2);
+  coordinated live/collab/viewer/compare/desk suites 28 passed in 10.74s; Node
+  syntax/DOM-stub checks on `desk.html`; ruff clean. Remaining: real desktop
+  browser automation and visual review are not in CI; single-user local tool
+  without auth/TLS.
+
 ### R7 complete (synthetic shoot and calibration)
 - Rushes fixture/logging/selection/exclusion explanations, component-driven
   first cut vs reference evaluation, scripted revision, vote-file protocol;
