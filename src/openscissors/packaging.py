@@ -31,6 +31,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from ._common import sha256_file as _sha256_file
 from ._worker_paths import safe_relative_path
 
 RELEASE_FORMAT = "openscissors.release/1"
@@ -171,14 +172,6 @@ LAUNCHER_WINDOWS = (
 
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _resolve_package_root(source: Path | str | None = None) -> Path:

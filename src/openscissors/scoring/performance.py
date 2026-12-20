@@ -15,6 +15,8 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
+from .._common import clamp as _clamp
+from .._common import round_half_up as _round_half_up
 from ..model import Id
 from ..timing import Rational, Record
 from .models import (
@@ -32,10 +34,6 @@ from .models import (
 
 _TIMING_RESOLUTION = 1000
 _DEFAULT_LEVEL = 0.58
-
-
-def _clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
 
 
 def seed_unit(seed: int, *parts: str) -> float:
@@ -696,12 +694,6 @@ def apply_groove(
                 )
     ordered = tuple(sorted(result.values(), key=lambda item: item.note_id))
     return performance.model_copy(update={"notes": ordered})
-
-
-def _round_half_up(value: Fraction) -> int:
-    floor = value.numerator // value.denominator
-    remainder = value - floor
-    return floor + 1 if remainder >= Fraction(1, 2) else floor
 
 
 def quantize_performance(

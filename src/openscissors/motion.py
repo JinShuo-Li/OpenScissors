@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from pydantic import TypeAdapter
 
+from ._common import reject_json_constant as _reject_constant
 from .edit import AddTrack, Place, Register, UpdateAsset, _change, apply
 from .media import probe
 from .model import Id, MotionSource
@@ -185,10 +186,6 @@ def _jsonable(value):
     if isinstance(value, (list, tuple)):
         return [_jsonable(item) for item in value]
     return value
-
-
-def _reject_constant(token):
-    raise ValueError(f"Non-finite JSON value is not allowed: {token}")
 
 
 def _load_json_object(path: Path | None, *, label: str = "props") -> dict:

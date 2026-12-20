@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from openscissors._common import clamp as _clamp
 from openscissors.component_support import (
     decode_clip_frames,
     parse_region,
@@ -15,10 +16,6 @@ from openscissors.edit import Visual
 from openscissors.effects import Grade, Mask
 
 _EPS = 1e-9
-
-
-def _clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
 
 
 def _parse_analysis(value) -> dict:

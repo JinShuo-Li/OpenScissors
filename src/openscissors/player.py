@@ -11,7 +11,6 @@ performed before embedding.
 
 from __future__ import annotations
 
-import hashlib
 import html
 import json
 import math
@@ -23,6 +22,8 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+from ._common import clamp as _clamp
+from ._common import sha256_file as _sha256_file
 from .model import Marker, Project
 
 PLAYER_FORMAT = "openscissors.player/1"
@@ -66,10 +67,6 @@ def _fraction(value: Any, label: str = "value") -> Fraction:
         return Fraction(value)
     except (ValueError, ZeroDivisionError) as exc:
         raise ValueError(f"Invalid {label}") from exc
-
-
-def _clamp(value: int, low: int, high: int) -> int:
-    return max(low, min(high, value))
 
 
 def _normalize_markers(
@@ -393,14 +390,6 @@ def _generate_thumbnails(
             }
         )
     return thumbnails
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _html_safe_json(data: Any) -> str:

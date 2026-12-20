@@ -25,6 +25,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 from filelock import FileLock
 
+from .._common import sha256_file as _sha256_file
 from ..timing import Record
 from .evaluate import SceneEvaluator, _is_cancelled
 from .render import _check_output, _install, _progress, _wait_process, render_audio
@@ -72,14 +73,6 @@ class ChunkResult(Record):
     sha256: str
     attempts: int = 1
     error: str | None = None
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _render_chunk_files(

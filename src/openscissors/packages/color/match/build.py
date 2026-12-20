@@ -5,6 +5,7 @@ from contextlib import ExitStack
 
 import numpy as np
 
+from openscissors._common import clamp as _clamp
 from openscissors.components import InspectionHint, Proposal
 from openscissors.edit import Visual, _change
 from openscissors.layers import rasterize
@@ -13,10 +14,6 @@ from openscissors.video import Reader, source_frame
 
 _LUMA = np.array([0.299, 0.587, 0.114], dtype=np.float64)
 _MAX_SAMPLES = 250_000
-
-
-def _clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
 
 
 def _round(value: float) -> float:

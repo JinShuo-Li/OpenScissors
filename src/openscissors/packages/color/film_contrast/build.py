@@ -1,15 +1,12 @@
 """Compose a filmic S-curve with existing clip grade curves."""
 
+from openscissors._common import clamp as _clamp
 from openscissors.component_support import resolve_clips_for_ref
 from openscissors.components import InspectionHint, Proposal
 from openscissors.edit import Visual
 from openscissors.timing import FrameRange
 
 _EPS = 1e-9
-
-
-def _clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
 
 
 def _targets(ctx, component: str):

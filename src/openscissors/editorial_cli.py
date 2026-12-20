@@ -7,13 +7,10 @@ import sys
 from pathlib import Path
 
 from . import moments, repair, typography
+from ._common import reject_json_constant as _reject_constant
 from .compare import resolve_variant
 from .store import Store
 from .timing import FrameRange
-
-
-def _reject_constant(value: str):
-    raise ValueError(f"Non-finite JSON value is not allowed: {value}")
 
 
 def _load_json_argument(value: str, label: str):

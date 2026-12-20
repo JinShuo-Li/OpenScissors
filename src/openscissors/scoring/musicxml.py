@@ -15,6 +15,8 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 
+from .._common import fresh_id as _fresh_id
+from .._common import round_half_up as _round_half_up
 from .clock import (
     MeterChange,
     MeterMap,
@@ -153,12 +155,6 @@ _KEY_FIFTHS = {
 }
 
 
-def _round_half_up(value: Fraction) -> int:
-    floor = value.numerator // value.denominator
-    remainder = value - floor
-    return floor + 1 if remainder >= Fraction(1, 2) else floor
-
-
 def _fifths_for(key: KeySignature) -> int:
     relative_major = key.tonic if key.mode == "major" else (key.tonic + 3) % 12
     return _KEY_FIFTHS[relative_major]
@@ -235,16 +231,6 @@ def _type_for(duration: Fraction) -> tuple[str, int] | None:
         if duration == base * Fraction(7, 4):
             return name, 2
     return None
-
-
-def _fresh_id(base: str, used: set[str]) -> str:
-    candidate = base
-    suffix = 2
-    while candidate in used:
-        candidate = f"{base}-{suffix}"
-        suffix += 1
-    used.add(candidate)
-    return candidate
 
 
 def _sanitize_id(base: str, used: set[str]) -> str:

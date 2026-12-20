@@ -13,6 +13,7 @@ from typing import Literal, Self, TypeVar
 
 from pydantic import Field, model_validator
 
+from .._common import fresh_id
 from ..model import Id
 from ..timing import Rational, Record
 from .clock import MeterChange, MeterMap, TempoMap, TempoRamp
@@ -492,16 +493,6 @@ def _all_note_ids(score: Score) -> set[str]:
     return {note.id for voice in score.voices for note in voice.notes}
 
 
-def _fresh_id(base: str, used: set[str]) -> str:
-    candidate = base
-    suffix = 2
-    while candidate in used:
-        candidate = f"{base}.{suffix}"
-        suffix += 1
-    used.add(candidate)
-    return candidate
-
-
 def insert_note(doc: ScoreDocument, voice_id: str, note: Note) -> ScoreDocument:
     if any(note.id == item.id for voice in doc.score.voices for item in voice.notes):
         raise ValueError(f"Note ID already exists: {note.id}")
@@ -862,7 +853,7 @@ def insert_tuplet(
     prefix = id_prefix or f"tup-{voice_id}-{str(start).replace('/', '_')}"
     updated = doc
     for index, ((onset, duration), pitch) in enumerate(zip(positions, pitches, strict=True)):
-        note_id = _fresh_id(f"{prefix}-{index + 1}", used)
+        note_id = fresh_id(f"{prefix}-{index + 1}", used, sep=".")
         note = Note(
             id=note_id,
             onset=onset,

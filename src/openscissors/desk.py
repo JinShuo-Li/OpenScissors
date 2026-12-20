@@ -27,6 +27,7 @@ from filelock import Timeout as FileLockTimeout
 from PIL import Image
 
 from . import edit, inspection
+from ._common import reject_json_constant as _reject_constant
 from .live import (
     LiveError,
     LiveServer,
@@ -558,10 +559,6 @@ def map_geometry(
 # ---------------------------------------------------------------------------
 # Durable local stores and shared helpers
 # ---------------------------------------------------------------------------
-
-
-def _reject_constant(value: str):
-    raise ValueError(f"Non-finite JSON value is not allowed: {value}")
 
 
 def _write_json_atomic(path: Path, payload: dict) -> None:

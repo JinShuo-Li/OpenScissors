@@ -15,6 +15,8 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Literal
 
+from .._common import fresh_id as _fresh_id
+from .._common import round_half_up as _round_half_up
 from .clock import TempoEvent, TempoMap
 from .instruments import (
     InstrumentIndex,
@@ -47,12 +49,6 @@ __all__ = [
     "LossReport",
     "midi_note_name",
 ]
-
-
-def _round_half_up(value: Fraction) -> int:
-    floor = value.numerator // value.denominator
-    remainder = value - floor
-    return floor + 1 if remainder >= Fraction(1, 2) else floor
 
 
 def _vlq(value: int) -> bytes:
@@ -133,16 +129,6 @@ def midi_note_name(midi: int) -> str:
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
-
-
-def _fresh_id(base: str, used: set[str]) -> str:
-    candidate = base
-    suffix = 2
-    while candidate in used:
-        candidate = f"{base}-{suffix}"
-        suffix += 1
-    used.add(candidate)
-    return candidate
 
 
 def _parse_track(
