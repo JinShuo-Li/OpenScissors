@@ -8,8 +8,7 @@ from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
-from ..timing import FrameRange
-from ._context import (
+from ._server._context import (
     ServerContext,
     View,
     _lazy,
@@ -47,11 +46,12 @@ from ._context import (
     tracking,
     workers,
 )
-from ._discover import handle_discover
-from ._edit import handle_edit
-from ._inspect import handle_inspect
-from ._query import handle_query
-from ._render import handle_render
+from ._server._discover import handle_discover
+from ._server._edit import handle_edit
+from ._server._inspect import handle_inspect
+from ._server._query import handle_query
+from ._server._render import handle_render
+from .timing import FrameRange
 
 __all__ = [
     "View",

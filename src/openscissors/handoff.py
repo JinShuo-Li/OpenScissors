@@ -18,10 +18,10 @@ preserved ``NOTICE.txt`` license notices, one rebuild recipe (``rebuild.json`` +
 and checksum-aware relink work from the manifest alone or from a package.
 """
 
-from ._audit import exchange_loss_audit
-from ._bundle import create_handoff_package
-from ._cli import add_commands, execute, main
-from ._constants import (
+from ._handoff._audit import exchange_loss_audit
+from ._handoff._bundle import create_handoff_package
+from ._handoff._cli import add_commands, execute, main
+from ._handoff._constants import (
     AUDIT_FORMAT,
     DEFAULT_TOOLS_REQUIRED,
     HANDOFF_FORMAT,
@@ -33,12 +33,16 @@ from ._constants import (
     TOOL_COMMANDS,
     VERIFY_FORMAT,
 )
-from ._licenses import notice_text
-from ._manifest import _manifest_disclosures, create_handoff_manifest, write_handoff_manifest
-from ._preflight import preflight_handoff
-from ._relink import edit_handoff_project, relink_handoff, reseal_handoff
-from ._strict import detect_tools, engine_info, loads_strict, validate_finite
-from ._verify import verify_handoff
+from ._handoff._licenses import notice_text
+from ._handoff._manifest import (
+    _manifest_disclosures,
+    create_handoff_manifest,
+    write_handoff_manifest,
+)
+from ._handoff._preflight import preflight_handoff
+from ._handoff._relink import edit_handoff_project, relink_handoff, reseal_handoff
+from ._handoff._strict import detect_tools, engine_info, loads_strict, validate_finite
+from ._handoff._verify import verify_handoff
 
 __all__ = [
     "AUDIT_FORMAT",
@@ -70,3 +74,6 @@ __all__ = [
     "verify_handoff",
     "write_handoff_manifest",
 ]
+
+if __name__ == "__main__":
+    raise SystemExit(main())
