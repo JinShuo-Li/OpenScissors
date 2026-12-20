@@ -70,11 +70,47 @@ This log records what each working session completed and what comes next.
   `tests/test_incremental_preview.py` + `tests/test_segment_reuse.py`).
   CLI/MCP wiring: `cost` query kind, opt-in `--segment-cache`/`segment_cache`
   through `media.render` (defaults unchanged), `PreviewService` cancellation
-  and stale-request isolation. Measured on the synthetic fixture: warm 720p
-  proxy seek p95 2.89 ms; changed 2 s loop p95 669.37 ms; warm title revision
-  p50 3.08×/p95 3.14× faster than full rebuild (11 of 13 segments + audio mix
-  reused). Transition boundaries crossing splits fall back to full render with
-  structured reasons. Remaining: real-media measurements and other codecs.
+  and stale-request isolation.
+- Review hardening (`d7247f2`): content-addressed identity across LUTs,
+  images/cards/fonts, video originals/proxies (`video.region_spec` and preview
+  keys), audio mixes and segments, including a content-keyed compositor LUT
+  LRU; frame metadata `sources` verification (`content_changed`/`missing_media`);
+  `seek_frame(preview=...)` cold-population consistency; `PreviewService` reuse
+  publications update `current()`/generation and supersede running work.
+  Regression tests mutate bytes while restoring size/mtime and assert both key
+  misses and changed pixels/PCM.
+- Re-measured after content keys (20 warm / 3 full samples): warm 720p proxy
+  seek p50 2.69/p95 3.12 ms (cold 577.23 ms; <250 ms target); changed 2 s loop
+  p50 612.10/p95 665.60 ms (<2 s); title revision warm p50 1530.01/p95 1550.06
+  ms vs full p50 4773.74/p95 4894.27 ms, speedup 3.12×/3.16× (13 segments, 11
+  reused, 2 encoded, cached audio mix reused). Five preview/cache suites: 30
+  passed in 18.88s. Remaining: real-media measurements and other codecs.
+
+### R3 complete (editorial tools + fresh-agent discovery proof)
+- Editorial moments, repair and typography modules plus CLI/MCP wiring
+  (`0ea780e`, `docs/EDITORIAL_TOOLS.md`, `examples/waterline_revision.py`,
+  `tests/test_editorial_{moments,repair,typography}.py`: 10 passed in 7.07s;
+  CLI/MCP surface integration included). All inspection stays optional and
+  edits commit through the shared `Store`/operations engine.
+- Fresh-agent discovery proof: a new agent using only public CLI/docs/Skills
+  (0 source lookups) took 1104 s across 45 calls with 7 corrected interface
+  errors to apply the repair (`[768,840)` feathered patch with 8-frame fades),
+  closing art replacement preserving the SVG master, and closing text
+  replacement with real coverage/fallback plus saved style and 3 aspect
+  previews (final revision 3). Full log/diff committed at
+  `docs/evidence/r3-discovery-proof.json`; artifacts under
+  `/tmp/osc-discovery-proof`.
+- Integrator export checks: rev 0 vs rev 3 pre-encode frames outside the
+  changed windows are byte-identical, decoded PCM is byte-identical
+  (6,144,000 bytes), repaired label dark pixels drop 341→0, and decoded H.264
+  frames in the same GOP as changed windows show only small lossy-prediction
+  differences (mean <1/255; reported honestly).
+- Discovery friction fixed in `4a05bdc`: `RepairRequest.span` accepts two-int
+  lists, `typography preview --aspect` accepts ratio-style colon names,
+  `save_title_style` reports `defaults_filled`, and request JSON examples plus
+  CLI conventions are documented. Remaining external: real Waterline media,
+  human usability study, real browser automation; synthetic fonts are box
+  outlines and previews are aspect/layout previews, not timeline renders.
 
 ### R5 complete (native motion + external pinned Remotion validation)
 - Native scene engine, TS authoring SDK, static TSX translator, workflow fixtures and
