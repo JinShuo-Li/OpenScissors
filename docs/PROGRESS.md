@@ -62,6 +62,38 @@ This log records what each working session completed and what comes next.
   short vertical export. Remaining external: real independent NLE/OTIO editor,
   cross-machine transfer and Windows CI run.
 
+### R2 complete (synthetic fixture)
+- Incremental preview dependencies, content keys, cache miss explanations,
+  range preview, cost reuse reporting, safe encoded-segment reuse
+  (`preview.py`, `cost.py`, `segmented.py`, `cache.py`; `395c78f`,
+  `docs/PREVIEW.md`, `examples/benchmark_incremental.py`,
+  `tests/test_incremental_preview.py` + `tests/test_segment_reuse.py`).
+  CLI/MCP wiring: `cost` query kind, opt-in `--segment-cache`/`segment_cache`
+  through `media.render` (defaults unchanged), `PreviewService` cancellation
+  and stale-request isolation. Measured on the synthetic fixture: warm 720p
+  proxy seek p95 2.89 ms; changed 2 s loop p95 669.37 ms; warm title revision
+  p50 3.08×/p95 3.14× faster than full rebuild (11 of 13 segments + audio mix
+  reused). Transition boundaries crossing splits fall back to full render with
+  structured reasons. Remaining: real-media measurements and other codecs.
+
+### R7 complete (synthetic shoot and calibration)
+- Rushes fixture/logging/selection/exclusion explanations, component-driven
+  first cut vs reference evaluation, scripted revision, vote-file protocol;
+  tuning calibration over shoot/speaker/creator groups with blind comparisons,
+  preserved disagreements/regressions, real preset promotion with rollback and
+  failure probe; 48-component catalog evidence separating schema, synthetic
+  behavior, real media (uncollected) and editorial preference (uncollected)
+  (`376330a`, `docs/RUSHES.md`, `docs/LESSONS.md`,
+  `docs/CATALOG_EVIDENCE.md`, `examples/rushes.py`, `examples/rushes_cut.py`,
+  `examples/tune_calibration.py`, `examples/catalog_evidence.py`,
+  tests/test_rushes.py, test_tune_calibration.py, test_catalog_evidence.py).
+  Found component issue: `graphics.opening_title`/`lower_third` reject
+  `fade_frames=1` (duplicate keyframe); `dialogue.alternate_take/earlier-audio`
+  fails on the `single_take` example (`source_in before zero`). Remaining
+  external: human votes/timings, real footage, third-party tutorial collection
+  (WebSearch unavailable, pages returned CAPTCHA/403/TOC only; Apple guide
+  pages recorded honestly).
+
 ### R0–R8 work in progress
 - Parallel workstreams active for R1–R8 with disjoint ownership; each result is
   reviewed, tested and committed atomically to `main` as it lands.

@@ -6,6 +6,8 @@ deterministic structural test suite and a reproducible cost benchmark.
 Everything here is **synthetic fixture evidence**; the real Waterline film
 remains external, recorded by source URL and SHA-256 only.
 
+See [PREVIEW.md](PREVIEW.md) for the R2 incremental preview, cache-accounting and safe segment-reuse benchmark.
+
 ## Synthetic Waterline twin
 
 `examples/revision_fixture.py` generates all media outside the project document
