@@ -1,0 +1,4454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenScissors Review Desk</title>
+<style>
+:root {
+  --bg: #0e1115;
+  --panel: #161b22;
+  --panel-2: #1c232d;
+  --line: #2a3441;
+  --text: #e6edf3;
+  --muted: #8b98a8;
+  --accent: #4cc9a7;
+  --accent-2: #58a6ff;
+  --warn: #f0a94a;
+  --danger: #f06a6a;
+  --local: #7aa2f7;
+  --shared: #4cc9a7;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+button, input, textarea, select {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+button { padding: 5px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.active { background: #213b36; border-color: var(--accent); color: var(--accent); }
+button.danger { border-color: #6b3030; color: var(--danger); }
+input, select { padding: 4px 6px; }
+input[type="range"] { padding: 0; accent-color: var(--accent); }
+input[type="checkbox"] { accent-color: var(--accent); }
+textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 12px; }
+label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12px; }
+label.check { flex-direction: row; align-items: center; gap: 5px; color: var(--text); }
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: #10151c;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.brand { font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
+.brand span { color: var(--accent); font-weight: 500; }
+.badges { display: flex; gap: 8px; }
+.badge {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.badge.revision { color: var(--accent-2); border-color: #2b4a6f; }
+.badge.connected { color: var(--accent); border-color: #275549; }
+.badge.disconnected { color: var(--danger); border-color: #6b3030; }
+.badge.warn { color: var(--warn); border-color: #6b5329; }
+.badge.ok { color: var(--accent); border-color: #275549; }
+.timecode-block { display: flex; align-items: baseline; gap: 12px; margin-left: auto; }
+.timecode { font-family: var(--mono); font-size: 26px; font-weight: 600; letter-spacing: 0.04em; }
+.frame-readout, .sequence-info { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
+  gap: 12px;
+  padding: 12px;
+  min-height: 0;
+}
+.left-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.monitor-panel, .timeline-panel, .compare-panel, .side-column {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.monitor-bar, .timeline-toolbar, .panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.monitor-bar { color: var(--muted); font-size: 12px; }
+.section-title { font-weight: 600; color: var(--text); }
+.monitor-bar span:nth-child(2) { margin-left: auto; font-family: var(--mono); }
+.monitor-stage { display: flex; justify-content: center; background: #080a0d; border-radius: 6px; padding: 8px; }
+.monitor-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  user-select: none;
+  touch-action: none;
+}
+.monitor-wrap img, .monitor-wrap video {
+  display: block;
+  max-width: 100%;
+  max-height: 46vh;
+  width: auto;
+  height: auto;
+  background: #000;
+  pointer-events: none;
+}
+.monitor-wrap.drawing { cursor: crosshair; outline: 2px dashed var(--accent-2); outline-offset: 2px; }
+.annotation-overlay { position: absolute; inset: 0; line-height: 1.2; }
+.annotation-overlay.drawing { pointer-events: none; }
+.annotation-overlay.drawing .annotation-box, .annotation-overlay.drawing .annotation-label { pointer-events: none; }
+.annotation-box {
+  position: absolute;
+  border: 2px solid var(--local);
+  background: rgba(122, 162, 247, 0.14);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.annotation-box.shared { border-color: var(--shared); background: rgba(76, 201, 167, 0.14); }
+.annotation-box.selected { box-shadow: 0 0 0 2px #ffffffaa; }
+.annotation-label {
+  position: absolute;
+  transform: translateY(-100%);
+  background: #0b0f14cc;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 10px;
+  padding: 1px 4px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.draft-box {
+  position: absolute;
+  border: 2px dashed var(--warn);
+  background: rgba(240, 169, 74, 0.14);
+  pointer-events: none;
+}
+.transport, .scrub-row, .compare-transport, .candidate-actions, .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.transport { margin-top: 8px; }
+.rate-readout { font-family: var(--mono); color: var(--accent); min-width: 78px; }
+.scrub-row { margin-top: 8px; }
+.scrub-row input[type="range"] { flex: 1; min-width: 120px; }
+.scrub-row input[type="number"] { width: 70px; }
+.label { color: var(--muted); font-size: 12px; }
+.status-line {
+  margin-top: 6px;
+  min-height: 20px;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+  white-space: pre-wrap;
+}
+.status-line.error { color: var(--danger); }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+.mono { font-family: var(--mono); }
+.small { font-size: 11px; }
+.compare-panel { display: flex; flex-direction: column; gap: 8px; }
+.compare-modes { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.compare-progress { font-family: var(--mono); font-size: 11px; color: var(--warn); min-height: 16px; }
+.compare-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #080a0d;
+  padding: 6px;
+  border-radius: 6px;
+}
+.compare-stage.wipe { grid-template-columns: 1fr; }
+.compare-stage.wipe .compare-cell { grid-area: 1 / 1; }
+.compare-cell { position: relative; line-height: 0; }
+.compare-cell video { width: 100%; max-height: 240px; background: #000; border-radius: 4px; }
+.cell-tag {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  background: #0b0f14cc;
+  color: var(--text);
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  line-height: 1.2;
+}
+.compare-stage.wipe #compareEditCell { clip-path: inset(0 0 0 50%); }
+.wipe-split {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fff;
+  left: 50%;
+  box-shadow: 0 0 6px #000;
+  pointer-events: none;
+}
+.compare-transport input[type="range"] { flex: 1; }
+.conflict-box {
+  border: 1px solid #6b3030;
+  background: #2a1515;
+  color: #ffd7d7;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+  font-family: var(--mono);
+  white-space: pre-wrap;
+}
+.compare-meta { font-size: 11px; color: var(--muted); font-family: var(--mono); white-space: pre-wrap; }
+.timeline-toolbar { flex-wrap: wrap; }
+.timeline-toolbar .hint { margin: 0 0 0 auto; }
+.filmstrip-wrap { overflow-x: auto; margin-bottom: 6px; }
+.filmstrip { display: flex; gap: 4px; padding-bottom: 2px; min-height: 68px; }
+.film-item {
+  position: relative;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #000;
+  flex: 0 0 auto;
+}
+.film-item img { display: block; width: 112px; height: auto; pointer-events: none; }
+.film-item span {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  background: #000a;
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+.film-item.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.waveform {
+  display: block;
+  width: 100%;
+  height: 96px;
+  background: #0b0f14;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+.timeline-scroll {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #0b0f14;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.tracks-inner { position: relative; min-width: 100%; }
+.ruler-row {
+  position: relative;
+  height: 26px;
+  border-bottom: 1px solid var(--line);
+  background: #10161e;
+  cursor: pointer;
+}
+.ruler-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #2a3441; padding-left: 3px; font-size: 10px; color: var(--muted); font-family: var(--mono); white-space: nowrap; pointer-events: none; }
+.ruler-marker { position: absolute; top: 12px; width: 0; height: 14px; border-left: 1px solid var(--warn); pointer-events: none; }
+.ruler-marker::after { content: attr(data-label); position: absolute; left: 3px; top: 0; font-size: 9px; color: var(--warn); white-space: nowrap; }
+.track-rows { position: relative; }
+.track-row { display: flex; border-bottom: 1px solid #1c242e; min-height: 38px; }
+.track-head {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  width: 78px;
+  flex: 0 0 78px;
+  background: #121820;
+  border-right: 1px solid var(--line);
+  padding: 5px 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+.track-head .track-kind { color: var(--muted); font-size: 9px; text-transform: uppercase; }
+.track-head .track-flags { color: var(--warn); font-size: 9px; }
+.track-lane {
+  position: relative;
+  flex: 1;
+  min-width: 1px;
+  background-image: linear-gradient(to right, transparent calc(100% - 1px), #1a222c 1px);
+  background-size: 50px 100%;
+}
+.track-lane.audio { background-color: #0f151d; }
+.clip {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  border: 1px solid #3b6ea5;
+  background: linear-gradient(180deg, #213b57, #1a2c40);
+  color: #dbeafe;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-family: var(--mono);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  text-align: left;
+}
+.track-lane.audio .clip { border-color: #2d7a68; background: linear-gradient(180deg, #1c4038, #15302a); color: #c9f2e6; }
+.clip.selected { outline: 2px solid #fff; z-index: 3; }
+.clip.locked { border-style: dashed; opacity: 0.85; }
+.clip.disabled { opacity: 0.45; }
+.clip .clip-keys { color: var(--warn); }
+.protected-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(45deg, rgba(240, 169, 74, 0.12), rgba(240, 169, 74, 0.12) 5px, transparent 5px, transparent 10px);
+  border-left: 1px dashed var(--warn);
+  border-right: 1px dashed var(--warn);
+  pointer-events: none;
+  z-index: 1;
+}
+.playhead-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ff5c5c;
+  box-shadow: 0 0 5px #ff5c5c99;
+  pointer-events: none;
+  z-index: 6;
+}
+.side-column { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.tabs button { flex: 1; }
+.tab-panel { display: none; overflow-y: auto; flex: 1; padding-right: 2px; }
+.tab-panel.active { display: block; }
+.form-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.item {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.item.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.item.shared { border-left: 3px solid var(--shared); }
+.item.local { border-left: 3px solid var(--local); }
+.item .item-head { display: flex; gap: 6px; align-items: center; margin-bottom: 3px; }
+.item .item-id { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.item .item-actions { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+.item .item-actions button { padding: 2px 6px; font-size: 11px; }
+.item p { margin: 2px 0; }
+.message { color: var(--muted); min-height: 16px; white-space: pre-wrap; }
+.message.error { color: var(--danger); }
+.message.ok { color: var(--accent); }
+.shortcuts { padding: 8px 16px 14px; color: var(--muted); font-size: 12px; }
+.shortcut-grid { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 8px; }
+kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; font-family: var(--mono); font-size: 11px; }
+@media (max-width: 1100px) {
+  .workspace { grid-template-columns: 1fr; }
+  .side-column { max-height: 60vh; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">OpenScissors <span>Review Desk</span></div>
+  <div class="badges">
+    <span id="revisionBadge" class="badge revision" title="Active project revision">rev -</span>
+    <span id="connectionStatus" class="badge">connecting</span>
+    <span id="collabBadge" class="badge">collab off</span>
+  </div>
+  <div class="timecode-block">
+    <span id="timecode" class="timecode">00:00:00:00</span>
+    <span id="frameReadout" class="frame-readout">frame 0</span>
+    <span id="sequenceInfo" class="sequence-info"></span>
+  </div>
+</header>
+<main class="workspace">
+  <section class="left-column">
+    <div class="monitor-panel">
+      <div class="monitor-bar">
+        <span>Monitor</span>
+        <span id="monitorMode">frame</span>
+        <span id="previewStatus"></span>
+      </div>
+      <div class="monitor-stage">
+        <div id="monitorWrap" class="monitor-wrap">
+          <img id="frameImage" alt="Current frame" draggable="false">
+          <video id="previewVideo" muted playsinline hidden></video>
+          <div id="annotationOverlay" class="annotation-overlay">
+            <div id="annotationBoxes" class="annotation-boxes"></div>
+            <div id="draftBox" class="draft-box" hidden></div>
+          </div>
+        </div>
+      </div>
+      <div class="transport">
+        <button id="btnShuttleBack" title="Shuttle reverse (J)">J ◀◀</button>
+        <button id="btnStepBack" title="Step back (←)">◀</button>
+        <button id="btnPlay" title="Play / pause (Space)">▶</button>
+        <button id="btnStepForward" title="Step forward (→)">▶</button>
+        <button id="btnShuttleForward" title="Shuttle forward (L)">▶▶ L</button>
+        <button id="btnLoop" title="Loop playback">Loop on</button>
+        <button id="btnSetIn" title="Set loop in (I)">Set In</button>
+        <button id="btnSetOut" title="Set loop out (O)">Set Out</button>
+        <span id="rateReadout" class="rate-readout">paused</span>
+        <button id="btnRenderPreview" title="Render preview for the loop range">Render preview</button>
+      </div>
+      <div class="scrub-row">
+        <span class="label">Scrub</span>
+        <input id="scrub" type="range" min="0" max="0" value="0" step="1">
+        <span class="label">Loop</span>
+        <input id="loopStartInput" type="number" min="0" value="0" step="1" title="Loop start frame">
+        <span>–</span>
+        <input id="loopEndInput" type="number" min="1" value="1" step="1" title="Loop end frame (exclusive)">
+      </div>
+      <div id="statusLine" class="status-line">Loading desk…</div>
+    </div>
+    <div id="comparePanel" class="compare-panel" hidden>
+      <div class="panel-head">
+        <span>Candidate preview: <strong id="compareTitle"></strong></span>
+        <span id="compareStatus" class="badge">-</span>
+        <span id="compareStale" class="badge warn" hidden>stale preview</span>
+        <div class="compare-modes">
+          <button id="btnCompareSide" class="active">Side by side</button>
+          <button id="btnCompareWipe">Wipe</button>
+          <label class="check"><input id="compareAudio" type="checkbox"> audio</label>
+        </div>
+      </div>
+      <div id="compareProgress" class="compare-progress"></div>
+      <div class="compare-stage" id="compareStage">
+        <div class="compare-cell" id="compareBaseCell">
+          <video id="compareBaseVideo" playsinline muted></video>
+          <span class="cell-tag">Base rev <span id="compareBaseRev"></span></span>
+        </div>
+        <div class="compare-cell" id="compareEditCell">
+          <video id="compareEditVideo" playsinline muted></video>
+          <span class="cell-tag">Candidate <span id="compareEditRev"></span></span>
+        </div>
+        <div id="wipeSplit" class="wipe-split" hidden></div>
+      </div>
+      <div class="compare-transport">
+        <button id="btnComparePlay">▶ Play both</button>
+        <input id="compareScrub" type="range" min="0" max="1" step="0.001" value="0">
+        <label id="wipeControl" class="check" hidden>Wipe <input id="wipeRange" type="range" min="0" max="100" value="50"></label>
+      </div>
+      <div id="candidateConflict" class="conflict-box" hidden></div>
+      <div class="candidate-actions">
+        <button id="btnCandidateAccept">Accept candidate</button>
+        <button id="btnCandidateReject">Reject</button>
+        <button id="btnCandidateFineTune">Fine-tune &amp; preview</button>
+        <label class="check" title="Explicitly rebase a stale candidate onto the current revision">
+          <input id="candidateRebase" type="checkbox"> rebase stale
+        </label>
+      </div>
+      <div id="compareMeta" class="compare-meta"></div>
+    </div>
+    <div class="timeline-panel">
+      <div class="timeline-toolbar">
+        <span class="section-title">Timeline</span>
+        <button id="btnZoomOut" title="Zoom out (-)">−</button>
+        <span id="zoomReadout">zoom</span>
+        <button id="btnZoomIn" title="Zoom in (+)">+</button>
+        <button id="btnZoomFit" title="Fit timeline">Fit</button>
+        <span id="timelineHint" class="hint">Click a clip or the monitor to select. Drag a region in draw mode to annotate.</span>
+      </div>
+      <div class="filmstrip-wrap">
+        <div id="filmstrip" class="filmstrip" aria-label="Filmstrip"></div>
+      </div>
+      <canvas id="waveform" class="waveform" height="96" aria-label="Waveform"></canvas>
+      <div id="timelineScroll" class="timeline-scroll">
+        <div id="tracksInner" class="tracks-inner">
+          <div id="rulerRow" class="ruler-row"></div>
+          <div id="trackRows" class="track-rows"></div>
+          <div id="playheadLine" class="playhead-line"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <aside class="side-column">
+    <nav class="tabs">
+      <button data-tab="annotations" class="active">Annotations</button>
+      <button data-tab="candidates">Candidates</button>
+      <button data-tab="handoff">Handoff</button>
+      <button data-tab="collab">Collab</button>
+    </nav>
+    <section id="tab-annotations" class="tab-panel active">
+      <div class="panel-head">
+        <span class="section-title">Region annotations</span>
+        <button id="btnDrawMode" title="Toggle region drawing (R)">Draw region</button>
+      </div>
+      <p id="drawHint" class="hint">Click Draw region (R), then drag a rectangle on the monitor. Annotations stay local unless Share is enabled.</p>
+      <div id="draftForm" class="form-card" hidden>
+        <label>Comment <textarea id="draftComment" rows="2" placeholder="What should change in this region?"></textarea></label>
+        <div class="row">
+          <label>Start <input id="draftStart" type="number" min="0" step="1"></label>
+          <label>End <input id="draftEnd" type="number" min="1" step="1"></label>
+          <label>Label <input id="draftLabel" type="text" maxlength="200" placeholder="optional"></label>
+        </div>
+        <div class="row">
+          <label class="check"><input id="draftShared" type="checkbox"> Share with collaborators</label>
+          <button id="btnDraftCreate">Pin comment</button>
+          <button id="btnDraftCancel">Cancel</button>
+        </div>
+        <div id="draftGeometry" class="mono small"></div>
+      </div>
+      <div id="annotationEditor" class="form-card" hidden>
+        <div class="panel-head">
+          <span class="section-title">Selected annotation</span>
+          <span id="editorId" class="mono small"></span>
+        </div>
+        <label>Comment <textarea id="editorComment" rows="2"></textarea></label>
+        <div class="row">
+          <label>Start <input id="editorStart" type="number" min="0" step="1"></label>
+          <label>End <input id="editorEnd" type="number" min="1" step="1"></label>
+          <label>Label <input id="editorLabel" type="text" maxlength="200"></label>
+        </div>
+        <div class="row">
+          <label class="check"><input id="editorShared" type="checkbox"> Shared</label>
+          <button id="btnEditorSave">Update</button>
+          <button id="btnEditorJump">Jump</button>
+          <button id="btnEditorDelete" class="danger">Delete</button>
+        </div>
+        <div id="editorReference" class="mono small"></div>
+      </div>
+      <div id="annotationList" class="list"></div>
+    </section>
+    <section id="tab-candidates" class="tab-panel">
+      <div class="panel-head">
+        <span class="section-title">Candidate edits</span>
+        <span id="candidateSelectionBadge" class="badge">none selected</span>
+      </div>
+      <div class="form-card">
+        <label>Title <input id="candidateTitle" type="text" maxlength="200" placeholder="Short change title"></label>
+        <label>Operations (shared engine JSON array)
+          <textarea id="candidateOps" rows="7" spellcheck="false" placeholder='[{"op":"mix","track":"A1","clip_id":"voice","settings":{"gain_db":-6}}]'></textarea>
+        </label>
+        <div class="row wrap">
+          <button class="template" data-template="trim">Trim</button>
+          <button class="template" data-template="gain">Gain</button>
+          <button class="template" data-template="text">Text</button>
+          <button class="template" data-template="transform">Transform</button>
+          <button class="template" data-template="keyframe">Keyframe</button>
+          <label class="check"><input id="candidateRender" type="checkbox" checked> render preview</label>
+        </div>
+        <div class="row">
+          <button id="btnCandidatePreview">Preview candidate</button>
+          <button id="btnCandidateSubmitCollab" title="Requires collaboration session">Submit via collab</button>
+          <select id="collabPolicy" title="Collaboration conflict policy">
+            <option value="strict">strict</option>
+            <option value="rebase">rebase</option>
+            <option value="propose">propose</option>
+          </select>
+        </div>
+        <div id="candidateMessage" class="message small"></div>
+      </div>
+      <div id="candidateList" class="list"></div>
+    </section>
+    <section id="tab-handoff" class="tab-panel">
+      <div class="panel-head">
+        <span class="section-title">Human / agent handoff</span>
+        <span id="handoffCount" class="badge">0</span>
+      </div>
+      <div class="form-card">
+        <div class="row">
+          <label>From <input id="handoffFrom" type="text" value="human" maxlength="80"></label>
+          <label>To <input id="handoffTo" type="text" value="agent" maxlength="80"></label>
+        </div>
+        <label>Note <textarea id="handoffNote" rows="3" placeholder="Context, decisions and next actions"></textarea></label>
+        <div class="row">
+          <button id="btnHandoffCreate">Record handoff</button>
+          <button id="btnHandoffReturn">Return to human</button>
+        </div>
+        <div id="handoffMessage" class="message small"></div>
+      </div>
+      <div id="handoffList" class="list"></div>
+    </section>
+    <section id="tab-collab" class="tab-panel">
+      <div class="panel-head">
+        <span class="section-title">Local collaboration</span>
+        <span id="collabStateBadge" class="badge">off</span>
+      </div>
+      <div id="collabDisabled" class="message small" hidden>
+        Collaboration is not enabled for this desk. Restart the desk with --collab-log to share edits and presence on this host.
+      </div>
+      <div id="collabControls" class="form-card">
+        <div class="row">
+          <label>User <input id="collabUser" type="text" value="Reviewer" maxlength="80"></label>
+          <label>Client id <input id="collabClientId" type="text" maxlength="64"></label>
+        </div>
+        <div class="row">
+          <button id="btnCollabJoin">Join</button>
+          <button id="btnCollabLeave">Leave</button>
+          <button id="btnCollabRefresh">Refresh</button>
+        </div>
+        <div id="collabMessage" class="message small"></div>
+      </div>
+      <div class="panel-head"><span class="section-title">Roster</span></div>
+      <div id="collabRoster" class="list"></div>
+      <div class="panel-head"><span class="section-title">Conflicts</span></div>
+      <div id="collabConflicts" class="list"></div>
+    </section>
+  </aside>
+</main>
+<details class="shortcuts">
+  <summary>Keyboard shortcuts</summary>
+  <div class="shortcut-grid">
+    <span><kbd>Space</kbd> play / pause</span>
+    <span><kbd>←</kbd> / <kbd>→</kbd> step frame (<kbd>Shift</kbd> = 10)</span>
+    <span><kbd>J</kbd> / <kbd>K</kbd> / <kbd>L</kbd> shuttle reverse / stop / forward</span>
+    <span><kbd>Home</kbd> / <kbd>End</kbd> timeline start / end</span>
+    <span><kbd>I</kbd> / <kbd>O</kbd> set loop in / out</span>
+    <span><kbd>R</kbd> toggle region drawing</span>
+    <span><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> zoom in / out / fit</span>
+    <span><kbd>Escape</kbd> cancel draft or drawing</span>
+  </div>
+</details>
+<script>
+"use strict";
+function clampNumber(value, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+function clampFrame(frame, duration) {
+  const total = Math.max(0, Math.floor(Number(duration) || 0));
+  if (total <= 0) return 0;
+  const f = Math.floor(Number(frame) || 0);
+  return Math.min(total - 1, Math.max(0, f));
+}
+
+function frameToTimecode(frame, fps) {
+  const rate = Number(fps) > 0 ? Number(fps) : 24;
+  const f = Math.max(0, Math.floor(Number(frame) || 0));
+  const wholeSeconds = Math.floor(f / rate + 1e-9);
+  const nominal = Math.max(1, Math.round(rate));
+  const frameInSecond = Math.min(
+    nominal - 1,
+    Math.max(0, Math.floor(f - wholeSeconds * rate + 1e-9))
+  );
+  const hh = Math.floor(wholeSeconds / 3600);
+  const mm = Math.floor((wholeSeconds % 3600) / 60);
+  const ss = wholeSeconds % 60;
+  const pad = (v) => String(v).padStart(2, "0");
+  return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(frameInSecond)}`;
+}
+
+function frameAtClientX(clientX, left, width, duration) {
+  const total = Math.max(0, Math.floor(Number(duration) || 0));
+  if (total <= 0) return 0;
+  const span = Number(width);
+  if (!(span > 0)) return 0;
+  const fraction = clampNumber((Number(clientX) - Number(left)) / span, 0, 1);
+  return clampFrame(Math.floor(fraction * total), total);
+}
+
+function normalizeRectFromPoints(x1, y1, x2, y2) {
+  const ax = clampNumber(x1, 0, 1);
+  const ay = clampNumber(y1, 0, 1);
+  const bx = clampNumber(x2, 0, 1);
+  const by = clampNumber(y2, 0, 1);
+  return {
+    x: Math.min(ax, bx),
+    y: Math.min(ay, by),
+    width: Math.abs(bx - ax),
+    height: Math.abs(by - ay),
+  };
+}
+
+function rectStyle(rect) {
+  const r = rect || { x: 0, y: 0, width: 0, height: 0 };
+  const pct = (v) => `${(clampNumber(v, 0, 1) * 100).toFixed(4)}%`;
+  const x = clampNumber(r.x, 0, 1);
+  const y = clampNumber(r.y, 0, 1);
+  const w = clampNumber(r.width, 0, 1 - x);
+  const h = clampNumber(r.height, 0, 1 - y);
+  return `left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)};`;
+}
+
+function wipeClipPath(fraction) {
+  const pct = clampNumber(fraction, 0, 1) * 100;
+  return `inset(0 0 0 ${pct.toFixed(2)}%)`;
+}
+
+function nextShuttleRate(rate, key) {
+  const current = Number(rate) || 0;
+  const k = String(key || "").toLowerCase();
+  if (k === "k" || k === " " || k === "space" || k === "spacebar") return 0;
+  if (k === "l") {
+    if (current <= 0) return 1;
+    if (current < 2) return 2;
+    return 4;
+  }
+  if (k === "j") {
+    if (current >= 0) return -1;
+    if (current > -2) return -2;
+    return -4;
+  }
+  return current;
+}
+
+function keyboardCommand(key, modifiers) {
+  const mods = modifiers || {};
+  if (mods.ctrl || mods.meta || mods.alt) return null;
+  const k = String(key || "");
+  const lower = k.toLowerCase();
+  const shift = Boolean(mods.shift);
+  if (k === " " || k === "Spacebar" || lower === "space") return { type: "toggle_play" };
+  if (k === "ArrowLeft") return { type: "step", delta: shift ? -10 : -1 };
+  if (k === "ArrowRight") return { type: "step", delta: shift ? 10 : 1 };
+  if (k === "Home") return { type: "jump_start" };
+  if (k === "End") return { type: "jump_end" };
+  if (lower === "i") return { type: "set_in" };
+  if (lower === "o") return { type: "set_out" };
+  if (lower === "r") return { type: "toggle_draw" };
+  if (lower === "j" || lower === "k" || lower === "l") return { type: "shuttle", key: lower };
+  if (k === "+" || k === "=") return { type: "zoom", direction: 1 };
+  if (k === "-" || k === "_") return { type: "zoom", direction: -1 };
+  if (k === "0") return { type: "zoom_fit" };
+  if (k === "Escape") return { type: "escape" };
+  return null;
+}
+
+function stepForPlayback(currentFrame, delta, duration, loop, rangeStart, rangeEnd) {
+  const total = Math.max(0, Math.floor(Number(duration) || 0));
+  if (total <= 0) return 0;
+  const start = clampFrame(rangeStart == null ? 0 : rangeStart, total);
+  const rawEnd = rangeEnd == null ? total : Math.floor(Number(rangeEnd) || total);
+  const end = Math.min(total, Math.max(start + 1, rawEnd));
+  const current = clampFrame(currentFrame, total);
+  if (loop) {
+    if (delta > 0) {
+      const next = current + delta;
+      return next >= end ? start : clampFrame(next, total);
+    }
+    if (delta < 0) {
+      const next = current + delta;
+      return next < start ? end - 1 : clampFrame(next, total);
+    }
+    return current < start || current >= end ? start : current;
+  }
+  return clampFrame(current + delta, total);
+}
+
+function tickStep(rate, fps) {
+  const r = Math.abs(Number(rate) || 0);
+  if (r <= 0) return 0;
+  const f = Number(fps) > 0 ? Number(fps) : 24;
+  return Math.max(8, Math.round(1000 / (r * f)));
+}
+
+function parseSseEvents(buffer) {
+  const events = [];
+  let rest = String(buffer || "").replace(/\r\n/g, "\n");
+  let index = rest.indexOf("\n\n");
+  while (index !== -1) {
+    const block = rest.slice(0, index);
+    rest = rest.slice(index + 2);
+    index = rest.indexOf("\n\n");
+    if (!block.trim()) continue;
+    let id = null;
+    let name = "message";
+    let retry = null;
+    let sawId = false;
+    let sawEvent = false;
+    const dataLines = [];
+    for (const line of block.split("\n")) {
+      if (!line || line.startsWith(":")) continue;
+      const colon = line.indexOf(":");
+      const field = colon === -1 ? line : line.slice(0, colon);
+      let value = colon === -1 ? "" : line.slice(colon + 1);
+      if (value.startsWith(" ")) value = value.slice(1);
+      if (field === "id") {
+        sawId = true;
+        id = value;
+      } else if (field === "event") {
+        sawEvent = true;
+        name = value || "message";
+      } else if (field === "data") dataLines.push(value);
+      else if (field === "retry") retry = Number(value);
+    }
+    if (!sawId && !sawEvent && dataLines.length === 0) continue;
+    const rawData = dataLines.join("\n");
+    let data = rawData;
+    if (rawData.length) {
+      try {
+        data = JSON.parse(rawData);
+      } catch (_error) {
+        data = rawData;
+      }
+    }
+    events.push({ id, event: name, data, retry });
+  }
+  return { events, rest };
+}
+
+function parseOperationsJson(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(text || "").trim());
+  } catch (error) {
+    throw new Error(`Invalid JSON: ${error.message}`);
+  }
+  if (!Array.isArray(parsed)) throw new Error("Operations must be a JSON array");
+  if (parsed.length === 0) throw new Error("Operations array is empty");
+  return parsed;
+}
+
+function escapeHtml(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const state = {
+  sessionId: "",
+  sequence: "main",
+  sequences: ["main"],
+  revision: 0,
+  digest: "",
+  duration: 0,
+  fps: 24,
+  width: 0,
+  height: 0,
+  frame: 0,
+  selection: null,
+  selectedObject: null,
+  selectedAnnotationId: null,
+  selectedCandidateId: null,
+  timeline: null,
+  annotations: [],
+  candidates: [],
+  handoffs: [],
+  pps: 8,
+  fitZoom: true,
+  playing: false,
+  rate: 0,
+  loop: true,
+  loopStart: 0,
+  loopEnd: 1,
+  loopInitialized: false,
+  playbackTimer: null,
+  playbackToken: 0,
+  selectionTimer: null,
+  selectToken: 0,
+  drawMode: false,
+  drag: null,
+  preview: {
+    url: "",
+    key: "",
+    start: 0,
+    end: 0,
+    rendering: false,
+    ready: false,
+    revision: -1,
+    digest: "",
+  },
+  compare: {
+    candidateId: null,
+    baseUrl: "",
+    candidateUrl: "",
+    ready: false,
+    mode: "side",
+    wipe: 0.5,
+    playing: false,
+    token: 0,
+    progress: {},
+    window: null,
+    status: "",
+  },
+  sse: {
+    controller: null,
+    lastSeq: 0,
+    retry: 0,
+    connected: false,
+    stopped: false,
+    reconnectTimer: null,
+  },
+  collab: {
+    enabled: false,
+    snapshot: null,
+    joined: false,
+    clientId: "",
+    user: "Reviewer",
+  },
+  capabilities: {},
+  endpoints: {},
+  waveform: null,
+  filmstrip: null,
+  filmstripKey: "",
+  refreshTimer: null,
+  pendingRefresh: {},
+  waveformTimer: null,
+  clientId: "",
+  bindingReady: false,
+};
+
+function $(id) {
+  return typeof document !== "undefined" ? document.getElementById(id) : null;
+}
+
+function setText(id, text) {
+  const node = $(id);
+  if (node) node.textContent = String(text == null ? "" : text);
+}
+
+function setHidden(id, hidden) {
+  const node = $(id);
+  if (node) node.hidden = Boolean(hidden);
+}
+
+function setMessage(id, text, kind) {
+  const node = $(id);
+  if (!node) return;
+  node.textContent = String(text == null ? "" : text);
+  node.className = "message small" + (kind ? ` ${kind}` : "");
+}
+
+function setStatus(text, isError) {
+  const node = $("statusLine");
+  if (!node) return;
+  node.textContent = String(text == null ? "" : text);
+  node.className = "status-line" + (isError ? " error" : "");
+}
+
+function describeError(error) {
+  const parts = [];
+  if (error && error.status) parts.push(`HTTP ${error.status}`);
+  if (error && error.code) parts.push(error.code);
+  if (error && error.message) parts.push(error.message);
+  let text = parts.join(" — ") || String(error);
+  if (error && error.details && Object.keys(error.details).length) {
+    try {
+      text += `\n${JSON.stringify(error.details)}`;
+    } catch (_ignored) {
+      /* details are diagnostic only */
+    }
+  }
+  return text;
+}
+
+function randomToken(length) {
+  const chars = "0123456789abcdef";
+  let out = "";
+  for (let index = 0; index < length; index += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function ensureClientId() {
+  if (state.clientId) return state.clientId;
+  let stored = "";
+  try {
+    if (typeof localStorage !== "undefined") {
+      stored = localStorage.getItem("openscissors.desk.client") || "";
+    }
+  } catch (_ignored) {
+    stored = "";
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(stored)) {
+    stored = `desk-${randomToken(10)}`;
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem("openscissors.desk.client", stored);
+      }
+    } catch (_ignored) {
+      /* private mode or file policies may block storage */
+    }
+  }
+  state.clientId = stored;
+  return stored;
+}
+
+function apiUrl(path, params) {
+  const query = new URLSearchParams();
+  const source = params || {};
+  for (const key of Object.keys(source)) {
+    const value = source[key];
+    if (value === undefined || value === null || value === "") continue;
+    query.set(key, String(value));
+  }
+  const suffix = query.toString();
+  return suffix ? `${path}?${suffix}` : path;
+}
+
+async function requestJson(url, options) {
+  if (typeof fetch !== "function") throw new Error("fetch is unavailable");
+  const settings = Object.assign({ cache: "no-store" }, options || {});
+  settings.headers = Object.assign({ Accept: "application/json" }, settings.headers || {});
+  if (settings.body !== undefined && typeof settings.body !== "string") {
+    settings.headers["Content-Type"] = "application/json";
+    settings.body = JSON.stringify(settings.body);
+  }
+  const response = await fetch(url, settings);
+  const text = await response.text();
+  let payload = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch (_ignored) {
+      payload = { raw: text };
+    }
+  }
+  if (!response.ok || (payload && payload.ok === false)) {
+    const problem = payload && payload.error ? payload.error : payload || {};
+    const error = new Error(problem.message || `Request failed: HTTP ${response.status}`);
+    error.status = response.status;
+    error.code = problem.code || "request_failed";
+    error.details = problem.details || {};
+    error.payload = payload;
+    throw error;
+  }
+  return payload || {};
+}
+
+function seqParam(value) {
+  return Object.assign({ sequence: state.sequence }, value || {});
+}
+
+function updateHeaderDom() {
+  setText("timecode", frameToTimecode(state.frame, state.fps));
+  setText("frameReadout", `frame ${state.frame}`);
+  setText("sequenceInfo", `${state.sequence} · ${state.fps} fps · ${state.width}×${state.height}`);
+  setText("revisionBadge", `rev ${state.revision}`);
+  const badge = $("revisionBadge");
+  if (badge) badge.title = `Active project revision ${state.revision} digest ${state.digest.slice(0, 12)}`;
+  const scrub = $("scrub");
+  if (scrub) {
+    scrub.max = String(Math.max(0, state.duration - 1));
+    scrub.value = String(state.frame);
+  }
+  const collabBadge = $("collabBadge");
+  if (collabBadge) {
+    collabBadge.textContent = state.capabilities.collaboration ? "collab on" : "collab off";
+  }
+}
+
+function setConnection(text, connected) {
+  const node = $("connectionStatus");
+  if (!node) return;
+  node.textContent = text;
+  node.className = `badge ${connected === true ? "connected" : connected === false ? "disconnected" : ""}`;
+}
+
+function updateTimecodeDom(frame) {
+  const safe = clampFrame(frame, state.duration);
+  state.frame = safe;
+  setText("timecode", frameToTimecode(safe, state.fps));
+  setText("frameReadout", `frame ${safe}`);
+  const scrub = $("scrub");
+  if (scrub && String(scrub.value) !== String(safe)) scrub.value = String(safe);
+  return safe;
+}
+
+async function loadInitial() {
+  try {
+    setStatus("Loading desk state…");
+    const deskState = await requestJson("/api/desk/state");
+    applyDeskState(deskState);
+    await refreshAll();
+    if (state.capabilities.collaboration) {
+      await refreshCollabSnapshot();
+    } else {
+      renderCollab();
+    }
+    setStatus("Desk ready. Loopback project session loaded.");
+  } catch (error) {
+    setStatus(describeError(error), true);
+  }
+}
+
+function applyDeskState(deskState) {
+  state.sessionId = deskState.session_id || "";
+  state.sequence = deskState.sequence || "main";
+  state.sequences = Array.isArray(deskState.sequences) ? deskState.sequences : [state.sequence];
+  state.revision = Number(deskState.revision) || 0;
+  state.digest = deskState.digest || "";
+  state.duration = Number(deskState.duration_frames) || 0;
+  state.fps = Number(deskState.fps) || 24;
+  state.width = Number(deskState.width) || 0;
+  state.height = Number(deskState.height) || 0;
+  state.capabilities = deskState.capabilities || {};
+  state.endpoints = deskState.endpoints || {};
+  state.collab.enabled = Boolean(
+    state.capabilities.collaboration || (deskState.collaboration && deskState.collaboration.enabled)
+  );
+  state.collab.clientId = ensureClientId();
+  if (!state.loopInitialized) {
+    state.loopStart = 0;
+    state.loopEnd = Math.max(1, state.duration);
+    state.loopInitialized = true;
+  } else {
+    if (state.loopEnd > state.duration || state.loopEnd <= 0) {
+      state.loopEnd = Math.max(1, state.duration);
+    }
+    state.loopStart = clampFrame(state.loopStart, Math.max(1, state.duration));
+    if (state.loopEnd <= state.loopStart) {
+      state.loopEnd = Math.min(
+        Math.max(1, state.duration),
+        Math.max(state.loopStart + 1, Math.max(1, state.duration))
+      );
+    }
+  }
+  state.frame = clampFrame(state.frame, state.duration);
+  syncLoopInputs();
+  updateHeaderDom();
+}
+
+function scheduleRefresh(kind) {
+  const request = kind || "all";
+  if (request === "all") {
+    state.pendingRefresh.all = true;
+  } else {
+    state.pendingRefresh[request] = true;
+  }
+  if (state.refreshTimer) return;
+  state.refreshTimer = setTimeout(() => {
+    state.refreshTimer = null;
+    const pending = state.pendingRefresh;
+    state.pendingRefresh = {};
+    refreshAll(pending).catch((error) => setStatus(describeError(error), true));
+  }, 60);
+}
+
+async function refreshAll(pending) {
+  const want = pending || { all: true };
+  const wants = (name) => want.all || want[name];
+  try {
+    if (wants("timeline") || wants("all")) {
+      const timeline = await requestJson(apiUrl("/api/desk/timeline", seqParam()));
+      applyTimeline(timeline);
+    }
+    if (wants("annotations")) {
+      await refreshAnnotations();
+    }
+    if (wants("candidates")) {
+      await refreshCandidates();
+    }
+    if (wants("handoffs")) {
+      await refreshHandoffs();
+    }
+    if (wants("selection") || wants("all")) {
+      await refreshSelection({ preserve: true });
+    }
+    if (wants("waveform") || wants("all")) {
+      scheduleWaveform();
+    }
+    if (wants("filmstrip") || wants("all")) {
+      await loadFilmstrip();
+    }
+    if (wants("frame") || wants("all")) {
+      await loadFrameImage();
+    }
+  } catch (error) {
+    setStatus(describeError(error), true);
+  }
+}
+
+function connectEvents() {
+  if (typeof fetch !== "function" || typeof AbortController === "undefined") return;
+  if (state.sse.stopped) return;
+  if (state.sse.controller) {
+    try {
+      state.sse.controller.abort();
+    } catch (_ignored) {
+      /* already aborted */
+    }
+  }
+  const controller = new AbortController();
+  state.sse.controller = controller;
+  const since = state.sse.lastSeq || 0;
+  const url = apiUrl("/api/events", { since });
+  setConnection("connecting", null);
+  const headers = { Accept: "text/event-stream" };
+  if (since > 0) headers["Last-Event-ID"] = String(since);
+  fetch(url, { headers, signal: controller.signal, cache: "no-store" })
+    .then(async (response) => {
+      if (!response.ok || !response.body) {
+        throw new Error(`Event stream failed: HTTP ${response.status}`);
+      }
+      state.sse.retry = 0;
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        const parsed = parseSseEvents(buffer);
+        buffer = parsed.rest;
+        for (const event of parsed.events) {
+          handleSseEvent(event);
+        }
+      }
+      if (controller.signal.aborted || state.sse.stopped) return;
+      setConnection("reconnecting", false);
+      scheduleReconnect();
+    })
+    .catch((error) => {
+      if (controller.signal.aborted || state.sse.stopped) return;
+      setConnection("reconnecting", false);
+      setStatus(`Event stream disconnected: ${error.message}`, true);
+      scheduleReconnect();
+    });
+}
+
+function scheduleReconnect() {
+  if (state.sse.stopped || state.sse.reconnectTimer) return;
+  const delay = Math.min(5000, 400 * Math.pow(2, state.sse.retry));
+  state.sse.retry = Math.min(6, state.sse.retry + 1);
+  state.sse.reconnectTimer = setTimeout(() => {
+    state.sse.reconnectTimer = null;
+    connectEvents();
+  }, delay);
+}
+
+function handleSseEvent(event) {
+  if (!event) return;
+  if (event.event === "hello") {
+    const hello = event.data && typeof event.data === "object" ? event.data : {};
+    state.sse.connected = true;
+    setConnection("connected", true);
+    if (hello.session_id && state.sessionId && hello.session_id !== state.sessionId) {
+      scheduleRefresh("all");
+      return;
+    }
+    const since = Number(hello.since);
+    const eventSeq = Number(hello.event_seq);
+    if (
+      Number.isFinite(since) &&
+      Number.isFinite(eventSeq) &&
+      eventSeq > since + 1 &&
+      eventSeq - since > 256
+    ) {
+      scheduleRefresh("all");
+    }
+    if (
+      Number(hello.revision) !== state.revision ||
+      (hello.digest && hello.digest !== state.digest)
+    ) {
+      scheduleRefresh("all");
+    }
+    return;
+  }
+  const rawId = event.id == null ? null : Number(event.id);
+  if (rawId !== null && Number.isFinite(rawId)) {
+    if (rawId <= state.sse.lastSeq) return;
+    if (state.sse.lastSeq > 0 && rawId > state.sse.lastSeq + 1) {
+      scheduleRefresh("all");
+    }
+    state.sse.lastSeq = rawId;
+  }
+  const envelope = event.data && typeof event.data === "object" ? event.data : {};
+  const kind = event.event || envelope.kind || "message";
+  const payload =
+    envelope.data && typeof envelope.data === "object" && !Array.isArray(envelope.data)
+      ? envelope.data
+      : envelope;
+  dispatchSseKind(kind, payload, envelope);
+}
+
+function dispatchSseKind(kind, payload, envelope) {
+  if (kind === "revision") {
+    const previous = state.revision;
+    state.revision = Number(payload.revision) || Number(envelope.revision) || state.revision;
+    state.digest = payload.digest || state.digest;
+    if (
+      state.preview.ready &&
+      (state.preview.revision !== state.revision ||
+        (state.digest && state.preview.digest !== state.digest))
+    ) {
+      invalidatePreview("preview stale — revision changed; render again");
+    }
+    updateHeaderDom();
+    markCompareStaleFromSnapshot();
+    setStatus(`Project updated: revision ${previous} → ${state.revision}. Playhead and selection preserved.`);
+    scheduleRefresh("all");
+    return;
+  }
+  if (kind === "progress") {
+    const phase = payload.phase || "";
+    const rendered = Number(payload.rendered);
+    const total = Number(payload.total);
+    if (phase === "start") {
+      state.preview.rendering = true;
+      setText("previewStatus", `rendering 0/${Number.isFinite(total) ? total : "?"}`);
+    } else if (phase === "complete") {
+      state.preview.rendering = false;
+      setText("previewStatus", "");
+    } else if (Number.isFinite(rendered) && Number.isFinite(total) && total > 0) {
+      setText("previewStatus", `rendering ${rendered}/${total}`);
+    }
+    return;
+  }
+  if (kind === "render") {
+    handlePreviewRenderEvent(payload);
+    return;
+  }
+  if (kind === "annotation") {
+    const annotationId = payload.annotation_id || "";
+    if (payload.action === "unshared" && annotationId) {
+      const owned = state.annotations.find(
+        (item) => item.id === annotationId && item.client_id === ensureClientId()
+      );
+      if (!owned) {
+        state.annotations = state.annotations.filter((item) => item.id !== annotationId);
+        if (state.selectedAnnotationId === annotationId) state.selectedAnnotationId = null;
+        renderAnnotations();
+      }
+    }
+    scheduleRefresh("annotations");
+    return;
+  }
+  if (kind === "candidate") {
+    handleCandidateEvent(payload);
+    return;
+  }
+  if (kind === "handoff") {
+    setStatus(`Handoff recorded: ${payload.handoff_id || ""} (${payload.direction || ""})`);
+    scheduleRefresh("handoffs");
+    return;
+  }
+  if (kind === "collab") {
+    scheduleRefresh("collab");
+    if (state.collab.enabled) refreshCollabSnapshot().catch(() => {});
+    if (payload.event && ["operation_applied", "undo_applied", "redo_applied", "external_change"].includes(payload.event.kind)) {
+      scheduleRefresh("all");
+    }
+    return;
+  }
+  if (kind === "shutdown") {
+    state.sse.stopped = true;
+    setConnection("disconnected", false);
+    stopPlayback();
+    setStatus("Desk server stopped.");
+    return;
+  }
+}
+
+const TRACK_HEAD_WIDTH = 78;
+
+function isClipSelected(trackId, clipId) {
+  const sel = state.selectedObject;
+  return Boolean(
+    sel &&
+      sel.kind === "clip" &&
+      sel.id === clipId &&
+      sel.track === trackId
+  );
+}
+
+function findClipInTimeline(trackId, clipId) {
+  if (!state.timeline || !Array.isArray(state.timeline.tracks)) return null;
+  for (const track of state.timeline.tracks) {
+    if (track.id !== trackId) continue;
+    for (const clip of track.clips || []) {
+      if (clip.id === clipId) return { track, clip };
+    }
+  }
+  return null;
+}
+
+function clipExistsInTimeline(object) {
+  if (!object || object.kind !== "clip" || !object.track || !object.id) return false;
+  return Boolean(findClipInTimeline(object.track, object.id));
+}
+
+function selectionContext() {
+  const sel = state.selectedObject;
+  if (sel && sel.kind === "clip" && sel.track && sel.id) {
+    const found = findClipInTimeline(sel.track, sel.id);
+    if (found) {
+      return { track: found.track, clip: found.clip };
+    }
+  }
+  return null;
+}
+
+function activeClipsAtFrame(frame) {
+  const result = [];
+  if (!state.timeline) return result;
+  for (const track of state.timeline.tracks || []) {
+    if (track.muted) continue;
+    for (const clip of track.clips || []) {
+      if (clip.enabled !== false && clip.span.start <= frame && frame < clip.span.end) {
+        result.push({ track, clip });
+      }
+    }
+  }
+  return result;
+}
+
+function fitPixelsPerSecond() {
+  const container = $("timelineScroll");
+  const viewport = container && container.clientWidth ? container.clientWidth : 640;
+  const available = Math.max(160, viewport - TRACK_HEAD_WIDTH - 4);
+  const seconds = state.duration > 0 && state.fps > 0 ? state.duration / state.fps : 0;
+  if (!(seconds > 0)) return 8;
+  return clampNumber(available / seconds, 0.05, 2000);
+}
+
+function laneWidthPx() {
+  const seconds = state.duration > 0 && state.fps > 0 ? state.duration / state.fps : 0;
+  return Math.max(160, seconds * state.pps);
+}
+
+function xOfFrame(frame) {
+  const fps = state.fps > 0 ? state.fps : 24;
+  return (Math.max(0, Number(frame) || 0) / fps) * state.pps;
+}
+
+function frameFromRulerClientX(clientX) {
+  const ruler = $("rulerRow");
+  if (!ruler || typeof ruler.getBoundingClientRect !== "function") return 0;
+  const rect = ruler.getBoundingClientRect();
+  const offset = Number(clientX) - (rect.left + TRACK_HEAD_WIDTH);
+  const seconds = Math.max(0, offset) / state.pps;
+  return clampFrame(Math.floor(seconds * (state.fps || 24)), state.duration);
+}
+
+function applyTimeline(timeline) {
+  if (!timeline) return;
+  const previousRevision = state.revision;
+  const previousDigest = state.digest;
+  state.timeline = timeline;
+  if (timeline.sequence) state.sequence = timeline.sequence;
+  state.revision = Number(timeline.revision);
+  if (!Number.isFinite(state.revision)) state.revision = previousRevision;
+  state.digest = timeline.digest || state.digest;
+  state.duration = Math.max(0, Number(timeline.duration_frames) || 0);
+  state.fps = Number(timeline.fps) || 24;
+  state.width = Number(timeline.width) || 0;
+  state.height = Number(timeline.height) || 0;
+  if (state.loopEnd > state.duration || state.loopEnd <= 0) {
+    state.loopEnd = Math.max(1, state.duration);
+  }
+  if (state.loopStart >= state.duration) state.loopStart = Math.max(0, state.duration - 1);
+  if (state.loopEnd <= state.loopStart) state.loopEnd = Math.max(1, state.duration);
+  state.frame = clampFrame(state.frame, state.duration);
+  if (
+    state.preview.ready &&
+    (state.preview.revision !== state.revision || state.preview.digest !== state.digest)
+  ) {
+    invalidatePreview("preview stale — revision changed; render again");
+  }
+  if (state.revision !== previousRevision || state.digest !== previousDigest) {
+    markCompareStaleFromSnapshot();
+  }
+  syncLoopInputs();
+  updateHeaderDom();
+  renderTimeline();
+  updateFilmstripCurrent();
+  drawWaveform();
+  renderSelectionSummary();
+}
+
+function renderRuler() {
+  const ruler = $("rulerRow");
+  if (!ruler) return;
+  const pps = state.pps;
+  const fps = state.fps > 0 ? state.fps : 24;
+  const duration = state.duration;
+  const steps = [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  let step = steps[steps.length - 1];
+  for (const candidate of steps) {
+    if (candidate * pps >= 64) {
+      step = candidate;
+      break;
+    }
+  }
+  const parts = [];
+  const totalSeconds = duration / fps;
+  let seconds = 0;
+  let guard = 0;
+  while (seconds <= totalSeconds + 1e-9 && guard < 5000) {
+    const frame = Math.min(duration, Math.round(seconds * fps));
+    const x = TRACK_HEAD_WIDTH + xOfFrame(frame);
+    parts.push(
+      `<div class="ruler-tick" style="left:${x.toFixed(2)}px">${escapeHtml(
+        frameToTimecode(frame, fps)
+      )}</div>`
+    );
+    seconds += step;
+    guard += 1;
+  }
+  const markers = (state.timeline && state.timeline.markers) || [];
+  for (const marker of markers) {
+    const at = Number(marker.at != null ? marker.at : marker.frame != null ? marker.frame : 0);
+    const label = marker.label || marker.name || marker.id || "marker";
+    const x = TRACK_HEAD_WIDTH + xOfFrame(at);
+    parts.push(
+      `<div class="ruler-marker" style="left:${x.toFixed(2)}px" data-label="${escapeHtml(
+        label
+      )}"></div>`
+    );
+  }
+  ruler.innerHTML = parts.join("");
+}
+
+function renderTimeline() {
+  if (!state.timeline) return;
+  if (state.fitZoom) state.pps = fitPixelsPerSecond();
+  const lane = laneWidthPx();
+  const inner = $("tracksInner");
+  if (inner) inner.style.width = `${(TRACK_HEAD_WIDTH + lane).toFixed(2)}px`;
+  renderRuler();
+  const rows = $("trackRows");
+  if (!rows) return;
+  const parts = [];
+  for (const track of state.timeline.tracks || []) {
+    const flags = [track.muted ? "muted" : "", track.locked ? "locked" : ""]
+      .filter(Boolean)
+      .join(" ");
+    parts.push(
+      `<div class="track-row" data-track="${escapeHtml(track.id)}">` +
+        `<div class="track-head"><span>${escapeHtml(track.label || track.id)}</span>` +
+        `<span class="track-kind">${escapeHtml(track.kind || "")}</span>` +
+        (flags ? `<span class="track-flags">${escapeHtml(flags)}</span>` : "") +
+        `</div>` +
+        `<div class="track-lane ${escapeHtml(track.kind || "")}">`
+    );
+    for (const clip of track.clips || []) {
+      const left = xOfFrame(clip.span.start);
+      const width = Math.max(2, xOfFrame(clip.span.end) - left);
+      const classes = [
+        "clip",
+        track.kind || "",
+        clip.locked ? "locked" : "",
+        clip.enabled === false ? "disabled" : "",
+        isClipSelected(track.id, clip.id) ? "selected" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const keyCount =
+        Number((clip.picture && clip.picture.key_count) || 0) +
+        Number((clip.mix && clip.mix.gain_key_count) || 0);
+      const keyMark = keyCount > 0 ? `<span class="clip-keys"> ◆${keyCount}</span>` : "";
+      const title = `${clip.id} · ${clip.asset} · [${clip.span.start}, ${clip.span.end}) · ${
+        clip.label || ""
+      }`;
+      parts.push(
+        `<button class="${classes}" data-track="${escapeHtml(track.id)}" data-clip="${escapeHtml(
+          clip.id
+        )}" style="left:${left.toFixed(2)}px;width:${width.toFixed(2)}px" title="${escapeHtml(
+          title
+        )}">${escapeHtml(clip.label || clip.id)}${keyMark}</button>`
+      );
+    }
+    parts.push("</div></div>");
+  }
+  for (const item of state.timeline.protected || []) {
+    const span = item.span || item.range;
+    if (!span) continue;
+    const start = Number(span.start) || 0;
+    const end = Number(span.end) || start;
+    if (end <= start) continue;
+    const left = TRACK_HEAD_WIDTH + xOfFrame(start);
+    const width = Math.max(1, xOfFrame(end) - xOfFrame(start));
+    parts.push(
+      `<div class="protected-band" style="left:${left.toFixed(2)}px;width:${width.toFixed(
+        2
+      )}px" title="Protected range [${start}, ${end}) — ${escapeHtml(
+        item.label || item.reason || item.id || ""
+      )}"></div>`
+    );
+  }
+  rows.innerHTML = parts.join("");
+  updatePlayheadDom();
+  updateSelectionDom();
+  const zoomReadout = $("zoomReadout");
+  if (zoomReadout) {
+    zoomReadout.textContent = state.fitZoom ? `fit · ${state.pps.toFixed(1)} px/s` : `${state.pps.toFixed(1)} px/s`;
+  }
+}
+
+function updatePlayheadDom() {
+  const line = $("playheadLine");
+  if (line) {
+    const left = TRACK_HEAD_WIDTH + xOfFrame(state.frame);
+    line.style.left = `${left.toFixed(2)}px`;
+  }
+  const scrub = $("scrub");
+  if (scrub && String(scrub.value) !== String(state.frame)) {
+    scrub.value = String(state.frame);
+  }
+}
+
+function updateSelectionDom() {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") {
+    renderSelectionSummary();
+    return;
+  }
+  for (const node of document.querySelectorAll(".clip")) {
+    const dataset = node.dataset || {};
+    const selected = isClipSelected(dataset.track, dataset.clip);
+    if (node.classList && typeof node.classList.toggle === "function") {
+      node.classList.toggle("selected", selected);
+    }
+  }
+  renderSelectionSummary();
+}
+
+function renderSelectionSummary() {
+  const badge = $("candidateSelectionBadge");
+  if (!badge) return;
+  const sel = state.selectedObject;
+  if (!sel) {
+    badge.textContent = "none selected";
+    return;
+  }
+  if (sel.kind === "clip") {
+    badge.textContent = `${sel.label || sel.id} @ ${sel.track}`;
+  } else {
+    badge.textContent = sel.label || sel.kind || "canvas";
+  }
+}
+
+function applySelection(result, options) {
+  const opts = options || {};
+  state.selection = result;
+  const object = result && result.object ? result.object : null;
+  if (opts.preserve && state.selectedObject) {
+    if (object && object.kind === "clip") {
+      const same =
+        state.selectedObject.kind === "clip" &&
+        state.selectedObject.id === object.id &&
+        state.selectedObject.track === object.track;
+      if (same) {
+        state.selectedObject = object;
+      } else if (!clipExistsInTimeline(state.selectedObject)) {
+        state.selectedObject = object;
+      }
+    } else if (!state.selectedObject || state.selectedObject.kind !== "clip") {
+      state.selectedObject = object;
+    }
+  } else {
+    state.selectedObject = object;
+  }
+  updateSelectionDom();
+}
+
+async function refreshSelection(options) {
+  const opts = options || {};
+  if (state.duration <= 0) {
+    state.selection = null;
+    if (!opts.preserve) state.selectedObject = null;
+    updateSelectionDom();
+    return;
+  }
+  const token = ++state.selectToken;
+  const params = seqParam({ frame: state.frame });
+  let usedTrack = null;
+  if (opts.hit) {
+    params.x = Number(opts.hit.x).toFixed(6);
+    params.y = Number(opts.hit.y).toFixed(6);
+  } else if (opts.track) {
+    usedTrack = opts.track;
+    params.track = opts.track;
+  } else if (opts.preserve) {
+    const sel = state.selectedObject;
+    if (sel && sel.kind === "clip" && sel.track && clipExistsInTimeline(sel)) {
+      usedTrack = sel.track;
+      params.track = sel.track;
+    }
+  }
+  try {
+    const result = await requestJson(apiUrl("/api/desk/selection", params));
+    if (token !== state.selectToken) return;
+    applySelection(result, opts);
+  } catch (error) {
+    if (token !== state.selectToken) return;
+    if (usedTrack) {
+      try {
+        const fallback = await requestJson(
+          apiUrl("/api/desk/selection", seqParam({ frame: state.frame }))
+        );
+        if (token !== state.selectToken) return;
+        const preserved = state.selectedObject;
+        applySelection(fallback, {});
+        if (preserved && clipExistsInTimeline(preserved)) state.selectedObject = preserved;
+        updateSelectionDom();
+        return;
+      } catch (_fallbackError) {
+        /* report the original failure below */
+      }
+    }
+    setStatus(describeError(error), true);
+  }
+}
+
+function scheduleSelectionFetch() {
+  if (state.selectionTimer) clearTimeout(state.selectionTimer);
+  state.selectionTimer = setTimeout(() => {
+    state.selectionTimer = null;
+    if (!state.playing) refreshSelection({ preserve: true });
+  }, 90);
+}
+
+function renderFilmstrip() {
+  const node = $("filmstrip");
+  if (!node) return;
+  const data = state.filmstrip;
+  if (!data || !Array.isArray(data.frames) || !data.frames.length) {
+    node.innerHTML = "";
+    return;
+  }
+  node.innerHTML = data.frames
+    .map(
+      (item) =>
+        `<button class="film-item" data-frame="${item.frame}" title="${escapeHtml(
+          `${item.timecode} (frame ${item.frame})`
+        )}"><img src="${escapeHtml(item.thumbnail_url)}" alt="Frame ${item.frame}" loading="lazy"><span>${escapeHtml(
+          item.timecode
+        )}</span></button>`
+    )
+    .join("");
+  updateFilmstripCurrent();
+}
+
+function updateFilmstripCurrent() {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+  const items = Array.from(document.querySelectorAll(".film-item"));
+  if (!items.length) return;
+  let bestNode = null;
+  let bestDistance = Infinity;
+  for (const node of items) {
+    const frame = Number(node.dataset && node.dataset.frame);
+    const distance = Math.abs(frame - state.frame);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestNode = node;
+    }
+  }
+  for (const node of items) {
+    if (node.classList && typeof node.classList.toggle === "function") {
+      node.classList.toggle("current", node === bestNode);
+    }
+  }
+}
+
+async function loadFilmstrip() {
+  if (state.duration <= 0) {
+    state.filmstrip = null;
+    state.filmstripKey = "";
+    renderFilmstrip();
+    return;
+  }
+  const key = `${state.digest}:${state.duration}:${state.fps}`;
+  if (state.filmstripKey === key && state.filmstrip) {
+    renderFilmstrip();
+    return;
+  }
+  try {
+    const data = await requestJson(
+      apiUrl(
+        "/api/desk/filmstrip",
+        seqParam({ start: 0, end: state.duration, count: 8, width: 128 })
+      )
+    );
+    if (data.digest && state.digest && data.digest !== state.digest) {
+      scheduleRefresh("filmstrip");
+      return;
+    }
+    state.filmstrip = data;
+    state.filmstripKey = key;
+    renderFilmstrip();
+  } catch (error) {
+    setStatus(describeError(error), true);
+  }
+}
+
+function scheduleWaveform() {
+  if (state.waveformTimer) clearTimeout(state.waveformTimer);
+  state.waveformTimer = setTimeout(() => {
+    state.waveformTimer = null;
+    loadWaveform();
+  }, 160);
+}
+
+async function loadWaveform() {
+  if (state.duration <= 0) {
+    state.waveform = null;
+    drawWaveform();
+    return;
+  }
+  try {
+    const data = await requestJson(
+      apiUrl(
+        "/api/desk/waveform",
+        seqParam({ start: 0, end: state.duration, bins: 256 })
+      )
+    );
+    if (data.digest && state.digest && data.digest !== state.digest) {
+      scheduleRefresh("waveform");
+      return;
+    }
+    state.waveform = data;
+    drawWaveform();
+  } catch (_error) {
+    state.waveform = null;
+    drawWaveform();
+  }
+}
+
+function drawWaveform() {
+  const canvas = $("waveform");
+  if (!canvas || typeof canvas.getContext !== "function") return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const cssWidth = Math.max(160, canvas.clientWidth || 640);
+  const height = Number(canvas.height) || 96;
+  if (canvas.width !== cssWidth) canvas.width = cssWidth;
+  const width = canvas.width;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#0b0f14";
+  ctx.fillRect(0, 0, width, height);
+  const duration = Math.max(1, state.duration);
+  const fps = state.fps > 0 ? state.fps : 24;
+  if (state.loop && state.loopEnd > state.loopStart) {
+    const left = (state.loopStart / duration) * width;
+    const right = (Math.min(state.loopEnd, duration) / duration) * width;
+    ctx.fillStyle = "rgba(76, 201, 167, 0.08)";
+    ctx.fillRect(left, 0, Math.max(1, right - left), height);
+  }
+  const data = state.waveform;
+  if (data && !data.silent && Array.isArray(data.peak_db) && data.peak_db.length) {
+    const bins = data.peak_db.length;
+    const binWidth = width / bins;
+    const mid = height / 2;
+    const amplitude = mid - 6;
+    for (let index = 0; index < bins; index += 1) {
+      const peakDb = Number(data.peak_db[index]);
+      const rmsDb = Array.isArray(data.rms_db) ? Number(data.rms_db[index]) : peakDb;
+      const peak = clampNumber((peakDb + 60) / 60, 0, 1);
+      const rms = clampNumber((rmsDb + 60) / 60, 0, 1);
+      const x = index * binWidth;
+      const barWidth = Math.max(1, binWidth - 0.4);
+      const peakHeight = peak * amplitude;
+      ctx.fillStyle = "rgba(76, 201, 167, 0.35)";
+      ctx.fillRect(x, mid - peakHeight, barWidth, peakHeight * 2);
+      const rmsHeight = rms * amplitude;
+      ctx.fillStyle = "rgba(76, 201, 167, 0.82)";
+      ctx.fillRect(x, mid - rmsHeight, barWidth, rmsHeight * 2);
+    }
+  } else {
+    ctx.fillStyle = "#2a3441";
+    ctx.fillRect(0, height / 2 - 0.5, width, 1);
+    ctx.fillStyle = "#51606f";
+    ctx.font = "12px sans-serif";
+    ctx.fillText("no active audio", 12, height / 2 - 8);
+  }
+  if (duration > 0) {
+    const cursor = clampNumber((state.frame / duration) * width, 0, width);
+    ctx.fillStyle = "#ff5c5c";
+    ctx.fillRect(cursor - 1, 0, 2, height);
+  }
+  const seconds = duration / fps;
+  if (Number.isFinite(seconds) && seconds > 0 && state.waveform) {
+    ctx.fillStyle = "#8b98a8";
+    ctx.font = "10px monospace";
+    ctx.fillText(`${state.waveform.sample_rate || ""} Hz`, 8, 14);
+  }
+}
+
+function previewCovers(frame) {
+  const preview = state.preview;
+  return preview.ready && frame >= preview.start && frame < preview.end;
+}
+
+function usePreviewMonitor() {
+  return state.preview.ready && state.preview.videoMode && previewCovers(state.frame);
+}
+
+function updateMonitorMode() {
+  const video = $("previewVideo");
+  const image = $("frameImage");
+  const useVideo = usePreviewMonitor();
+  if (video) {
+    video.hidden = !useVideo;
+    if (useVideo && !state.playing && video.readyState >= 1) {
+      const target = (state.frame - state.preview.start) / (state.fps || 24);
+      try {
+        const duration = Number(video.duration);
+        const limit = Number.isFinite(duration) && duration > 0 ? duration : target;
+        const clamped = Math.max(0, Math.min(target, Math.max(0, limit - 0.001)));
+        if (Math.abs(video.currentTime - clamped) > 0.01) video.currentTime = clamped;
+      } catch (_ignored) {
+        /* seeking is best-effort while metadata loads */
+      }
+    }
+  }
+  if (image) image.hidden = useVideo;
+  setText("monitorMode", useVideo ? "preview video" : "frame");
+}
+
+function invalidatePreview(reason) {
+  const wasUsingVideo = state.playing && state.preview.videoMode;
+  state.preview.ready = false;
+  state.preview.videoMode = false;
+  state.preview.url = "";
+  state.preview.key = "";
+  state.preview.rendering = false;
+  const video = $("previewVideo");
+  if (video) {
+    try {
+      if (typeof video.pause === "function") video.pause();
+    } catch (_ignored) {
+      /* ignore */
+    }
+    if (typeof video.removeAttribute === "function") video.removeAttribute("src");
+    try {
+      if (typeof video.load === "function") video.load();
+    } catch (_ignored) {
+      /* ignore */
+    }
+    video.hidden = true;
+  }
+  const image = $("frameImage");
+  if (image) image.hidden = false;
+  setText("monitorMode", "frame");
+  setText("previewStatus", reason || "");
+  if (wasUsingVideo) stopPlayback({ refresh: true });
+}
+
+function adoptPreview(mediaUrl, requestInfo, meta) {
+  if (!mediaUrl) return;
+  const start = Number(requestInfo && requestInfo.start);
+  const end = Number(requestInfo && requestInfo.end);
+  const resolvedStart = Number.isFinite(start) ? start : 0;
+  const resolvedEnd = Number.isFinite(end) ? end : state.duration;
+  if (
+    state.preview.ready &&
+    state.preview.url === mediaUrl &&
+    state.preview.start === resolvedStart &&
+    state.preview.end === resolvedEnd &&
+    state.preview.revision === state.revision &&
+    state.preview.digest === state.digest
+  ) {
+    state.preview.videoMode = true;
+    setText("previewStatus", "preview ready");
+    updateMonitorMode();
+    return;
+  }
+  state.preview.ready = true;
+  state.preview.url = mediaUrl;
+  state.preview.key = (meta && meta.cache_key) || "";
+  state.preview.start = resolvedStart;
+  state.preview.end = resolvedEnd;
+  state.preview.revision = state.revision;
+  state.preview.digest = state.digest;
+  state.preview.rendering = false;
+  state.preview.videoMode = true;
+  const video = $("previewVideo");
+  if (video) {
+    video.src = mediaUrl;
+    try {
+      if (typeof video.load === "function") video.load();
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  setText("previewStatus", "preview ready");
+  updateMonitorMode();
+}
+
+function handlePreviewRenderEvent(payload) {
+  if (!payload || !payload.media_url) return;
+  if (Number(payload.revision) !== state.revision) return;
+  if (payload.digest && state.digest && payload.digest !== state.digest) return;
+  const windowInfo = payload.window || {};
+  const start = Number(windowInfo.start);
+  const end = Number(windowInfo.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return;
+  const matchesLoop = start === state.loopStart && end === state.loopEnd;
+  const matchesFull = start === 0 && end === state.duration;
+  if (!matchesLoop && !matchesFull) return;
+  adoptPreview(payload.media_url, { start, end }, payload);
+}
+
+function loadFrameImage() {
+  if (state.duration <= 0) return;
+  if (usePreviewMonitor()) {
+    updateMonitorMode();
+    return;
+  }
+  const image = $("frameImage");
+  if (!image) return;
+  updateMonitorMode();
+  image.src = apiUrl(`/api/frame/${state.frame}`, seqParam());
+}
+
+function applyPlaybackFrame(frame) {
+  const safe = clampFrame(frame, state.duration);
+  if (safe === state.frame) return;
+  state.frame = safe;
+  updateTimecodeDom(safe);
+  updatePlayheadDom();
+  updateAnnotationOverlay();
+  updateFilmstripCurrent();
+  drawWaveform();
+}
+
+function setFrame(frame, options) {
+  const opts = options || {};
+  const safe = clampFrame(frame, state.duration);
+  state.frame = safe;
+  updateTimecodeDom(safe);
+  updatePlayheadDom();
+  updateAnnotationOverlay();
+  updateFilmstripCurrent();
+  drawWaveform();
+  updateMonitorMode();
+  if (!usePreviewMonitor()) loadFrameImage();
+  if (!opts.skipSelection && !state.playing) scheduleSelectionFetch();
+  return safe;
+}
+
+function syncLoopInputs() {
+  const startInput = $("loopStartInput");
+  if (startInput) {
+    startInput.max = String(Math.max(0, state.duration - 1));
+    startInput.value = String(state.loopStart);
+  }
+  const endInput = $("loopEndInput");
+  if (endInput) {
+    endInput.min = "1";
+    endInput.max = String(Math.max(1, state.duration));
+    endInput.value = String(state.loopEnd);
+  }
+  const loopButton = $("btnLoop");
+  if (loopButton) {
+    loopButton.textContent = `Loop ${state.loop ? "on" : "off"}`;
+    if (loopButton.classList) loopButton.classList.toggle("active", state.loop);
+  }
+}
+
+function applyLoopInput(which) {
+  if (state.duration <= 0) {
+    state.loopStart = 0;
+    state.loopEnd = 1;
+    syncLoopInputs();
+    return;
+  }
+  if (which === "start") {
+    const input = $("loopStartInput");
+    const parsed = input ? parseInt(input.value, 10) : state.loopStart;
+    let start = clampFrame(Number.isFinite(parsed) ? parsed : state.loopStart, state.duration);
+    let end = Math.min(state.duration, Math.max(start + 1, state.loopEnd || state.duration));
+    if (end <= start) {
+      end = Math.min(state.duration, start + 1);
+      if (end <= start) start = Math.max(0, end - 1);
+    }
+    state.loopStart = start;
+    state.loopEnd = end;
+  } else {
+    const input = $("loopEndInput");
+    const parsed = input ? parseInt(input.value, 10) : state.loopEnd;
+    let end = Number.isFinite(parsed) ? parsed : state.duration;
+    end = Math.max(1, Math.min(state.duration, end));
+    let start = Math.max(0, Math.min(state.loopStart, end - 1));
+    if (end <= start) end = Math.min(state.duration, start + 1);
+    state.loopStart = start;
+    state.loopEnd = end;
+  }
+  syncLoopInputs();
+  drawWaveform();
+}
+
+function updateTransportUi() {
+  setText("rateReadout", state.playing ? `${state.rate > 0 ? "+" : ""}${state.rate}x` : "paused");
+  const playButton = $("btnPlay");
+  if (playButton) playButton.textContent = state.playing ? "❚❚" : "▶";
+}
+
+function stopPlayback(options) {
+  const wasPlaying = state.playing;
+  state.playing = false;
+  state.rate = 0;
+  state.playbackToken += 1;
+  if (state.playbackTimer) {
+    clearTimeout(state.playbackTimer);
+    state.playbackTimer = null;
+  }
+  const video = $("previewVideo");
+  if (video && typeof video.pause === "function") {
+    try {
+      video.pause();
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  updateTransportUi();
+  if (wasPlaying || (options && options.refresh)) {
+    if (state.preview.ready && previewCovers(state.frame)) {
+      state.preview.videoMode = true;
+    } else {
+      state.preview.videoMode = false;
+    }
+    updateMonitorMode();
+    if (!usePreviewMonitor()) loadFrameImage();
+    updateAnnotationOverlay();
+    scheduleSelectionFetch();
+  }
+}
+
+function startTimerPlayback(rate) {
+  const token = state.playbackToken;
+  const step = () => {
+    if (!state.playing || state.playbackToken !== token) return;
+    const currentRate = state.rate;
+    if (!currentRate) return;
+    const dir = currentRate > 0 ? 1 : -1;
+    if (!state.loop) {
+      if ((dir > 0 && state.frame >= state.duration - 1) || (dir < 0 && state.frame <= 0)) {
+        stopPlayback({ refresh: true });
+        return;
+      }
+    }
+    const next = stepForPlayback(
+      state.frame,
+      dir,
+      state.duration,
+      state.loop,
+      state.loopStart,
+      state.loopEnd
+    );
+    if (next !== state.frame || state.loop) {
+      setFrame(next, { skipSelection: true, fromPlayback: true });
+    }
+    state.playbackTimer = setTimeout(step, Math.max(8, tickStep(currentRate, state.fps) || 40));
+  };
+  state.playbackTimer = setTimeout(step, Math.max(8, tickStep(rate, state.fps) || 40));
+}
+
+function canUseVideoPlayback() {
+  if (!state.preview.ready || !state.preview.url) return false;
+  if (state.loop) {
+    return (
+      state.preview.start <= state.loopStart &&
+      state.preview.end >= state.loopEnd
+    );
+  }
+  return state.preview.start === 0 && state.preview.end >= state.duration;
+}
+
+function startVideoPlayback() {
+  const video = $("previewVideo");
+  if (!video || typeof video.play !== "function") {
+    startTimerPlayback(1);
+    return;
+  }
+  const token = state.playbackToken;
+  const rangeStart = state.loop ? state.loopStart : 0;
+  const rangeEnd = state.loop ? state.loopEnd : state.duration;
+  state.preview.videoMode = true;
+  if (state.frame < rangeStart || state.frame >= rangeEnd) {
+    state.frame = rangeStart;
+    updateTimecodeDom(rangeStart);
+    updatePlayheadDom();
+    updateAnnotationOverlay();
+    drawWaveform();
+  }
+  updateMonitorMode();
+  const url = state.preview.url;
+  if (!video.getAttribute || video.getAttribute("src") !== url) video.src = url;
+  try {
+    video.pause();
+  } catch (_ignored) {
+    /* ignore */
+  }
+  video.playbackRate = 1;
+  video.loop = Boolean(
+    state.loop &&
+      state.preview.start === rangeStart &&
+      state.preview.end === rangeEnd
+  );
+  video.muted = false;
+  const targetSeconds = (state.frame - state.preview.start) / (state.fps || 24);
+  try {
+    if (video.readyState >= 1) video.currentTime = Math.max(0, targetSeconds);
+  } catch (_ignored) {
+    /* seek after metadata load */
+  }
+  const tick = () => {
+    if (!state.playing || state.playbackToken !== token || state.rate !== 1) return;
+    if (video.ended) {
+      if (state.loop) {
+        try {
+          video.currentTime = (rangeStart - state.preview.start) / (state.fps || 24);
+        } catch (_ignored) {
+          /* ignore */
+        }
+        const resumed = video.play();
+        if (resumed && typeof resumed.catch === "function") resumed.catch(() => {});
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
+        else state.playbackTimer = setTimeout(tick, 33);
+      } else {
+        applyPlaybackFrame(Math.max(state.preview.start, state.preview.end - 1));
+        stopPlayback({ refresh: true });
+      }
+      return;
+    }
+    const currentSeconds = Number(video.currentTime) || 0;
+    let frame = state.preview.start + Math.floor(currentSeconds * (state.fps || 24) + 1e-6);
+    if (frame >= rangeEnd) {
+      if (state.loop) {
+        try {
+          video.currentTime = (rangeStart - state.preview.start) / (state.fps || 24);
+        } catch (_ignored) {
+          /* ignore */
+        }
+        frame = rangeStart;
+      } else {
+        applyPlaybackFrame(Math.max(rangeStart, rangeEnd - 1));
+        stopPlayback({ refresh: true });
+        return;
+      }
+    }
+    if (frame < rangeStart) frame = rangeStart;
+    frame = clampFrame(frame, state.duration);
+    applyPlaybackFrame(frame);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
+    else state.playbackTimer = setTimeout(tick, 33);
+  };
+  let playResult;
+  try {
+    playResult = video.play();
+  } catch (_error) {
+    playResult = null;
+  }
+  if (playResult && typeof playResult.then === "function") {
+    playResult
+      .then(() => {
+        if (!state.playing || state.playbackToken !== token) return;
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
+        else state.playbackTimer = setTimeout(tick, 33);
+      })
+      .catch(() => {
+        if (!state.playing || state.playbackToken !== token) return;
+        state.preview.videoMode = false;
+        updateMonitorMode();
+        startTimerPlayback(state.rate);
+      });
+  } else if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(tick);
+  } else {
+    state.playbackTimer = setTimeout(tick, 33);
+  }
+}
+
+function startPlayback(rate) {
+  if (state.duration <= 0) return;
+  const nextRate = Number(rate) || 0;
+  if (nextRate === 0) {
+    stopPlayback({ refresh: true });
+    return;
+  }
+  if (state.playbackTimer) {
+    clearTimeout(state.playbackTimer);
+    state.playbackTimer = null;
+  }
+  state.playbackToken += 1;
+  state.playing = true;
+  state.rate = nextRate;
+  updateTransportUi();
+  const video = $("previewVideo");
+  if (nextRate === 1 && canUseVideoPlayback()) {
+    startVideoPlayback();
+    return;
+  }
+  state.preview.videoMode = false;
+  if (video && typeof video.pause === "function") {
+    try {
+      video.pause();
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  updateMonitorMode();
+  if (state.loop) {
+    if (state.frame < state.loopStart || state.frame >= state.loopEnd) {
+      setFrame(state.loopStart, { skipSelection: true, fromPlayback: true });
+    }
+  } else if (nextRate > 0 && state.frame >= state.duration - 1) {
+    setFrame(0, { skipSelection: true, fromPlayback: true });
+  } else if (nextRate < 0 && state.frame <= 0) {
+    setFrame(state.duration - 1, { skipSelection: true, fromPlayback: true });
+  }
+  loadFrameImage();
+  startTimerPlayback(nextRate);
+}
+
+function togglePlay() {
+  if (state.playing) stopPlayback({ refresh: true });
+  else startPlayback(1);
+}
+
+function setShuttle(key) {
+  const current = state.playing ? state.rate : 0;
+  const next = nextShuttleRate(current, key);
+  if (!next) {
+    stopPlayback({ refresh: true });
+    return;
+  }
+  if (state.playing && state.rate === next) return;
+  startPlayback(next);
+}
+
+function stepFrame(delta) {
+  if (state.playing) stopPlayback({ refresh: false });
+  const next = stepForPlayback(
+    state.frame,
+    delta,
+    state.duration,
+    state.loop,
+    state.loopStart,
+    state.loopEnd
+  );
+  setFrame(next);
+}
+
+function jumpStart() {
+  if (state.playing) stopPlayback({ refresh: false });
+  setFrame(0);
+}
+
+function jumpEnd() {
+  if (state.playing) stopPlayback({ refresh: false });
+  setFrame(Math.max(0, state.duration - 1));
+}
+
+function setInPoint() {
+  if (state.duration <= 0) return;
+  state.loopStart = clampFrame(state.frame, state.duration);
+  if (state.loopEnd <= state.loopStart) {
+    state.loopEnd = Math.min(state.duration, state.loopStart + 1);
+  }
+  syncLoopInputs();
+  drawWaveform();
+  setStatus(`Loop in at frame ${state.loopStart}.`);
+}
+
+function setOutPoint() {
+  if (state.duration <= 0) return;
+  let end = Math.min(state.duration, state.frame + 1);
+  end = Math.max(1, end);
+  if (end <= state.loopStart) state.loopStart = Math.max(0, end - 1);
+  state.loopEnd = Math.max(state.loopStart + 1, end);
+  if (state.loopEnd > state.duration) state.loopEnd = state.duration;
+  syncLoopInputs();
+  drawWaveform();
+  setStatus(`Loop out at frame ${state.loopEnd} (exclusive).`);
+}
+
+function zoomBy(direction) {
+  const container = $("timelineScroll");
+  let anchorFrame = null;
+  const oldPps = state.pps;
+  if (container && container.clientWidth) {
+    const centerPx = (container.scrollLeft || 0) + container.clientWidth / 2;
+    anchorFrame = Math.max(0, ((centerPx - TRACK_HEAD_WIDTH) / oldPps) * (state.fps || 24));
+  }
+  if (state.fitZoom) state.pps = fitPixelsPerSecond();
+  state.fitZoom = false;
+  state.pps = clampNumber(state.pps * (direction > 0 ? 1.5 : 1 / 1.5), 0.05, 2000);
+  renderTimeline();
+  if (container && anchorFrame !== null && container.clientWidth) {
+    const target = TRACK_HEAD_WIDTH + xOfFrame(anchorFrame) - container.clientWidth / 2;
+    container.scrollLeft = Math.max(0, target);
+  }
+}
+
+function zoomFit() {
+  state.fitZoom = true;
+  state.pps = fitPixelsPerSecond();
+  renderTimeline();
+  const container = $("timelineScroll");
+  if (container) container.scrollLeft = 0;
+}
+
+async function renderPreviewForLoop() {
+  if (state.duration <= 0) {
+    setStatus("No timeline frames to preview.", true);
+    return;
+  }
+  let start = state.loop ? state.loopStart : 0;
+  let end = state.loop ? state.loopEnd : state.duration;
+  if (!(end > start)) {
+    start = 0;
+    end = state.duration;
+  }
+  state.preview.rendering = true;
+  setText("previewStatus", "rendering…");
+  setStatus(`Rendering preview for frames [${start}, ${end})…`);
+  try {
+    const result = await requestJson("/api/render", {
+      method: "POST",
+      body: { sequence: state.sequence, start, end },
+    });
+    if (!result || !result.media_url) throw new Error("Preview response contained no media URL");
+    const requestInfo = result.render_request || { start, end };
+    adoptPreview(result.media_url, requestInfo, result);
+    setStatus(`Preview ready for frames [${requestInfo.start}, ${requestInfo.end}).`);
+  } catch (error) {
+    state.preview.rendering = false;
+    setText("previewStatus", "render failed");
+    setStatus(describeError(error), true);
+  }
+}
+
+function updateAnnotationOverlay() {
+  const boxes = $("annotationBoxes");
+  if (boxes) {
+    const parts = [];
+    for (const item of state.annotations) {
+      if (item.sequence !== state.sequence) continue;
+      const span = item.span;
+      if (!span || state.frame < span.start || state.frame >= span.end) continue;
+      const normalized = item.geometry && item.geometry.normalized;
+      if (!normalized) continue;
+      const selected = item.id === state.selectedAnnotationId ? " selected" : "";
+      const kind = item.shared ? "shared" : "local";
+      const labelText =
+        (item.object && (item.object.label || item.object.id)) || item.comment || "note";
+      parts.push(
+        `<div class="annotation-box ${kind}${selected}" data-annotation-id="${escapeHtml(
+          item.id
+        )}" style="${rectStyle(normalized)}" title="${escapeHtml(item.comment)}"></div>`
+      );
+      parts.push(
+        `<div class="annotation-label" data-annotation-id="${escapeHtml(
+          item.id
+        )}" style="left:${(clampNumber(normalized.x, 0, 1) * 100).toFixed(2)}%;top:${(
+          clampNumber(normalized.y, 0, 1) * 100
+        ).toFixed(2)}%;">${escapeHtml(labelText)}</div>`
+      );
+    }
+    boxes.innerHTML = parts.join("");
+  }
+  const overlay = $("annotationOverlay");
+  if (overlay && overlay.classList) overlay.classList.toggle("drawing", state.drawMode);
+  const wrap = $("monitorWrap");
+  if (wrap && wrap.classList) wrap.classList.toggle("drawing", state.drawMode);
+  const drawButton = $("btnDrawMode");
+  if (drawButton && drawButton.classList) drawButton.classList.toggle("active", state.drawMode);
+}
+
+function renderAnnotations() {
+  const list = $("annotationList");
+  if (list) {
+    const items = state.annotations
+      .filter((item) => item.sequence === state.sequence)
+      .slice()
+      .sort((left, right) => left.frame - right.frame || left.id.localeCompare(right.id));
+    if (!items.length) {
+      list.innerHTML = `<div class="hint">No annotations yet. Draw a region on the monitor to pin a comment.</div>`;
+    } else {
+      list.innerHTML = items
+        .map((item) => {
+          const selected = item.id === state.selectedAnnotationId ? " selected" : "";
+          const kind = item.shared ? "shared" : "local";
+          const object = item.object || {};
+          const objectText =
+            object.kind === "clip"
+              ? `clip ${object.id}${object.track ? ` @ ${object.track}` : ""}`
+              : object.kind || "canvas";
+          const source = item.source;
+          let sourceText = "";
+          if (source && source.normalized) {
+            const norm = source.normalized;
+            sourceText = ` · source (${norm.x.toFixed(4)}, ${norm.y.toFixed(4)}) ${(
+              norm.width * 100
+            ).toFixed(2)}%×${(norm.height * 100).toFixed(2)}% · ${source.width}×${source.height}`;
+          }
+          const geometry = item.geometry && item.geometry.normalized;
+          const geometryText = geometry
+            ? `x ${geometry.x.toFixed(3)} y ${geometry.y.toFixed(3)} w ${geometry.width.toFixed(
+                3
+              )} h ${geometry.height.toFixed(3)}`
+            : "";
+          return (
+            `<div class="item ${kind}${selected}" data-annotation-id="${escapeHtml(item.id)}">` +
+            `<div class="item-head"><span class="item-id">${escapeHtml(item.id)}</span>` +
+            `<span class="badge ${item.shared ? "ok" : ""}">${item.shared ? "shared" : "local"}</span>` +
+            `<span class="item-id">${escapeHtml(item.timecode)} · [${item.span.start}, ${item.span.end})</span></div>` +
+            `<p>${escapeHtml(item.comment)}</p>` +
+            `<div class="mono small">${escapeHtml(objectText)} · ${escapeHtml(geometryText)}${escapeHtml(
+              sourceText
+            )}</div>` +
+            `<div class="item-actions">` +
+            `<button data-action="jump" data-annotation-id="${escapeHtml(item.id)}">Jump</button>` +
+            `<button data-action="toggle-share" data-annotation-id="${escapeHtml(item.id)}">${
+              item.shared ? "Unshare" : "Share"
+            }</button>` +
+            `<button data-action="delete" data-annotation-id="${escapeHtml(item.id)}" class="danger">Delete</button>` +
+            `</div></div>`
+          );
+        })
+        .join("");
+    }
+  }
+  syncAnnotationEditor();
+  updateAnnotationOverlay();
+}
+
+function syncAnnotationEditor() {
+  const editor = $("annotationEditor");
+  if (!editor) return;
+  const annotation = state.annotations.find((item) => item.id === state.selectedAnnotationId);
+  if (!annotation) {
+    editor.hidden = true;
+    return;
+  }
+  editor.hidden = false;
+  setText("editorId", annotation.id);
+  const comment = $("editorComment");
+  if (comment) comment.value = annotation.comment || "";
+  const start = $("editorStart");
+  if (start) start.value = String(annotation.span.start);
+  const end = $("editorEnd");
+  if (end) end.value = String(annotation.span.end);
+  const label = $("editorLabel");
+  if (label) label.value = (annotation.object && annotation.object.label) || "";
+  const shared = $("editorShared");
+  if (shared) shared.checked = Boolean(annotation.shared);
+  const reference = $("editorReference");
+  if (reference) {
+    reference.textContent = JSON.stringify(annotation.reference || {}, null, 2);
+  }
+}
+
+async function refreshAnnotations() {
+  try {
+    const data = await requestJson(
+      apiUrl("/api/desk/annotations", seqParam({ client_id: ensureClientId() }))
+    );
+    state.annotations = Array.isArray(data.annotations) ? data.annotations : [];
+    if (
+      state.selectedAnnotationId &&
+      !state.annotations.some((item) => item.id === state.selectedAnnotationId)
+    ) {
+      state.selectedAnnotationId = null;
+    }
+    renderAnnotations();
+  } catch (error) {
+    setStatus(describeError(error), true);
+  }
+}
+
+function selectAnnotation(annotationId, jump) {
+  state.selectedAnnotationId = annotationId;
+  renderAnnotations();
+  if (jump) {
+    const annotation = state.annotations.find((item) => item.id === annotationId);
+    if (annotation && annotation.sequence === state.sequence) {
+      if (state.playing) stopPlayback({ refresh: false });
+      setFrame(annotation.frame);
+    }
+  }
+}
+
+function toggleAnnotationShare(annotationId) {
+  const annotation = state.annotations.find((item) => item.id === annotationId);
+  if (!annotation) return;
+  requestJson(`/api/desk/annotations/${encodeURIComponent(annotationId)}`, {
+    method: "POST",
+    body: {
+      action: "update",
+      shared: !annotation.shared,
+      expected_revision: state.revision,
+    },
+  })
+    .then((result) => {
+      const index = state.annotations.findIndex((item) => item.id === annotationId);
+      if (index !== -1 && result.annotation) state.annotations[index] = result.annotation;
+      renderAnnotations();
+      setStatus(
+        result.annotation && result.annotation.shared
+          ? `Annotation ${annotationId} shared explicitly.`
+          : `Annotation ${annotationId} kept local.`
+      );
+    })
+    .catch((error) => setStatus(describeError(error), true));
+}
+
+function deleteAnnotation(annotationId) {
+  requestJson(`/api/desk/annotations/${encodeURIComponent(annotationId)}`, {
+    method: "POST",
+    body: { action: "delete", client_id: ensureClientId() },
+  })
+    .then(() => {
+      state.annotations = state.annotations.filter((item) => item.id !== annotationId);
+      if (state.selectedAnnotationId === annotationId) state.selectedAnnotationId = null;
+      renderAnnotations();
+      setStatus(`Annotation ${annotationId} deleted.`);
+    })
+    .catch((error) => setStatus(describeError(error), true));
+}
+
+function monitorPointFromEvent(event) {
+  const wrap = $("monitorWrap");
+  if (!wrap || typeof wrap.getBoundingClientRect !== "function") {
+    return { x: 0.5, y: 0.5 };
+  }
+  const rect = wrap.getBoundingClientRect();
+  if (!(rect.width > 0 && rect.height > 0)) return { x: 0.5, y: 0.5 };
+  return {
+    x: clampNumber((event.clientX - rect.left) / rect.width, 0, 1),
+    y: clampNumber((event.clientY - rect.top) / rect.height, 0, 1),
+  };
+}
+
+function updateDraftBoxDom() {
+  const box = $("draftBox");
+  if (!box) return;
+  const rect = state.drag
+    ? state.drag.rect
+    : state.draft && state.draft.rect
+      ? state.draft.rect
+      : null;
+  if (!rect) {
+    box.hidden = true;
+    box.removeAttribute("style");
+    return;
+  }
+  box.hidden = false;
+  box.setAttribute(
+    "style",
+    `${rectStyle(rect)}position:absolute;`
+  );
+}
+
+function startDraw(event) {
+  if (!state.drawMode) return;
+  if (event.button != null && event.button !== 0) return;
+  if (typeof event.preventDefault === "function") event.preventDefault();
+  const point = monitorPointFromEvent(event);
+  state.drag = {
+    pointerId: event.pointerId,
+    startX: point.x,
+    startY: point.y,
+    rect: { x: point.x, y: point.y, width: 0, height: 0 },
+  };
+  const wrap = $("monitorWrap");
+  if (wrap && typeof wrap.setPointerCapture === "function" && event.pointerId != null) {
+    try {
+      wrap.setPointerCapture(event.pointerId);
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  updateDraftBoxDom();
+}
+
+function continueDraw(event) {
+  if (!state.drawMode || !state.drag) return;
+  if (typeof event.preventDefault === "function") event.preventDefault();
+  const point = monitorPointFromEvent(event);
+  state.drag.rect = normalizeRectFromPoints(
+    state.drag.startX,
+    state.drag.startY,
+    point.x,
+    point.y
+  );
+  updateDraftBoxDom();
+  const geometry = $("draftGeometry");
+  if (geometry && state.draft && state.draft.frame != null) {
+    const rect = state.drag.rect;
+    const pixelWidth = Math.round(rect.width * state.width);
+    const pixelHeight = Math.round(rect.height * state.height);
+    geometry.textContent = `canvas ${state.width}×${state.height} · normalized ${rect.x.toFixed(
+      4
+    )},${rect.y.toFixed(4)},${rect.width.toFixed(4)},${rect.height.toFixed(4)} · pixel ${Math.round(
+      rect.x * state.width
+    )},${Math.round(rect.y * state.height)},${pixelWidth},${pixelHeight}`;
+  }
+}
+
+function finishDraw(event) {
+  if (!state.drag) return;
+  const wrap = $("monitorWrap");
+  if (wrap && typeof wrap.releasePointerCapture === "function" && state.drag.pointerId != null) {
+    try {
+      wrap.releasePointerCapture(state.drag.pointerId);
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  if (event && event.clientX != null) {
+    const point = monitorPointFromEvent(event);
+    state.drag.rect = normalizeRectFromPoints(
+      state.drag.startX,
+      state.drag.startY,
+      point.x,
+      point.y
+    );
+  }
+  const rect = state.drag.rect;
+  state.drag = null;
+  if (rect.width < 0.005 || rect.height < 0.005) {
+    updateDraftBoxDom();
+    return;
+  }
+  state.draft = { rect, frame: state.frame };
+  updateDraftBoxDom();
+  const form = $("draftForm");
+  if (form) form.hidden = false;
+  const start = state.frame;
+  const end = Math.min(state.duration, Math.max(start + 1, start + Math.round(state.fps || 24)));
+  const startInput = $("draftStart");
+  if (startInput) startInput.value = String(start);
+  const endInput = $("draftEnd");
+  if (endInput) endInput.value = String(Math.max(start + 1, end));
+  const labelInput = $("draftLabel");
+  if (labelInput) labelInput.value = "";
+  const sharedInput = $("draftShared");
+  if (sharedInput) sharedInput.checked = false;
+  const commentInput = $("draftComment");
+  if (commentInput && typeof commentInput.focus === "function") commentInput.focus();
+  const geometry = $("draftGeometry");
+  if (geometry) {
+    geometry.textContent = `canvas ${state.width}×${state.height} · normalized ${rect.x.toFixed(
+      4
+    )},${rect.y.toFixed(4)},${rect.width.toFixed(4)},${rect.height.toFixed(4)} · pixel ${Math.round(
+      rect.x * state.width
+    )},${Math.round(rect.y * state.height)},${Math.round(rect.width * state.width)},${Math.round(
+      rect.height * state.height
+    )}`;
+  }
+}
+
+function cancelDraft(exitDrawMode) {
+  state.drag = null;
+  state.draft = null;
+  const form = $("draftForm");
+  if (form) form.hidden = true;
+  const draftGeometry = $("draftGeometry");
+  if (draftGeometry) draftGeometry.textContent = "";
+  updateDraftBoxDom();
+  if (exitDrawMode !== false && state.drawMode) {
+    state.drawMode = false;
+    updateAnnotationOverlay();
+  }
+}
+
+function toggleDrawMode(force) {
+  state.drawMode = typeof force === "boolean" ? force : !state.drawMode;
+  if (!state.drawMode) {
+    state.drag = null;
+    if (!state.draft) updateDraftBoxDom();
+  }
+  updateAnnotationOverlay();
+  setStatus(
+    state.drawMode
+      ? "Draw mode on: drag a region on the monitor, then pin a comment."
+      : "Draw mode off."
+  );
+}
+
+async function createDraftAnnotation() {
+  if (!state.draft) return;
+  const commentInput = $("draftComment");
+  const comment = commentInput ? commentInput.value.trim() : "";
+  if (!comment) {
+    setStatus("Write a comment before pinning the annotation.", true);
+    return;
+  }
+  const startInput = $("draftStart");
+  const endInput = $("draftEnd");
+  const start = parseInt(startInput ? startInput.value : "", 10);
+  const end = parseInt(endInput ? endInput.value : "", 10);
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    start < 0 ||
+    end <= start ||
+    end > state.duration
+  ) {
+    setStatus("Annotation span must satisfy 0 <= start < end <= sequence duration.", true);
+    return;
+  }
+  let frame = state.frame;
+  if (frame < start || frame >= end) frame = start;
+  const body = {
+    comment,
+    frame,
+    span: { start, end },
+    geometry: {
+      normalized: state.draft.rect,
+      canvas: { width: state.width, height: state.height },
+    },
+    shared: Boolean($("draftShared") && $("draftShared").checked),
+    client_id: ensureClientId(),
+    sequence: state.sequence,
+    expected_revision: state.revision,
+  };
+  const labelInput = $("draftLabel");
+  if (labelInput && labelInput.value.trim()) body.label = labelInput.value.trim();
+  try {
+    const result = await requestJson("/api/desk/annotations", {
+      method: "POST",
+      body,
+    });
+    if (result.annotation) {
+      state.annotations.push(result.annotation);
+      state.selectedAnnotationId = result.annotation.id;
+    }
+    state.draft = null;
+    state.drawMode = false;
+    const form = $("draftForm");
+    if (form) form.hidden = true;
+    updateDraftBoxDom();
+    renderAnnotations();
+    await refreshAnnotations();
+    setStatus(
+      `Annotation pinned: ${result.annotation ? result.annotation.id : ""} at frame ${frame}.`
+    );
+  } catch (error) {
+    setStatus(describeError(error), true);
+    if (error && error.code === "revision_conflict") scheduleRefresh("all");
+  }
+}
+
+async function updateSelectedAnnotation() {
+  const annotation = state.annotations.find((item) => item.id === state.selectedAnnotationId);
+  if (!annotation) return;
+  const commentInput = $("editorComment");
+  const comment = commentInput ? commentInput.value.trim() : "";
+  if (!comment) {
+    setStatus("Annotation comment cannot be empty.", true);
+    return;
+  }
+  const startInput = $("editorStart");
+  const endInput = $("editorEnd");
+  const start = parseInt(startInput ? startInput.value : "", 10);
+  const end = parseInt(endInput ? endInput.value : "", 10);
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    start < 0 ||
+    end <= start ||
+    end > state.duration
+  ) {
+    setStatus("Annotation span must satisfy 0 <= start < end <= sequence duration.", true);
+    return;
+  }
+  let frame = annotation.frame;
+  if (frame < start || frame >= end) frame = start;
+  const labelInput = $("editorLabel");
+  const body = {
+    action: "update",
+    comment,
+    frame,
+    span: { start, end },
+    shared: Boolean($("editorShared") && $("editorShared").checked),
+    expected_revision: state.revision,
+  };
+  if (labelInput) body.label = labelInput.value.trim();
+  try {
+    const result = await requestJson(
+      `/api/desk/annotations/${encodeURIComponent(annotation.id)}`,
+      { method: "POST", body }
+    );
+    const index = state.annotations.findIndex((item) => item.id === annotation.id);
+    if (index !== -1 && result.annotation) state.annotations[index] = result.annotation;
+    renderAnnotations();
+    await refreshAnnotations();
+    setStatus(`Annotation ${annotation.id} updated.`);
+  } catch (error) {
+    setStatus(describeError(error), true);
+    if (error && error.code === "revision_conflict") scheduleRefresh("all");
+  }
+}
+
+function selectedCandidate() {
+  return state.candidates.find((item) => item.id === state.selectedCandidateId) || null;
+}
+
+function upsertCandidate(candidate) {
+  if (!candidate || !candidate.id) return null;
+  const index = state.candidates.findIndex((item) => item.id === candidate.id);
+  if (index === -1) state.candidates.push(candidate);
+  else state.candidates[index] = candidate;
+  return candidate;
+}
+
+async function refreshCandidates() {
+  try {
+    const data = await requestJson(apiUrl("/api/desk/candidates", seqParam()));
+    state.candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    if (
+      state.selectedCandidateId &&
+      !state.candidates.some((item) => item.id === state.selectedCandidateId)
+    ) {
+      state.selectedCandidateId = null;
+    }
+    renderCandidates();
+    const candidate = selectedCandidate();
+    if (candidate && $("comparePanel") && !$("comparePanel").hidden) {
+      updateCompareFromCandidate(candidate);
+    }
+  } catch (error) {
+    setStatus(describeError(error), true);
+  }
+}
+
+function renderCandidates() {
+  const list = $("candidateList");
+  if (!list) return;
+  if (!state.candidates.length) {
+    list.innerHTML = `<div class="hint">No candidate edits yet. Describe one with shared operation JSON or use a template.</div>`;
+    return;
+  }
+  const ordered = state.candidates.slice().sort((left, right) => {
+    const rank = (candidate) => (candidate.status === "open" ? 0 : candidate.status === "accepted" ? 1 : 2);
+    return rank(left) - rank(right) || right.id.localeCompare(left.id);
+  });
+  list.innerHTML = ordered
+    .map((candidate) => {
+      const selected = candidate.id === state.selectedCandidateId ? " selected" : "";
+      const preview = candidate.preview || {};
+      const staleBadge = candidate.stale ? ` <span class="badge warn">stale</span>` : "";
+      const kinds = Array.isArray(candidate.operation_kinds)
+        ? candidate.operation_kinds.join(", ")
+        : "";
+      const statusClass =
+        candidate.status === "accepted" ? "ok" : candidate.status === "rejected" ? "warn" : "";
+      const windowText = candidate.window
+        ? `[${candidate.window.start}, ${candidate.window.end})`
+        : "";
+      const previewError =
+        preview.error ? `<p class="small" style="color:var(--danger)">${escapeHtml(preview.error)}</p>` : "";
+      return (
+        `<div class="item${selected}" data-candidate-id="${escapeHtml(candidate.id)}">` +
+        `<div class="item-head"><strong>${escapeHtml(candidate.title || candidate.id)}</strong>` +
+        `<span class="badge ${statusClass}">${escapeHtml(candidate.status)}</span>` +
+        staleBadge +
+        `<span class="item-id">${escapeHtml(candidate.id)} · v${candidate.version}</span></div>` +
+        `<div class="mono small">${escapeHtml(kinds)} · base rev ${candidate.base_revision} · window ${escapeHtml(
+          windowText
+        )} · preview ${escapeHtml(preview.status || "none")}${candidate.changed === false ? " · no-op" : ""}</div>` +
+        previewError +
+        `<div class="item-actions">` +
+        `<button data-action="open" data-candidate-id="${escapeHtml(candidate.id)}">Open preview</button>` +
+        (candidate.status === "open"
+          ? `<button data-action="accept" data-candidate-id="${escapeHtml(candidate.id)}">Accept</button>` +
+            `<button data-action="reject" data-candidate-id="${escapeHtml(candidate.id)}">Reject</button>` +
+            `<button data-action="fine_tune" data-candidate-id="${escapeHtml(candidate.id)}">Fine-tune</button>`
+          : `<span class="item-id">${escapeHtml(
+              candidate.resolution ? JSON.stringify(candidate.resolution) : candidate.status
+            )}</span>`) +
+        `</div></div>`
+      );
+    })
+    .join("");
+}
+
+function showCandidateConflict(text) {
+  const box = $("candidateConflict");
+  if (!box) return;
+  box.textContent = String(text || "");
+  box.hidden = !text;
+}
+
+function hideCandidateConflict() {
+  showCandidateConflict("");
+}
+
+function setCompareMedia(candidate) {
+  const preview = candidate.preview || {};
+  const baseVideo = $("compareBaseVideo");
+  const editVideo = $("compareEditVideo");
+  const ready =
+    preview.status === "ready" &&
+    preview.base &&
+    preview.candidate &&
+    candidate.media_urls;
+  if (!ready) {
+    if (baseVideo) {
+      try {
+        baseVideo.pause();
+      } catch (_ignored) {
+        /* ignore */
+      }
+      if (state.compare.baseSrc) baseVideo.removeAttribute("src");
+      try {
+        baseVideo.load();
+      } catch (_ignored) {
+        /* ignore */
+      }
+    }
+    if (editVideo) {
+      try {
+        editVideo.pause();
+      } catch (_ignored) {
+        /* ignore */
+      }
+      if (state.compare.candidateSrc) editVideo.removeAttribute("src");
+      try {
+        editVideo.load();
+      } catch (_ignored) {
+        /* ignore */
+      }
+    }
+    state.compare.baseSrc = "";
+    state.compare.candidateSrc = "";
+    state.compare.ready = false;
+    setText("compareBaseRev", "");
+    setText("compareEditRev", `v${candidate.version}`);
+    return;
+  }
+  const version = candidate.version;
+  const baseSrc = `${candidate.media_urls.base}#v=${version}-${preview.base.etag || ""}`;
+  const candidateSrc = `${candidate.media_urls.candidate}#v=${version}-${
+    preview.candidate.etag || ""
+  }`;
+  state.compare.ready = true;
+  if (baseVideo && state.compare.baseSrc !== baseSrc) {
+    state.compare.baseSrc = baseSrc;
+    baseVideo.src = baseSrc;
+    try {
+      baseVideo.load();
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  if (editVideo && state.compare.candidateSrc !== candidateSrc) {
+    state.compare.candidateSrc = candidateSrc;
+    editVideo.src = candidateSrc;
+    try {
+      editVideo.load();
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  setText("compareBaseRev", String(preview.base.revision != null ? preview.base.revision : candidate.base_revision));
+  setText("compareEditRev", `v${version} · r${preview.candidate.revision != null ? preview.candidate.revision : candidate.base_revision}`);
+}
+
+function updateCompareProgressFromCandidate(candidate) {
+  const preview = candidate.preview || {};
+  const progress = state.compare.progress || {};
+  const parts = [];
+  for (const side of ["base", "candidate"]) {
+    const item = progress[side];
+    if (item) {
+      parts.push(
+        `${side}: ${item.phase || "progress"} ${
+          item.rendered != null && item.total != null ? `${item.rendered}/${item.total}` : ""
+        }`.trim()
+      );
+    }
+  }
+  if (preview.status === "pending") parts.push("rendering preview…");
+  if (preview.status === "preview_error" || preview.status === "error") {
+    parts.push(preview.error ? `preview error: ${preview.error}` : "preview error");
+  }
+  setText("compareProgress", parts.join(" · "));
+}
+
+function updateCompareMeta(candidate) {
+  const meta = $("compareMeta");
+  if (!meta) return;
+  const lines = [];
+  lines.push(`candidate ${candidate.id} v${candidate.version} · status ${candidate.status}`);
+  lines.push(
+    `base rev ${candidate.base_revision} · current rev ${
+      candidate.current_revision != null ? candidate.current_revision : state.revision
+    } · ops ${(candidate.operation_kinds || []).join(", ")}`
+  );
+  if (candidate.window) {
+    lines.push(
+      `preview window [${candidate.window.start}, ${candidate.window.end}) · changed ${candidate.changed}`
+    );
+  }
+  if (candidate.stale) {
+    lines.push(
+      `STALE preview (${candidate.stale_reason || "project_changed"}): accept is blocked; fine-tune with rebase or re-preview.`
+    );
+  }
+  if (candidate.preview && candidate.preview.error) {
+    lines.push(`preview error: ${candidate.preview.error}`);
+  }
+  if (candidate.resolution) {
+    lines.push(`resolution: ${JSON.stringify(candidate.resolution)}`);
+  }
+  meta.textContent = lines.join("\n");
+}
+
+function updateCompareStaleUi(candidate) {
+  const badge = $("compareStale");
+  if (badge) {
+    badge.hidden = !candidate.stale;
+    if (candidate.stale) {
+      badge.title = `Preview was rendered at revision ${candidate.base_revision}; current revision is ${state.revision}.`;
+    }
+  }
+}
+
+function updateCompareFromCandidate(candidate) {
+  if (!candidate) return;
+  state.compare.candidateId = candidate.id;
+  state.compare.window = candidate.window || null;
+  state.compare.status = candidate.status || "";
+  setText("compareTitle", candidate.title || candidate.id);
+  const badge = $("compareStatus");
+  if (badge) {
+    const previewStatus = candidate.preview ? candidate.preview.status : "none";
+    badge.textContent = `${candidate.status} · preview ${previewStatus}`;
+    badge.className = `badge ${
+      candidate.status === "accepted"
+        ? "ok"
+        : candidate.status === "rejected"
+          ? "warn"
+          : candidate.stale
+            ? "warn"
+            : ""
+    }`;
+  }
+  updateCompareStaleUi(candidate);
+  const scrub = $("compareScrub");
+  if (scrub && candidate.window) {
+    const seconds = Math.max(0.001, (candidate.window.end - candidate.window.start) / (state.fps || 24));
+    scrub.min = "0";
+    scrub.max = String(seconds);
+  }
+  setCompareMedia(candidate);
+  updateCompareProgressFromCandidate(candidate);
+  updateCompareMeta(candidate);
+  applyCompareMode();
+  applyWipe();
+  updateCompareButton();
+}
+
+function fillCandidateForm(candidate) {
+  const title = $("candidateTitle");
+  if (title) title.value = candidate.title || "";
+  const ops = $("candidateOps");
+  if (ops) {
+    try {
+      ops.value = JSON.stringify(candidate.operations || [], null, 2);
+    } catch (_ignored) {
+      ops.value = "[]";
+    }
+  }
+}
+
+function clearCompareMedia() {
+  state.compare.baseSrc = "";
+  state.compare.candidateSrc = "";
+  state.compare.ready = false;
+  state.compare.playing = false;
+  for (const id of ["compareBaseVideo", "compareEditVideo"]) {
+    const video = $(id);
+    if (!video) continue;
+    try {
+      if (typeof video.pause === "function") video.pause();
+    } catch (_ignored) {
+      /* ignore */
+    }
+    if (typeof video.removeAttribute === "function") video.removeAttribute("src");
+    try {
+      if (typeof video.load === "function") video.load();
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  setText("compareBaseRev", "");
+  setText("compareEditRev", "");
+  setText("compareProgress", "");
+}
+
+function openCompare(candidateOrId) {
+  const candidate =
+    typeof candidateOrId === "string"
+      ? state.candidates.find((item) => item.id === candidateOrId)
+      : candidateOrId;
+  if (!candidate) return;
+  upsertCandidate(candidate);
+  state.selectedCandidateId = candidate.id;
+  state.compare.progress = {};
+  fillCandidateForm(candidate);
+  const panel = $("comparePanel");
+  if (panel) panel.hidden = false;
+  hideCandidateConflict();
+  renderCandidates();
+  updateCompareFromCandidate(candidate);
+  applyCompareMode();
+}
+
+function applyCompareMode() {
+  const wipe = state.compare.mode === "wipe";
+  const stage = $("compareStage");
+  if (stage && stage.classList) stage.classList.toggle("wipe", wipe);
+  const sideButton = $("btnCompareSide");
+  if (sideButton && sideButton.classList) sideButton.classList.toggle("active", !wipe);
+  const wipeButton = $("btnCompareWipe");
+  if (wipeButton && wipeButton.classList) wipeButton.classList.toggle("active", wipe);
+  setHidden("wipeSplit", !wipe);
+  setHidden("wipeControl", !wipe);
+}
+
+function applyWipe() {
+  if (state.compare.mode !== "wipe") return;
+  const range = $("wipeRange");
+  const value = range ? Number(range.value) : state.compare.wipe * 100;
+  const fraction = clampNumber(Number.isFinite(value) ? value / 100 : state.compare.wipe, 0, 1);
+  state.compare.wipe = fraction;
+  const editCell = $("compareEditCell");
+  if (editCell && editCell.style) editCell.style.clipPath = wipeClipPath(fraction);
+  const split = $("wipeSplit");
+  if (split && split.style) split.style.left = `${(fraction * 100).toFixed(2)}%`;
+}
+
+function updateCompareButton() {
+  const button = $("btnComparePlay");
+  if (button) button.textContent = state.compare.playing ? "❚❚ Pause both" : "▶ Play both";
+}
+
+function syncCompareVideos() {
+  const base = $("compareBaseVideo");
+  const edit = $("compareEditVideo");
+  if (!base || !edit) return;
+  const withAudio = Boolean($("compareAudio") && $("compareAudio").checked);
+  base.muted = true;
+  edit.muted = !withAudio;
+  if (base.readyState >= 1 && edit.readyState >= 1) {
+    if (Math.abs(base.currentTime - edit.currentTime) > 0.08) {
+      try {
+        edit.currentTime = base.currentTime;
+      } catch (_ignored) {
+        /* ignore */
+      }
+    }
+  }
+}
+
+function comparePause() {
+  state.compare.playing = false;
+  for (const id of ["compareBaseVideo", "compareEditVideo"]) {
+    const video = $(id);
+    if (video && typeof video.pause === "function") {
+      try {
+        video.pause();
+      } catch (_ignored) {
+        /* ignore */
+      }
+    }
+  }
+  updateCompareButton();
+}
+
+function comparePlay() {
+  if (state.compare.playing) {
+    comparePause();
+    return;
+  }
+  const base = $("compareBaseVideo");
+  const edit = $("compareEditVideo");
+  if (!state.compare.ready || !base || !edit) {
+    showCandidateConflict("No rendered candidate preview is available to play.");
+    return;
+  }
+  hideCandidateConflict();
+  syncCompareVideos();
+  const scrub = $("compareScrub");
+  const target = scrub ? Number(scrub.value) || 0 : 0;
+  for (const video of [base, edit]) {
+    try {
+      if (video.readyState >= 1 && Math.abs(video.currentTime - target) > 0.05) {
+        video.currentTime = target;
+      }
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  state.compare.playing = true;
+  updateCompareButton();
+  const promises = [];
+  for (const video of [base, edit]) {
+    try {
+      const result = video.play();
+      if (result && typeof result.then === "function") promises.push(result);
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  for (const promise of promises) {
+    promise.catch(() => {
+      state.compare.playing = false;
+      updateCompareButton();
+      showCandidateConflict("Browser blocked comparison playback; press play again.");
+    });
+  }
+}
+
+function compareSeek(seconds) {
+  const base = $("compareBaseVideo");
+  const edit = $("compareEditVideo");
+  const scrub = $("compareScrub");
+  const max = scrub ? Number(scrub.max) || 0 : 0;
+  const target = clampNumber(seconds, 0, max);
+  for (const video of [base, edit]) {
+    if (!video) continue;
+    try {
+      if (video.readyState >= 1) video.currentTime = target;
+      else video.currentTime = target;
+    } catch (_ignored) {
+      /* ignore */
+    }
+  }
+  if (scrub) scrub.value = String(target);
+}
+
+function syncCompareScrubFromBase() {
+  const base = $("compareBaseVideo");
+  const edit = $("compareEditVideo");
+  const scrub = $("compareScrub");
+  if (!base) return;
+  if (edit && base.readyState >= 1 && edit.readyState >= 1) {
+    if (Math.abs(edit.currentTime - base.currentTime) > 0.08) {
+      try {
+        edit.currentTime = base.currentTime;
+      } catch (_ignored) {
+        /* ignore */
+      }
+    }
+  }
+  if (scrub && base.readyState >= 1 && document.activeElement !== scrub) {
+    scrub.value = String(base.currentTime);
+  }
+  if (base.ended) comparePause();
+}
+
+function handleCandidateEvent(payload) {
+  if (!payload) return;
+  const action = payload.action || "";
+  if (action === "progress") {
+    if (payload.candidate_id === state.compare.candidateId) {
+      const side = payload.side || "candidate";
+      state.compare.progress[side] = {
+        phase: payload.phase,
+        rendered: payload.rendered,
+        total: payload.total,
+      };
+      const previewNode = $("compareProgress");
+      if (previewNode) {
+        const current = selectedCandidate();
+        updateCompareProgressFromCandidate(
+          current || { preview: { status: "pending" } }
+        );
+      }
+    }
+    return;
+  }
+  const candidate = payload.candidate ? upsertCandidate(payload.candidate) : null;
+  if (action === "accepted") {
+    if (payload.committed_revision != null) state.revision = Number(payload.committed_revision);
+    if (payload.candidate && payload.candidate.accepted_digest) {
+      state.digest = payload.candidate.accepted_digest;
+    }
+    updateHeaderDom();
+    setStatus(
+      `Candidate ${payload.candidate_id} accepted at revision ${state.revision} (changed=${Boolean(
+        payload.changed
+      )}).`
+    );
+    setMessage("candidateMessage", `Accepted ${payload.candidate_id} at revision ${state.revision}.`, "ok");
+    renderCandidates();
+    scheduleRefresh("all");
+    return;
+  }
+  if (action === "rejected") {
+    setStatus(`Candidate ${payload.candidate_id} rejected.`);
+    setMessage("candidateMessage", `Rejected ${payload.candidate_id}.`, "ok");
+    renderCandidates();
+    if (payload.candidate_id === state.selectedCandidateId && candidate) {
+      updateCompareFromCandidate(candidate);
+    }
+    scheduleRefresh("candidates");
+    return;
+  }
+  if (action === "preview_error") {
+    const message = candidate && candidate.preview ? candidate.preview.error : "preview failed";
+    setMessage("candidateMessage", `Preview error: ${message || "unknown"}`, "error");
+    if (payload.candidate_id === state.selectedCandidateId && candidate) {
+      updateCompareFromCandidate(candidate);
+    }
+    renderCandidates();
+    scheduleRefresh("candidates");
+    return;
+  }
+  if (action === "ready") {
+    setMessage(
+      "candidateMessage",
+      `Candidate ${payload.candidate_id} preview ready (v${payload.version || (candidate && candidate.version) || ""}).`,
+      "ok"
+    );
+    if (payload.candidate_id === state.selectedCandidateId && candidate) {
+      state.compare.progress = {};
+      updateCompareFromCandidate(candidate);
+    }
+    renderCandidates();
+    scheduleRefresh("candidates");
+    return;
+  }
+  if (action === "created" || action === "updated") {
+    renderCandidates();
+    if (payload.candidate_id === state.selectedCandidateId && candidate) {
+      updateCompareFromCandidate(candidate);
+    }
+    scheduleRefresh("candidates");
+    return;
+  }
+  if (candidate) {
+    renderCandidates();
+    if (candidate.id === state.selectedCandidateId) updateCompareFromCandidate(candidate);
+  }
+}
+
+function markCompareStaleFromSnapshot() {
+  let changed = false;
+  for (const candidate of state.candidates) {
+    if (candidate.status !== "open") continue;
+    const stale =
+      candidate.base_revision !== state.revision ||
+      Boolean(candidate.base_digest && state.digest && candidate.base_digest !== state.digest);
+    const reason = stale
+      ? candidate.base_revision === state.revision
+        ? "project_changed"
+        : "revision_changed"
+      : null;
+    if (candidate.stale !== stale || candidate.stale_reason !== reason) {
+      candidate.stale = stale;
+      candidate.stale_reason = reason;
+      if (candidate.preview) candidate.preview.stale = stale;
+      changed = true;
+    }
+  }
+  if (changed) renderCandidates();
+  const selected = selectedCandidate();
+  if (selected && $("comparePanel") && !$("comparePanel").hidden) {
+    updateCompareStaleUi(selected);
+    updateCompareMeta(selected);
+  }
+}
+
+function candidateErrorMessage(error) {
+  return describeError(error);
+}
+
+async function createCandidateFromForm() {
+  setMessage("candidateMessage", "", "");
+  let operations;
+  try {
+    operations = parseOperationsJson($("candidateOps") ? $("candidateOps").value : "");
+  } catch (error) {
+    setMessage("candidateMessage", error.message, "error");
+    return;
+  }
+  const body = {
+    operations,
+    expected_revision: state.revision,
+    sequence: state.sequence,
+    render: Boolean($("candidateRender") ? $("candidateRender").checked : true),
+  };
+  const titleInput = $("candidateTitle");
+  if (titleInput && titleInput.value.trim()) body.title = titleInput.value.trim();
+  setMessage("candidateMessage", "Creating candidate and rendering preview…", "");
+  try {
+    const result = await requestJson("/api/desk/candidates", { method: "POST", body });
+    hideCandidateConflict();
+    upsertCandidate(result.candidate);
+    renderCandidates();
+    openCompare(result.candidate);
+    setMessage(
+      "candidateMessage",
+      `Candidate ${result.candidate.id}: preview ${result.candidate.preview.status}.`,
+      "ok"
+    );
+    setStatus(`Candidate ${result.candidate.id} created at base revision ${result.candidate.base_revision}.`);
+    scheduleRefresh("candidates");
+  } catch (error) {
+    setMessage("candidateMessage", candidateErrorMessage(error), "error");
+    if (["revision_conflict", "stale_preview", "rebase_failed", "invalid_operations"].includes(error.code)) {
+      showCandidateConflict(describeError(error));
+    }
+    if (error.code === "revision_conflict") scheduleRefresh("all");
+    else scheduleRefresh("candidates");
+  }
+}
+
+async function acceptSelectedCandidate() {
+  const candidate = selectedCandidate();
+  if (!candidate) return;
+  setMessage("candidateMessage", "Accepting candidate…", "");
+  try {
+    const result = await requestJson(
+      `/api/desk/candidates/${encodeURIComponent(candidate.id)}`,
+      {
+        method: "POST",
+        body: {
+          action: "accept",
+          expected_revision: state.revision,
+          client_id: ensureClientId(),
+        },
+      }
+    );
+    hideCandidateConflict();
+    if (result.candidate) upsertCandidate(result.candidate);
+    if (result.revision != null) state.revision = Number(result.revision);
+    if (result.digest) state.digest = result.digest;
+    updateHeaderDom();
+    renderCandidates();
+    if (result.candidate) updateCompareFromCandidate(result.candidate);
+    setMessage(
+      "candidateMessage",
+      `Accepted ${candidate.id} → revision ${result.revision} (changed=${Boolean(result.changed)}).`,
+      "ok"
+    );
+    setStatus(`Candidate ${candidate.id} accepted. Active revision ${result.revision}.`);
+    scheduleRefresh("all");
+  } catch (error) {
+    setMessage("candidateMessage", candidateErrorMessage(error), "error");
+    showCandidateConflict(describeError(error));
+    if (["stale_preview", "revision_conflict", "operation_conflict", "candidate_closed"].includes(error.code)) {
+      scheduleRefresh("all");
+    }
+  }
+}
+
+async function rejectSelectedCandidate() {
+  const candidate = selectedCandidate();
+  if (!candidate) return;
+  setMessage("candidateMessage", "Rejecting candidate…", "");
+  try {
+    const result = await requestJson(
+      `/api/desk/candidates/${encodeURIComponent(candidate.id)}`,
+      {
+        method: "POST",
+        body: {
+          action: "reject",
+          reason: "",
+          expected_revision: state.revision,
+          client_id: ensureClientId(),
+        },
+      }
+    );
+    hideCandidateConflict();
+    if (result.candidate) upsertCandidate(result.candidate);
+    renderCandidates();
+    if (result.candidate) updateCompareFromCandidate(result.candidate);
+    setMessage("candidateMessage", `Rejected ${candidate.id}.`, "ok");
+    setStatus(`Candidate ${candidate.id} rejected; project unchanged.`);
+    scheduleRefresh("candidates");
+  } catch (error) {
+    setMessage("candidateMessage", candidateErrorMessage(error), "error");
+    showCandidateConflict(describeError(error));
+    scheduleRefresh("candidates");
+  }
+}
+
+async function fineTuneSelectedCandidate() {
+  const candidate = selectedCandidate();
+  if (!candidate) return;
+  setMessage("candidateMessage", "", "");
+  let operations;
+  try {
+    operations = parseOperationsJson($("candidateOps") ? $("candidateOps").value : "");
+  } catch (error) {
+    setMessage("candidateMessage", error.message, "error");
+    return;
+  }
+  const body = {
+    action: "fine_tune",
+    operations,
+    expected_revision: state.revision,
+    rebase: Boolean($("candidateRebase") && $("candidateRebase").checked),
+    render: Boolean($("candidateRender") ? $("candidateRender").checked : true),
+    client_id: ensureClientId(),
+  };
+  const titleInput = $("candidateTitle");
+  if (titleInput && titleInput.value.trim()) body.title = titleInput.value.trim();
+  setMessage("candidateMessage", "Fine-tuning candidate and rendering preview…", "");
+  try {
+    const result = await requestJson(
+      `/api/desk/candidates/${encodeURIComponent(candidate.id)}`,
+      { method: "POST", body }
+    );
+    hideCandidateConflict();
+    if (result.candidate) upsertCandidate(result.candidate);
+    renderCandidates();
+    if (result.candidate) openCompare(result.candidate);
+    setMessage(
+      "candidateMessage",
+      `Fine-tuned ${candidate.id} → v${result.candidate.version} (preview ${result.candidate.preview.status}).`,
+      "ok"
+    );
+    setStatus(`Candidate ${candidate.id} updated to version ${result.candidate.version}.`);
+    scheduleRefresh("all");
+  } catch (error) {
+    setMessage("candidateMessage", candidateErrorMessage(error), "error");
+    showCandidateConflict(describeError(error));
+    if (["stale_preview", "revision_conflict", "rebase_failed", "invalid_operations", "candidate_closed"].includes(error.code)) {
+      scheduleRefresh("all");
+    }
+  }
+}
+
+async function submitCandidateViaCollab() {
+  setMessage("candidateMessage", "", "");
+  if (!state.capabilities.collaboration) {
+    setMessage("candidateMessage", "Collaboration is disabled on this desk.", "error");
+    return;
+  }
+  if (!state.collab.joined) {
+    setMessage("candidateMessage", "Join collaboration first (Collab tab).", "error");
+    return;
+  }
+  let operations;
+  try {
+    operations = parseOperationsJson($("candidateOps") ? $("candidateOps").value : "");
+  } catch (error) {
+    setMessage("candidateMessage", error.message, "error");
+    return;
+  }
+  const clientIdInput = $("collabClientId");
+  const clientId = (clientIdInput && clientIdInput.value.trim()) || state.collab.clientId;
+  const policySelect = $("collabPolicy");
+  const body = {
+    action: "submit",
+    client_id: clientId,
+    operations,
+    expected_revision: state.revision,
+    policy: policySelect ? policySelect.value : "strict",
+  };
+  setMessage("candidateMessage", "Submitting operations through collaboration broker…", "");
+  try {
+    const result = await requestJson("/api/collab", { method: "POST", body });
+    const summary = result.status || "applied";
+    setMessage(
+      "candidateMessage",
+      `Collaboration submit: ${summary} at revision ${result.revision != null ? result.revision : state.revision}${
+        result.rebased_from != null ? ` (rebased from ${result.rebased_from})` : ""
+      }.`,
+      "ok"
+    );
+    setStatus(`Collaboration submit ${summary}.`);
+    scheduleRefresh("all");
+    refreshCollabSnapshot();
+  } catch (error) {
+    let text = describeError(error);
+    if (error.payload && error.payload.conflict) {
+      const conflict = error.payload.conflict;
+      text += `\nconflict ${conflict.id || ""}: ${conflict.reason || "conflict"} (no silent overwrite; resolve explicitly via /api/collab)`;
+    }
+    setMessage("candidateMessage", text, "error");
+    showCandidateConflict(text);
+    scheduleRefresh("all");
+    refreshCollabSnapshot();
+  }
+}
+
+async function refreshHandoffs() {
+  try {
+    const data = await requestJson(apiUrl("/api/desk/handoff", seqParam()));
+    state.handoffs = Array.isArray(data.handoffs) ? data.handoffs : [];
+    renderHandoffs();
+  } catch (error) {
+    setStatus(describeError(error), true);
+  }
+}
+
+function renderHandoffs() {
+  const count = $("handoffCount");
+  if (count) count.textContent = String(state.handoffs.length);
+  const list = $("handoffList");
+  if (!list) return;
+  if (!state.handoffs.length) {
+    list.innerHTML = `<div class="hint">No handoffs yet. Record context so another human or agent can pick up exactly here.</div>`;
+    return;
+  }
+  list.innerHTML = state.handoffs
+    .slice()
+    .reverse()
+    .map((item) => {
+      const from = item.from ? `${item.from.name || item.from.id} (${item.from.role || ""})` : "";
+      const to = item.to ? `${item.to.name || item.to.id} (${item.to.role || ""})` : "";
+      const direction = item.direction === "agent_to_human" ? "Agent → Human" : "Human → Agent";
+      const playhead = item.playhead || {};
+      const references = Array.isArray(item.annotations) ? item.annotations : [];
+      const refHtml = references.length
+        ? `<div class="mono small" style="margin-top:4px">Shared annotations: ${references
+            .map((ref) => {
+              const norm = ref.geometry && ref.geometry.normalized;
+              return `${escapeHtml(ref.id)} @ ${escapeHtml(ref.timecode || `f${ref.frame}`)} · ${escapeHtml(
+                ref.comment
+              )}${norm ? ` · rect ${norm.x.toFixed(3)},${norm.y.toFixed(3)} ${norm.width.toFixed(
+                3
+              )}×${norm.height.toFixed(3)}` : ""}`;
+            })
+            .join(" | ")}</div>`
+        : `<div class="mono small" style="margin-top:4px">No shared annotations referenced.</div>`;
+      const candidates = Array.isArray(item.candidates) ? item.candidates : [];
+      const candidateText = candidates.length
+        ? ` · open candidates: ${candidates.map((candidate) => candidate.id).join(", ")}`
+        : "";
+      const selection = item.selection && item.selection.object ? item.selection.object : null;
+      return (
+        `<div class="item local" data-handoff-id="${escapeHtml(item.id)}">` +
+        `<div class="item-head"><strong>${escapeHtml(item.id)}</strong>` +
+        `<span class="badge">${escapeHtml(direction)}</span>` +
+        `<span class="item-id">rev ${item.revision} · frame ${playhead.frame != null ? playhead.frame : 0} · ${escapeHtml(
+          playhead.timecode || ""
+        )}</span></div>` +
+        `<div class="mono small">${escapeHtml(from)} → ${escapeHtml(to)}${
+          item.reply_to ? ` · reply to ${escapeHtml(item.reply_to)}` : ""
+        }${selection ? ` · selection ${escapeHtml(selection.id || selection.kind)} @ ${escapeHtml(selection.track || "canvas")}` : ""}${escapeHtml(
+          candidateText
+        )}</div>` +
+        (item.note ? `<p>${escapeHtml(item.note)}</p>` : "") +
+        refHtml +
+        `</div>`
+      );
+    })
+    .join("");
+}
+
+async function createHandoff(options) {
+  const opts = options || {};
+  const fromInput = $("handoffFrom");
+  const toInput = $("handoffTo");
+  const noteInput = $("handoffNote");
+  const from = opts.from || (fromInput ? fromInput.value.trim() : "");
+  const to = opts.to || (toInput ? toInput.value.trim() : "");
+  const note = noteInput ? noteInput.value.trim() : "";
+  if (!from || !to) {
+    setMessage("handoffMessage", "Both from and to parties are required.", "error");
+    return;
+  }
+  const body = {
+    from,
+    to,
+    note,
+    frame: state.frame,
+    sequence: state.sequence,
+  };
+  if (opts.replyTo) body.reply_to = opts.replyTo;
+  try {
+    const result = await requestJson("/api/desk/handoff", { method: "POST", body });
+    if (noteInput) noteInput.value = "";
+    await refreshHandoffs();
+    setMessage(
+      "handoffMessage",
+      `Recorded ${result.handoff.id} (${result.handoff.direction}) with ${result.handoff.annotations.length} shared annotation reference(s).`,
+      "ok"
+    );
+    setStatus(`Handoff ${result.handoff.id} recorded at revision ${result.handoff.revision}.`);
+  } catch (error) {
+    setMessage("handoffMessage", describeError(error), "error");
+  }
+}
+
+function returnHandoff() {
+  let replyTo = null;
+  for (let index = state.handoffs.length - 1; index >= 0; index -= 1) {
+    if (state.handoffs[index].direction === "human_to_agent") {
+      replyTo = state.handoffs[index].id;
+      break;
+    }
+  }
+  const fromInput = $("handoffFrom");
+  if (fromInput) fromInput.value = "agent";
+  const toInput = $("handoffTo");
+  if (toInput) toInput.value = "human";
+  createHandoff({ from: "agent", to: "human", replyTo });
+}
+
+function collabClientIdValue() {
+  const input = $("collabClientId");
+  const value = input && input.value ? input.value.trim() : "";
+  if (value) return value;
+  return state.collab.clientId || ensureClientId();
+}
+
+async function refreshCollabSnapshot() {
+  if (!state.capabilities.collaboration) {
+    renderCollab();
+    return;
+  }
+  try {
+    const snapshot = await requestJson("/api/collab/state");
+    state.collab.snapshot = snapshot;
+    const clients = Array.isArray(snapshot.clients) ? snapshot.clients : [];
+    const mine = collabClientIdValue();
+    state.collab.joined = clients.some((client) => client.client_id === mine);
+  } catch (error) {
+    if (error.code === "collaboration_disabled") {
+      state.capabilities.collaboration = false;
+      state.collab.enabled = false;
+    } else {
+      setMessage("collabMessage", describeError(error), "error");
+    }
+  }
+  renderCollab();
+}
+
+function renderCollab() {
+  const enabled = Boolean(state.capabilities.collaboration);
+  const snapshot = state.collab.snapshot;
+  const clients = snapshot && Array.isArray(snapshot.clients) ? snapshot.clients : [];
+  const presence = snapshot && Array.isArray(snapshot.presence) ? snapshot.presence : [];
+  const conflicts = snapshot && Array.isArray(snapshot.conflicts) ? snapshot.conflicts : [];
+  const mine = collabClientIdValue();
+  const joined = Boolean(state.collab.joined && clients.some((client) => client.client_id === mine));
+  const badge = $("collabStateBadge");
+  if (badge) {
+    badge.textContent = enabled ? (joined ? `${clients.length} online` : "ready") : "off";
+    badge.className = `badge ${joined ? "ok" : ""}`;
+  }
+  const collabBadge = $("collabBadge");
+  if (collabBadge) {
+    collabBadge.textContent = enabled ? (joined ? "collab joined" : "collab on") : "collab off";
+  }
+  setHidden("collabDisabled", enabled);
+  setHidden("collabControls", !enabled);
+  const clientInput = $("collabClientId");
+  if (clientInput && !clientInput.value) clientInput.value = collabClientIdValue();
+  const roster = $("collabRoster");
+  if (roster) {
+    if (!enabled) {
+      roster.innerHTML = "";
+    } else if (!clients.length) {
+      roster.innerHTML = `<div class="hint">No collaborators joined yet.</div>`;
+    } else {
+      roster.innerHTML = clients
+        .map((client) => {
+          const presenceItem = presence.find((item) => item.client_id === client.client_id) || {};
+          const transport = presenceItem.transport || {};
+          const frameText =
+            transport.frame != null
+              ? ` · frame ${transport.frame}`
+              : transport.playhead && transport.playhead.frame != null
+                ? ` · frame ${transport.playhead.frame}`
+                : "";
+          const me = client.client_id === mine ? " (you)" : "";
+          return (
+            `<div class="item ${client.client_id === mine ? "shared" : "local"}">` +
+            `<div class="item-head"><strong>${escapeHtml(client.user || "(unnamed)")}${escapeHtml(me)}</strong>` +
+            `<span class="item-id">${escapeHtml(client.client_id)}</span></div>` +
+            `<div class="mono small">joined seq ${client.joined_seq}${escapeHtml(frameText)}</div></div>`
+          );
+        })
+        .join("");
+    }
+  }
+  const conflictList = $("collabConflicts");
+  if (conflictList) {
+    if (!enabled) {
+      conflictList.innerHTML = "";
+    } else if (!conflicts.length) {
+      conflictList.innerHTML = `<div class="hint">No collaboration conflicts recorded.</div>`;
+    } else {
+      conflictList.innerHTML = conflicts
+        .map((conflict) => {
+          const ops = Array.isArray(conflict.operations)
+            ? conflict.operations.map((operation) => operation.op || "op").join(", ")
+            : "";
+          return (
+            `<div class="item local" data-conflict-id="${escapeHtml(conflict.id)}">` +
+            `<div class="item-head"><strong>${escapeHtml(conflict.id)}</strong>` +
+            `<span class="badge ${conflict.status === "open" ? "warn" : "ok"}">${escapeHtml(conflict.status)}</span>` +
+            `<span class="item-id">${escapeHtml(conflict.kind || "")}</span></div>` +
+            `<div class="mono small">client ${escapeHtml(conflict.client_id || "")} (${escapeHtml(
+              conflict.user || ""
+            )}) · reason ${escapeHtml(conflict.reason || "")} · expected rev ${
+              conflict.expected_revision
+            } vs current rev ${conflict.current_revision}</div>` +
+            `<div class="mono small">ops: ${escapeHtml(ops)} · resources: ${escapeHtml(
+              (conflict.resources || []).join(", ")
+            )}</div>` +
+            (conflict.overlapping_resources && conflict.overlapping_resources.length
+              ? `<div class="mono small">overlap: ${escapeHtml(conflict.overlapping_resources.join(", "))}</div>`
+              : "") +
+            `<div class="small">No silent overwrite: this edit was rejected until explicitly resolved.</div>` +
+            `</div>`
+          );
+        })
+        .join("");
+    }
+  }
+}
+
+async function collabJoin() {
+  if (!state.capabilities.collaboration) {
+    setMessage("collabMessage", "Collaboration is disabled on this desk.", "error");
+    return;
+  }
+  const clientId = collabClientIdValue();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(clientId)) {
+    setMessage("collabMessage", "Client id must be letters, digits, dot, dash or underscore.", "error");
+    return;
+  }
+  const userInput = $("collabUser");
+  const user = userInput ? userInput.value.trim() || "Reviewer" : "Reviewer";
+  try {
+    const result = await requestJson("/api/collab", {
+      method: "POST",
+      body: { action: "join", client_id: clientId, user },
+    });
+    state.collab.clientId = clientId;
+    state.collab.user = user;
+    state.collab.snapshot = result.snapshot || state.collab.snapshot;
+    state.collab.joined = true;
+    renderCollab();
+    setMessage("collabMessage", `Joined as ${user} (${clientId}).`, "ok");
+    refreshCollabSnapshot();
+  } catch (error) {
+    setMessage("collabMessage", describeError(error), "error");
+    refreshCollabSnapshot();
+  }
+}
+
+async function collabLeave() {
+  if (!state.capabilities.collaboration) return;
+  const clientId = collabClientIdValue();
+  try {
+    const result = await requestJson("/api/collab", {
+      method: "POST",
+      body: { action: "leave", client_id: clientId },
+    });
+    state.collab.snapshot = result.snapshot || state.collab.snapshot;
+    state.collab.joined = false;
+    renderCollab();
+    setMessage("collabMessage", `Left collaboration as ${clientId}.`, "ok");
+    refreshCollabSnapshot();
+  } catch (error) {
+    setMessage("collabMessage", describeError(error), "error");
+    refreshCollabSnapshot();
+  }
+}
+
+async function collabRefresh() {
+  await refreshCollabSnapshot();
+  setMessage("collabMessage", "Collaboration snapshot refreshed.", "ok");
+}
+
+function fillTemplate(name) {
+  const textarea = $("candidateOps");
+  const titleInput = $("candidateTitle");
+  if (!textarea) return;
+  const ctx = selectionContext();
+  let ops = null;
+  let label = "";
+  const frame = state.frame;
+  const duration = state.duration;
+  if (name === "trim") {
+    if (!ctx) {
+      setMessage("candidateMessage", "Select a clip first to build a trim candidate.", "error");
+      return;
+    }
+    const span = ctx.clip.span;
+    const end = span.end > span.start + 1 ? span.end - 1 : span.end;
+    ops = [
+      {
+        op: "trim",
+        track: ctx.track.id,
+        clip_id: ctx.clip.id,
+        span: { start: span.start, end },
+      },
+    ];
+    label = `Trim ${ctx.clip.id}`;
+  } else if (name === "gain") {
+    let audioCtx = ctx && ctx.track.kind === "audio" ? ctx : null;
+    if (!audioCtx) {
+      const active = activeClipsAtFrame(frame).filter((item) => item.track.kind === "audio");
+      audioCtx = active.length ? active[active.length - 1] : null;
+    }
+    if (!audioCtx && state.timeline) {
+      const audioTrack = (state.timeline.tracks || []).find(
+        (track) => track.kind === "audio" && (track.clips || []).length
+      );
+      if (audioTrack) audioCtx = { track: audioTrack, clip: audioTrack.clips[0] };
+    }
+    if (!audioCtx) {
+      setMessage("candidateMessage", "No audio clip is available for a gain candidate.", "error");
+      return;
+    }
+    ops = [
+      {
+        op: "mix",
+        sequence: state.sequence,
+        track: audioCtx.track.id,
+        clip_id: audioCtx.clip.id,
+        settings: { gain_db: -6 },
+      },
+    ];
+    label = `Gain ${audioCtx.clip.id}`;
+  } else if (name === "text") {
+    if (duration <= 0) {
+      setMessage("candidateMessage", "Timeline is empty; add a caption after placing clips.", "error");
+      return;
+    }
+    const start = clampFrame(frame, duration);
+    const end = Math.min(duration, Math.max(start + 1, start + Math.round(state.fps || 24) * 2));
+    const styleNames =
+      (state.timeline && state.timeline.styles) || [];
+    const styleName = styleNames.length ? styleNames[0] : "Default";
+    const cue = {
+      span: { start, end },
+      text: "New caption",
+      style: styleName,
+    };
+    const operation = {
+      op: "captions",
+      sequence: state.sequence,
+      cues: [cue],
+      append: true,
+    };
+    if (!styleNames.length) operation.styles = [{ name: "Default" }];
+    ops = [operation];
+    label = "Caption edit";
+  } else if (name === "transform" || name === "keyframe") {
+    let videoCtx = ctx && ctx.track.kind === "video" ? ctx : null;
+    if (!videoCtx) {
+      const active = activeClipsAtFrame(frame).filter(
+        (item) => item.track.kind === "video" && item.clip.enabled !== false
+      );
+      videoCtx = active.length ? active[active.length - 1] : null;
+    }
+    if (!videoCtx && state.timeline) {
+      const videoTrack = (state.timeline.tracks || []).find(
+        (track) => track.kind === "video" && (track.clips || []).length
+      );
+      if (videoTrack) videoCtx = { track: videoTrack, clip: videoTrack.clips[0] };
+    }
+    if (!videoCtx) {
+      setMessage("candidateMessage", "No video clip is available for a transform candidate.", "error");
+      return;
+    }
+    const picture = videoCtx.clip.picture || {};
+    const settings = {
+      x: picture.x != null ? picture.x : 0.5,
+      y: picture.y != null ? picture.y : 0.5,
+      scale: Math.min(64, Math.max(0.01, (picture.scale != null ? picture.scale : 1) * 1.05)),
+      rotation: (picture.rotation != null ? picture.rotation : 0) + 5,
+      opacity: picture.opacity != null ? picture.opacity : 1,
+      fit: picture.fit || "contain",
+      crop: Array.isArray(picture.crop) ? picture.crop : [0, 0, 1, 1],
+    };
+    if (name === "keyframe") {
+      const length = Math.max(1, videoCtx.clip.span.end - videoCtx.clip.span.start);
+      const last = Math.max(1, length - 1);
+      settings.keys = [
+        { channel: "opacity", frame: 0, value: picture.opacity != null ? picture.opacity : 1, ease: "linear" },
+        { channel: "opacity", frame: last, value: 0.4, ease: "linear" },
+      ];
+    }
+    ops = [
+      {
+        op: "picture",
+        track: videoCtx.track.id,
+        clip_id: videoCtx.clip.id,
+        settings,
+      },
+    ];
+    label = `${name === "keyframe" ? "Keyframe" : "Transform"} ${videoCtx.clip.id}`;
+  } else {
+    return;
+  }
+  try {
+    textarea.value = JSON.stringify(ops, null, 2);
+  } catch (_ignored) {
+    textarea.value = "[]";
+  }
+  if (titleInput && !titleInput.value.trim()) titleInput.value = label;
+  setMessage("candidateMessage", "Template inserted. Edit the JSON, then Preview candidate.", "ok");
+}
+
+function bindClick(id, handler) {
+  const node = $(id);
+  if (node && typeof node.addEventListener === "function") {
+    node.addEventListener("click", handler);
+  }
+}
+
+function bindEvent(id, eventName, handler) {
+  const node = $(id);
+  if (node && typeof node.addEventListener === "function") {
+    node.addEventListener(eventName, handler);
+  }
+}
+
+function handleKeyboard(event) {
+  const target = event.target || {};
+  const tag = String(target.tagName || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
+    return;
+  }
+  const command = keyboardCommand(event.key, {
+    shift: event.shiftKey,
+    ctrl: event.ctrlKey,
+    meta: event.metaKey,
+    alt: event.altKey,
+  });
+  if (!command) return;
+  if (typeof event.preventDefault === "function") event.preventDefault();
+  if (command.type === "toggle_play") togglePlay();
+  else if (command.type === "step") stepFrame(command.delta);
+  else if (command.type === "jump_start") jumpStart();
+  else if (command.type === "jump_end") jumpEnd();
+  else if (command.type === "set_in") setInPoint();
+  else if (command.type === "set_out") setOutPoint();
+  else if (command.type === "toggle_draw") toggleDrawMode();
+  else if (command.type === "shuttle") setShuttle(command.key);
+  else if (command.type === "zoom") zoomBy(command.direction);
+  else if (command.type === "zoom_fit") zoomFit();
+  else if (command.type === "escape") {
+    if (state.draft || state.drag) cancelDraft(true);
+    else if (state.drawMode) toggleDrawMode(false);
+  }
+}
+
+function bindEvents() {
+  bindClick("btnShuttleBack", () => setShuttle("j"));
+  bindClick("btnShuttleForward", () => setShuttle("l"));
+  bindClick("btnStepBack", () => stepFrame(-1));
+  bindClick("btnStepForward", () => stepFrame(1));
+  bindClick("btnPlay", () => togglePlay());
+  bindClick("btnLoop", () => {
+    state.loop = !state.loop;
+    syncLoopInputs();
+    drawWaveform();
+  });
+  bindClick("btnSetIn", () => setInPoint());
+  bindClick("btnSetOut", () => setOutPoint());
+  bindClick("btnRenderPreview", () => renderPreviewForLoop());
+  bindClick("btnZoomOut", () => zoomBy(-1));
+  bindClick("btnZoomIn", () => zoomBy(1));
+  bindClick("btnZoomFit", () => zoomFit());
+  bindEvent("scrub", "input", () => {
+    const node = $("scrub");
+    if (!node) return;
+    if (state.playing) stopPlayback({ refresh: false });
+    setFrame(parseInt(node.value, 10));
+  });
+  bindEvent("loopStartInput", "change", () => applyLoopInput("start"));
+  bindEvent("loopEndInput", "change", () => applyLoopInput("end"));
+  bindEvent("filmstrip", "click", (event) => {
+    const target = event.target;
+    const item = target && target.closest ? target.closest(".film-item") : null;
+    if (!item || !item.dataset) return;
+    const frame = Number(item.dataset.frame);
+    if (!Number.isFinite(frame)) return;
+    if (state.playing) stopPlayback({ refresh: false });
+    setFrame(frame);
+  });
+  bindEvent("rulerRow", "click", (event) => {
+    if (state.playing) stopPlayback({ refresh: false });
+    setFrame(frameFromRulerClientX(event.clientX));
+  });
+  bindEvent("trackRows", "click", (event) => {
+    if (state.playing) stopPlayback({ refresh: false });
+    const target = event.target;
+    const clipButton = target && target.closest ? target.closest(".clip") : null;
+    if (clipButton && clipButton.dataset) {
+      const trackId = clipButton.dataset.track;
+      const clipId = clipButton.dataset.clip;
+      const found = findClipInTimeline(trackId, clipId);
+      if (!found) return;
+      if (!(state.frame >= found.clip.span.start && state.frame < found.clip.span.end)) {
+        setFrame(found.clip.span.start, { skipSelection: true });
+      }
+      refreshSelection({ track: trackId });
+      return;
+    }
+    const row = target && target.closest ? target.closest(".track-row") : null;
+    if (!row || !row.dataset || !row.dataset.track) return;
+    const rect = row.getBoundingClientRect();
+    const offset = event.clientX - (rect.left + TRACK_HEAD_WIDTH);
+    const frame = clampFrame(
+      Math.floor((Math.max(0, offset) / state.pps) * (state.fps || 24)),
+      state.duration
+    );
+    setFrame(frame, { skipSelection: true });
+    refreshSelection({ track: row.dataset.track });
+  });
+  bindEvent("waveform", "click", (event) => {
+    const canvas = $("waveform");
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (state.playing) stopPlayback({ refresh: false });
+    setFrame(frameAtClientX(event.clientX, rect.left, rect.width, state.duration));
+  });
+  const monitorWrap = $("monitorWrap");
+  if (monitorWrap && typeof monitorWrap.addEventListener === "function") {
+    monitorWrap.addEventListener("pointerdown", (event) => {
+      if (state.drawMode) startDraw(event);
+    });
+    monitorWrap.addEventListener("pointermove", continueDraw);
+    monitorWrap.addEventListener("pointerup", finishDraw);
+    monitorWrap.addEventListener("pointercancel", () => {
+      state.drag = null;
+      updateDraftBoxDom();
+    });
+    monitorWrap.addEventListener("click", (event) => {
+      if (state.drawMode) return;
+      const target = event.target;
+      if (
+        target &&
+        typeof target.closest === "function" &&
+        target.closest(".annotation-box,.annotation-label")
+      ) {
+        return;
+      }
+      if (state.playing) stopPlayback({ refresh: false });
+      refreshSelection({ hit: monitorPointFromEvent(event) });
+    });
+  }
+  bindEvent("annotationBoxes", "click", (event) => {
+    const target = event.target;
+    const node = target && target.closest ? target.closest("[data-annotation-id]") : null;
+    if (!node || !node.dataset || !node.dataset.annotationId) return;
+    if (typeof event.stopPropagation === "function") event.stopPropagation();
+    selectAnnotation(node.dataset.annotationId, false);
+  });
+  bindEvent("annotationList", "click", (event) => {
+    const target = event.target;
+    const button = target && target.closest ? target.closest("button[data-action]") : null;
+    if (button && button.dataset) {
+      event.preventDefault();
+      const annotationId = button.dataset.annotationId;
+      const action = button.dataset.action;
+      if (action === "jump") selectAnnotation(annotationId, true);
+      else if (action === "toggle-share") toggleAnnotationShare(annotationId);
+      else if (action === "delete") deleteAnnotation(annotationId);
+      return;
+    }
+    const item = target && target.closest ? target.closest(".item[data-annotation-id]") : null;
+    if (item && item.dataset && item.dataset.annotationId) {
+      selectAnnotation(item.dataset.annotationId, true);
+    }
+  });
+  bindClick("btnDrawMode", () => toggleDrawMode());
+  bindClick("btnDraftCreate", () => createDraftAnnotation());
+  bindClick("btnDraftCancel", () => cancelDraft(true));
+  bindClick("btnEditorSave", () => updateSelectedAnnotation());
+  bindClick("btnEditorJump", () => {
+    const annotation = state.annotations.find((item) => item.id === state.selectedAnnotationId);
+    if (annotation) {
+      if (state.playing) stopPlayback({ refresh: false });
+      setFrame(annotation.frame);
+    }
+  });
+  bindClick("btnEditorDelete", () => {
+    if (state.selectedAnnotationId) deleteAnnotation(state.selectedAnnotationId);
+  });
+  bindClick("btnCandidatePreview", () => createCandidateFromForm());
+  bindClick("btnCandidateSubmitCollab", () => submitCandidateViaCollab());
+  bindClick("btnCandidateAccept", () => acceptSelectedCandidate());
+  bindClick("btnCandidateReject", () => rejectSelectedCandidate());
+  bindClick("btnCandidateFineTune", () => fineTuneSelectedCandidate());
+  bindEvent("candidateList", "click", (event) => {
+    const target = event.target;
+    const button = target && target.closest ? target.closest("button[data-action]") : null;
+    if (button && button.dataset) {
+      const candidateId = button.dataset.candidateId;
+      const action = button.dataset.action;
+      if (action === "open") openCompare(candidateId);
+      else if (action === "accept") {
+        openCompare(candidateId);
+        acceptSelectedCandidate();
+      } else if (action === "reject") {
+        openCompare(candidateId);
+        rejectSelectedCandidate();
+      } else if (action === "fine_tune") {
+        openCompare(candidateId);
+        fineTuneSelectedCandidate();
+      }
+      return;
+    }
+    const item = target && target.closest ? target.closest(".item[data-candidate-id]") : null;
+    if (item && item.dataset && item.dataset.candidateId) openCompare(item.dataset.candidateId);
+  });
+  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+    for (const button of document.querySelectorAll(".template")) {
+      if (button && typeof button.addEventListener === "function") {
+        button.addEventListener("click", () => fillTemplate(button.dataset ? button.dataset.template : ""));
+      }
+    }
+    for (const button of document.querySelectorAll(".tabs button")) {
+      if (button && typeof button.addEventListener === "function") {
+        button.addEventListener("click", () => {
+          const tab = button.dataset ? button.dataset.tab : "";
+          for (const other of document.querySelectorAll(".tabs button")) {
+            if (other.classList) other.classList.toggle("active", other === button);
+          }
+          for (const panel of document.querySelectorAll(".tab-panel")) {
+            if (panel.id && typeof panel.id === "string") {
+              if (panel.classList) panel.classList.toggle("active", panel.id === `tab-${tab}`);
+            }
+          }
+        });
+      }
+    }
+  }
+  bindClick("btnCompareSide", () => {
+    state.compare.mode = "side";
+    applyCompareMode();
+  });
+  bindClick("btnCompareWipe", () => {
+    state.compare.mode = "wipe";
+    applyCompareMode();
+    applyWipe();
+  });
+  bindEvent("wipeRange", "input", () => applyWipe());
+  bindClick("btnComparePlay", () => comparePlay());
+  bindEvent("compareScrub", "input", () => {
+    const scrub = $("compareScrub");
+    if (scrub) compareSeek(Number(scrub.value));
+  });
+  bindEvent("compareAudio", "change", () => syncCompareVideos());
+  bindEvent("compareBaseVideo", "timeupdate", syncCompareScrubFromBase);
+  bindEvent("compareBaseVideo", "ended", comparePause);
+  bindEvent("compareEditVideo", "ended", comparePause);
+  bindEvent("compareBaseVideo", "error", () => {
+    if (state.compare.ready) showCandidateConflict("Base preview media failed to load; re-render the preview.");
+  });
+  bindEvent("compareEditVideo", "error", () => {
+    if (state.compare.ready) showCandidateConflict("Candidate preview media failed to load; re-render the preview.");
+  });
+  bindEvent("previewVideo", "loadedmetadata", () => {
+    if (state.preview.ready && !state.playing) updateMonitorMode();
+  });
+  bindClick("btnHandoffCreate", () => createHandoff());
+  bindClick("btnHandoffReturn", () => returnHandoff());
+  bindClick("btnCollabJoin", () => collabJoin());
+  bindClick("btnCollabLeave", () => collabLeave());
+  bindClick("btnCollabRefresh", () => collabRefresh());
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", handleKeyboard);
+  }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      if (!state.fitZoom || !state.timeline) return;
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        resizeTimer = null;
+        if (state.fitZoom && state.timeline) renderTimeline();
+      }, 150);
+    });
+  }
+}
+
+function initDesk(options) {
+  const opts = options || {};
+  if (state.bindingReady) return;
+  state.bindingReady = true;
+  ensureClientId();
+  const clientInput = $("collabClientId");
+  if (clientInput && !clientInput.value) clientInput.value = state.clientId;
+  bindEvents();
+  syncLoopInputs();
+  updateHeaderDom();
+  updateTransportUi();
+  renderCollab();
+  if (opts.load === false) {
+    if (opts.connect === true) connectEvents();
+    return;
+  }
+  loadInitial().finally(() => {
+    if (opts.connect !== false) connectEvents();
+  });
+}
+
+const OpenScissorsDeskApi = {
+  state,
+  clampFrame,
+  frameToTimecode,
+  frameAtClientX,
+  normalizeRectFromPoints,
+  rectStyle,
+  wipeClipPath,
+  nextShuttleRate,
+  keyboardCommand,
+  stepForPlayback,
+  tickStep,
+  parseSseEvents,
+  parseOperationsJson,
+  escapeHtml,
+  applyDeskState,
+  updateTimecodeDom,
+  initDesk,
+  handleKeyboard,
+  fillTemplate,
+};
+
+if (typeof globalThis !== "undefined") {
+  globalThis.OpenScissorsDesk = OpenScissorsDeskApi;
+}
+
+if (typeof document !== "undefined") {
+  if (
+    document.readyState === "loading" &&
+    typeof document.addEventListener === "function"
+  ) {
+    document.addEventListener("DOMContentLoaded", () => initDesk());
+  } else {
+    initDesk();
+  }
+}
+</script>
+</body>
+</html>

@@ -136,7 +136,7 @@ def test_completeness_real_package_and_source_resolution():
         "skills": 14,
         "packages": 48,
         "starter": 3,
-        "html": 2,
+        "html": 3,
         "core_files": len(packaging.REQUIRED_CORE_FILES),
         "assets": len(packaging.REQUIRED_PACKAGE_ASSETS),
     }

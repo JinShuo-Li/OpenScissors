@@ -36,6 +36,7 @@ openscissors = "openscissors.cli:main"
 openscissors = [
     "viewer.html",
     "compare.html",
+    "desk.html",
     "starter/*.json",
     "starter/*.tsx",
     "brands/*.json",

@@ -41,7 +41,7 @@ DEFAULT_PACKAGE_COUNT = 48
 DEFAULT_BRAND_COUNT = 4
 DEFAULT_SKILL_COUNT = 14
 DEFAULT_STARTER_COUNT = 3
-REQUIRED_HTML = ("viewer.html", "compare.html")
+REQUIRED_HTML = ("viewer.html", "compare.html", "desk.html")
 REQUIRED_CORE_FILES = (
     "__init__.py",
     "__main__.py",

@@ -59,7 +59,16 @@ def test_invalid_batch_reports_error_without_writing(tmp_path, capsys, monkeypat
 
 
 def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys, monkeypatch):
-    from openscissors import cli, delivery, handoff, interchange, packaging, player, workers
+    from openscissors import (
+        cli,
+        delivery,
+        desk,
+        handoff,
+        interchange,
+        packaging,
+        player,
+        workers,
+    )
 
     parser = cli._parser()
     assert parser.parse_args(["interchange", "roundtrip", "edl"]).command == "interchange"
@@ -68,6 +77,7 @@ def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys,
     assert parser.parse_args(["player", "verify", "pkg"]).command == "player"
     assert parser.parse_args(["release", "check"]).command == "release"
     assert parser.parse_args(["handoff", "verify", "bundle"]).command == "handoff"
+    assert parser.parse_args(["desk", "--port", "0"]).command == "desk"
     assert parser.parse_args(["render", "out.mp4", "--segment-cache"]).segment_cache is True
 
     project = tmp_path / "project.osc.json"
@@ -85,6 +95,7 @@ def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys,
         (player, "player"),
         (packaging, "release"),
         (handoff, "handoff"),
+        (desk, "desk"),
     ):
         monkeypatch.setattr(module, "execute", fake(name))
 
@@ -95,6 +106,7 @@ def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys,
         (["player", "verify", "pkg"], "player"),
         (["release", "check"], "release"),
         (["handoff", "verify", "bundle"], "handoff"),
+        (["desk", "--port", "0"], "desk"),
     )
     for argv, expected in cases:
         assert cli.main(["-p", str(project), *argv]) == 0

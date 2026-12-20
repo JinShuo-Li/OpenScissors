@@ -2033,6 +2033,9 @@ class _LiveHandler(BaseHTTPRequestHandler):
 class LiveServer:
     """Loopback-only preview server with a background revision watcher."""
 
+    session_class = LiveSession
+    handler_class = _LiveHandler
+
     def __init__(
         self,
         store: Store,
@@ -2060,7 +2063,7 @@ class LiveServer:
         if not isinstance(sse_heartbeat, (int, float)) or sse_heartbeat <= 0:
             raise ValueError("sse_heartbeat must be positive")
         self.sse_heartbeat = float(sse_heartbeat)
-        self.session = LiveSession(
+        self.session = self.session_class(
             store,
             sequence=sequence,
             session_id=session_id,
@@ -2163,7 +2166,7 @@ class LiveServer:
         server_cls = _LiveHTTPServerV6 if ":" in self.host else _LiveHTTPServer
         try:
             httpd = server_cls(
-                (self.host, self.bind_port), _LiveHandler, self
+                (self.host, self.bind_port), self.handler_class, self
             )
         except OSError:
             self.session.close()
