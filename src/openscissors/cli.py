@@ -521,6 +521,11 @@ def _parser() -> argparse.ArgumentParser:
             default=None,
             help="Use per-segment hybrid rendering (auto when omitted)",
         )
+        cmd.add_argument(
+            "--segment-cache",
+            action="store_true",
+            help="Reuse safe finished segments from the content-addressed cache",
+        )
     viewer = commands.add_parser(
         "view", help="Create an offline timeline viewer with a preview MP4"
     )
@@ -1017,6 +1022,7 @@ def _execute(args: argparse.Namespace) -> dict:
                 overwrite=args.overwrite,
                 progress=callback,
                 segmented=args.segmented,
+                segment_cache=getattr(args, "segment_cache", False),
             )
             result = {
                 "revision": project.revision,

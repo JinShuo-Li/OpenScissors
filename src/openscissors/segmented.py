@@ -8,6 +8,7 @@ clock across the concatenated video.
 """
 
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -279,6 +280,8 @@ def render_segmented(
     cancelled=None,
     progress=None,
     overwrite: bool = False,
+    segment_cache: bool = False,
+    stats: dict | None = None,
 ):
     """Render the plan window with per-span strategies and one final encode."""
     from .captions import encode, stage_fonts
@@ -299,6 +302,23 @@ def render_segmented(
             progress({"phase": phase, "rendered": rendered, "total": total})
 
     segments = segments or partition(project, seq, p.window, root)
+    cache = None
+    cache_settings = None
+    decisions: list[dict] = []
+    cache_hits = cache_misses = cache_unsafe = cache_stored = 0
+    reused_frames = rendered_frames = 0
+    if segment_cache:
+        from .preview import (
+            PRIMARY_KINDS,
+            SegmentCache,
+            default_segment_settings,
+            region_dependencies,
+            segment_key,
+            segment_safety,
+        )
+
+        cache = SegmentCache(root)
+        cache_settings = default_segment_settings(seq)
     audio_clips = [
         clip
         for track in seq.tracks
@@ -314,6 +334,59 @@ def render_segmented(
             if cancelled and cancelled.is_set():
                 raise InterruptedError("Render cancelled")
             target = tmpdir / f"segment-{index:04d}.mkv"
+            key = None
+            safety = None
+            lookup = None
+            dependencies = None
+            if cache is not None:
+                dependencies = region_dependencies(
+                    project, seq, segment.span, root, preview=False
+                )
+                key = segment_key(
+                    project,
+                    seq,
+                    segment.span,
+                    root,
+                    native=segment.native,
+                    settings=cache_settings,
+                    dependencies=dependencies,
+                )
+                safety = segment_safety(
+                    project,
+                    seq,
+                    segment.span,
+                    p.window,
+                    root,
+                    settings=cache_settings,
+                )
+                if safety["safe"]:
+                    lookup = cache.lookup(key)
+                    if lookup["cached"]:
+                        shutil.copyfile(lookup["path"], target)
+                        cache_hits += 1
+                        reused_frames += segment.span.length
+                        done += segment.span.length
+                        report("encoding", done)
+                        decisions.append(
+                            {
+                                "index": index,
+                                "span": segment.span.model_dump(mode="json"),
+                                "native": segment.native,
+                                "key": key,
+                                "decision": "reuse",
+                                "reason": lookup["reason"],
+                                "explanation": (
+                                    "segment dependencies unchanged and cached "
+                                    "lossless output is valid; reused finished video"
+                                ),
+                                "stored": False,
+                                "safety": {"safe": True, "reasons": []},
+                            }
+                        )
+                        segment_files.append(target)
+                        continue
+                else:
+                    cache_unsafe += 1
             if segment.native:
                 report("encoding", done)
                 _render_native_segment(
@@ -325,7 +398,7 @@ def render_segmented(
                 report("rendering", done)
                 count = [0]
 
-                def ticked():
+                def ticked(count=count, done=done):
                     count[0] += 1
                     report("rendering", done + count[0])
 
@@ -333,7 +406,88 @@ def render_segmented(
                     project, seq, segment.span, root, target, cancelled, ticked
                 )
                 done += segment.span.length
+            if cache is not None:
+                rendered_frames += segment.span.length
+                if safety is not None and safety["safe"]:
+                    cache_misses += 1
+                    if cancelled and cancelled.is_set():
+                        raise InterruptedError("Render cancelled")
+                    stored = cache.store(
+                        key,
+                        target,
+                        {
+                            "kind": "lossless-video",
+                            "sequence": seq.id,
+                            "span": segment.span.model_dump(mode="json"),
+                            "native": segment.native,
+                            "settings": cache_settings,
+                            "dependencies": {
+                                "digest": dependencies["digest"],
+                                "kinds": {
+                                    k: dependencies["kinds"][k]["key"]
+                                    for k in PRIMARY_KINDS
+                                },
+                                "factors": dependencies["factors"],
+                            },
+                            "extension": ".mkv",
+                        },
+                    )
+                    cache_stored += 1
+                    decisions.append(
+                        {
+                            "index": index,
+                            "span": segment.span.model_dump(mode="json"),
+                            "native": segment.native,
+                            "key": key,
+                            "decision": "render",
+                            "reason": lookup["reason"] if lookup else "miss",
+                            "explanation": (
+                                "segment was not in the finished-segment cache ("
+                                + (lookup["reason"] if lookup else "miss")
+                                + "); rendered and stored atomically"
+                            ),
+                            "stored": True,
+                            "bytes": stored["bytes"],
+                            "safety": {"safe": True, "reasons": []},
+                        }
+                    )
+                else:
+                    decisions.append(
+                        {
+                            "index": index,
+                            "span": segment.span.model_dump(mode="json"),
+                            "native": segment.native,
+                            "key": key,
+                            "decision": "render",
+                            "reason": "unsafe",
+                            "explanation": (
+                                "segment rendered without caching because boundary "
+                                "safety checks failed: "
+                                + "; ".join(
+                                    f"{item['check']}: {item['reason']}"
+                                    for item in safety["reasons"]
+                                )
+                            ),
+                            "stored": False,
+                            "safety": {
+                                "safe": False,
+                                "reasons": safety["reasons"],
+                            },
+                        }
+                    )
             segment_files.append(target)
+        if stats is not None and cache is not None:
+            stats["segment_cache"] = {
+                "enabled": True,
+                "hits": cache_hits,
+                "misses": cache_misses,
+                "unsafe": cache_unsafe,
+                "stored": cache_stored,
+                "reused_frames": reused_frames,
+                "rendered_frames": rendered_frames,
+                "settings": cache_settings,
+                "decisions": decisions,
+            }
 
         asset_inputs: dict[str, int] = {}
         for clip in audio_clips:

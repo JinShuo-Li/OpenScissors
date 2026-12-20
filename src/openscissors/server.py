@@ -451,15 +451,53 @@ def serve(store: Store):
             "score",
             "instruments",
             "search",
+            "cost",
         ] = "project",
         sequence: str = "main",
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index or inspects one entry/coverage."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index or inspects one entry/coverage. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence."""
         project = store.load()
         opts = options or {}
-        if kind == "branches":
+        if kind == "cost":
+            from .compare import resolve_variant
+            from .cost import change_report
+
+            before_spec = opts.get("before", "current")
+            after_spec = opts.get("after", "current")
+            if not isinstance(before_spec, str) or not isinstance(after_spec, str):
+                raise ValueError("Cost before/after must be variant strings")
+            before_project, _ = resolve_variant(store, before_spec)
+            after_project, _ = resolve_variant(store, after_spec)
+            seq_name = opts.get("sequence", sequence)
+            if not isinstance(seq_name, str):
+                raise ValueError("Cost sequence must be a string")
+            win = None
+            raw_window = opts.get("window")
+            if raw_window is not None:
+                if (
+                    not isinstance(raw_window, (list, tuple))
+                    or len(raw_window) != 2
+                ):
+                    raise ValueError("Cost window must be a two-item list")
+                seq_obj = after_project.sequence(seq_name)
+                win = FrameRange(
+                    start=seq_obj.resolve_time(raw_window[0]),
+                    end=seq_obj.resolve_time(raw_window[1]),
+                )
+            data = {
+                "before": before_spec,
+                "after": after_spec,
+                **change_report(
+                    before_project,
+                    after_project,
+                    root,
+                    sequence=seq_name,
+                    window=win,
+                ),
+            }
+        elif kind == "branches":
             name = opts.get("name")
             if name:
                 data = {"branch": store.branch(name).model_dump(mode="json")}
@@ -1414,6 +1452,7 @@ def serve(store: Store):
         kind: Literal["sequence", "scene", "remotion", "score"] = "sequence",
         source: str | None = None,
         options: dict | None = None,
+        segment_cache: bool = False,
     ) -> dict[str, Any]:
         """Queue an MP4 from the current immutable revision, a native scene preview/bounce, a trusted Remotion composition render, or a score audio bounce/delivery through the scoring renderer. Poll jobs for completion."""
         opts = options or {}
@@ -1446,6 +1485,7 @@ def serve(store: Store):
                     cancelled=stop,
                     overwrite=overwrite,
                     progress=noticed,
+                    segment_cache=bool(segment_cache) and not preview,
                 )
                 return {
                     "output": str(destination),

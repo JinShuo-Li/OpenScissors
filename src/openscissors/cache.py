@@ -7,7 +7,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-CACHE_DIRECTORIES = ("frames", "nested", "proxies", "analysis", "search")
+CACHE_DIRECTORIES = (
+    "frames",
+    "nested",
+    "proxies",
+    "analysis",
+    "search",
+    "segments",
+    "mixes",
+)
 DURABLE_DIRECTORIES = ("motion-media",)
 
 

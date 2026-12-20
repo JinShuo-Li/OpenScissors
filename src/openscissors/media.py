@@ -211,6 +211,7 @@ def _render_impl(
     overwrite: bool = False,
     progress=None,
     segmented: bool | None = None,
+    segment_cache: bool = False,
     _intermediate: bool = False,
 ) -> Plan:
     """Render a snapshot to an MP4. Resolve relative media paths against root."""
@@ -250,6 +251,10 @@ def _render_impl(
                 cancelled=cancelled,
                 progress=progress,
                 overwrite=overwrite,
+                segment_cache=bool(segment_cache)
+                and not preview
+                and not _intermediate,
+                stats=stats,
             )
     paths = {a.id: Path(root) / a.path for a in project.assets}
     inputs = {}
@@ -414,6 +419,7 @@ def render(
     overwrite: bool = False,
     progress=None,
     segmented: bool | None = None,
+    segment_cache: bool = False,
     _intermediate: bool = False,
 ) -> Plan:
     """Render through the active-job guard so GC protects live caches."""
@@ -430,6 +436,7 @@ def render(
             overwrite=overwrite,
             progress=progress,
             segmented=segmented,
+            segment_cache=segment_cache,
             _intermediate=True,
         )
     from .cache import active_job
@@ -447,5 +454,6 @@ def render(
             overwrite=overwrite,
             progress=progress,
             segmented=segmented,
+            segment_cache=segment_cache,
             _intermediate=False,
         )
