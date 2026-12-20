@@ -88,11 +88,15 @@ and prints the readable summary. Each `--samples` value must be at least 20.
 ## Measured synthetic benchmark
 
 Run on 2026-12-20 from the shared checkout at base `6ace478` with this R1
-worktree present:
+worktree present and refreshed after R2 landed at `395c78f`:
 
 ```text
-.venv/bin/python examples/benchmark_revision.py /tmp/osc-revision-benchmark --samples 20
+.venv/bin/python examples/benchmark_revision.py /tmp/osc-bench-r1 --samples 20
 ```
+
+The tables below show the post-R2 refresh; the pre-R2 run produced the same
+invariants and hit/miss/frame-work counts with host-timing variation (TTFF cold
+21.75 ms, loop cold 649.22 ms, exports 4,706.03–5,206.99 ms).
 
 - **Host:** Linux `6.18.58.1-microsoft-standard-WSL2` x86_64, Intel Core Ultra 9
   285H, 16 logical CPUs, 25,201,328,128 bytes RAM, Python 3.12.3.
@@ -111,8 +115,8 @@ worktree present:
 
 | Target | Cold | Warm reuse enabled p50 / p95 | Warm reuse disabled p50 / p95 |
 | --- | ---: | ---: | ---: |
-| Time to first correct frame (repair frame 768, preview) | 21.75 | 0.87 / 1.32 | 22.76 / 24.59 |
-| Loop readiness (repair `[768,828)`, 60 frames / 2 s preview MP4) | 649.22 | 383.03 / 401.34 | 636.60 / 681.85 |
+| Time to first correct frame (repair frame 768, preview) | 25.86 | 0.87 / 1.10 | 23.34 / 29.61 |
+| Loop readiness (repair `[768,828)`, 60 frames / 2 s preview MP4) | 628.68 | 397.43 / 434.45 | 632.26 / 666.50 |
 
 First correct frame was validated byte-identical to a fresh recomposite
 reference for the repaired revision and different from the original revision
@@ -140,11 +144,11 @@ Full 960-frame renders with `segmented=False` (baseline default in
 
 | Revision | Duration (ms) | Bytes | Decoded PCM |
 | --- | ---: | ---: | ---: |
-| `original` | 4,706.03 | 3,178,989 | 1,536,000 samples |
-| `repair` | 5,206.99 | 3,181,329 | 1,536,000 samples |
-| `brush-title` | 4,800.61 | 3,173,245 | 1,536,000 samples |
-| `audio-only` | 4,792.49 | 3,178,933 | 1,536,000 samples |
-| `noop` | 4,713.68 | 3,178,989 | 1,536,000 samples |
+| `original` | 4,938.66 | 3,178,989 | 1,536,000 samples |
+| `repair` | 5,059.40 | 3,181,329 | 1,536,000 samples |
+| `brush-title` | 4,875.03 | 3,173,245 | 1,536,000 samples |
+| `audio-only` | 5,481.16 | 3,178,933 | 1,536,000 samples |
+| `noop` | 4,940.48 | 3,178,989 | 1,536,000 samples |
 
 All five exports probe as 960 video frames, 640x360, 30 fps, 32.0 s, AAC 48 kHz
 stereo. Decoded PCM after FFmpeg's default MP4 edit-list trim is exactly
@@ -156,8 +160,8 @@ byte-for-byte, and the `noop` export file is byte-identical to `original`.
 
 ### Resources and structured operations
 
-- **Peak RSS:** 343,760 KiB (335.7 MiB) process peak, including the streamed
-  five-project pre-encode comparison; 192,688 KiB peak in FFmpeg children.
+- **Peak RSS:** 345,816 KiB (337.7 MiB) process peak, including the streamed
+  five-project pre-encode comparison; 193,268 KiB peak in FFmpeg children.
 - **Disk:** media 10,462,123 B; project documents 706,516 B; preview cache
   6,111,667 B; exports 16,007,055 B (five exports plus the 115,570 B loop);
   working total 33,287,361 B.
