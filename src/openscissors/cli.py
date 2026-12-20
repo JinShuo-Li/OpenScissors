@@ -5,37 +5,6 @@ import json
 import sys
 from pathlib import Path
 
-from . import (
-    delivery,
-    desk,
-    editorial_cli,
-    handoff,
-    interchange,
-    live,
-    motion,
-    packaging,
-    player,
-    tune,
-    workers,
-)
-from .brands import describe_brand, list_brands
-from .captions import encode, read_cues
-from .components import (
-    Registry,
-    get_component,
-    list_components,
-    plan_component,
-)
-from .edit import Batch, Captions, ComponentEdit, Register
-from .library import catalog, ingest, proxy, relink
-from .media import probe, render
-from .model import Project, Sequence
-from .plan import plan
-from .scoring import cli as scoring_cli
-from .skills import get_skill, list_skills
-from .store import ConflictError, Store
-from .timing import FrameRange
-
 
 def _json_argument(value, label: str, expected_type=None):
     if value is None:
@@ -216,6 +185,8 @@ def _component_payload(args, *, action, component=None, instance=None):
 
 
 def _component_edit(args, project, *, action, component=None, instance=None):
+    from .edit import ComponentEdit
+
     payload = _component_payload(
         args, action=action, component=component, instance=instance
     )
@@ -226,6 +197,21 @@ def _component_edit(args, project, *, action, component=None, instance=None):
 
 
 def _parser() -> argparse.ArgumentParser:
+    from . import (
+        delivery,
+        desk,
+        editorial_cli,
+        handoff,
+        interchange,
+        live,
+        motion,
+        packaging,
+        player,
+        tune,
+        workers,
+    )
+    from .scoring import cli as scoring_cli
+
     parser = argparse.ArgumentParser(prog="openscissors")
     parser.add_argument("-p", "--project", type=Path, default=Path("project.osc.json"))
     commands = parser.add_subparsers(dest="command", required=True)
@@ -584,34 +570,64 @@ def _progress_printer():
 
 def _execute(args: argparse.Namespace) -> dict:
     if args.command == "schema":
+        from .edit import Batch
+
         return Batch.json_schema()
+    from .store import Store
+
     store = Store(args.project)
     match args.command:
         case "delivery":
+            from . import delivery
+
             return delivery.execute(store, args)
         case "desk":
+            from . import desk
+
             return desk.execute(store, args)
         case "moments" | "repair" | "typography":
+            from . import editorial_cli
+
             return editorial_cli.execute(store, args)
         case "handoff":
+            from . import handoff
+
             return handoff.execute(store, args)
         case "interchange":
+            from . import interchange
+
             return interchange.execute(store, args)
         case "motion":
+            from . import motion
+
             return motion.execute(store, args)
         case "scoring":
+            from .scoring import cli as scoring_cli
+
             return scoring_cli.execute(store, args)
         case "live":
+            from . import live
+
             return live.execute(store, args)
         case "release":
+            from . import packaging
+
             return packaging.execute(store, args)
         case "player":
+            from . import player
+
             return player.execute(store, args)
         case "tune":
+            from . import tune
+
             return tune.execute(store, args)
         case "worker":
+            from . import workers
+
             return workers.execute(store, args)
         case "init":
+            from .model import Project, Sequence
+
             seq = Sequence(id="main", fps=args.fps, width=args.width, height=args.height)
             project = store.create(Project(sequences=[seq]))
         case "show":
@@ -622,6 +638,7 @@ def _execute(args: argparse.Namespace) -> dict:
             return gc(store, dry_run=args.dry_run, durable=args.durable)
         case "manifest":
             from .manifest import record_manifest, source_manifest
+            from .timing import FrameRange
 
             project = store.load()
             window = None
@@ -651,6 +668,7 @@ def _execute(args: argparse.Namespace) -> dict:
             return report
         case "compare":
             from .compare import compare as build_compare
+            from .timing import FrameRange
 
             project = store.load()
             window = None
@@ -676,6 +694,7 @@ def _execute(args: argparse.Namespace) -> dict:
         case "cost":
             from .compare import resolve_variant
             from .cost import change_report
+            from .timing import FrameRange
 
             before_project, _ = resolve_variant(store, args.before)
             after_project, _ = resolve_variant(store, args.after)
@@ -712,6 +731,8 @@ def _execute(args: argparse.Namespace) -> dict:
                 revision = store.branch_delete(args.name)
                 return {"removed": args.name, "revision": revision}
             if action == "apply":
+                from .edit import Batch
+
                 data = sys.stdin.read() if args.file == "-" else Path(args.file).read_bytes()
                 project = store.branch_commit(
                     args.name, *Batch.validate_json(data), expected=args.expected
@@ -720,6 +741,13 @@ def _execute(args: argparse.Namespace) -> dict:
             project = store.promote(args.name, expected=args.expected, remove=args.remove)
             return {"branch": args.name, "revision": project.revision}
         case "components" | "component":
+            from .components import (
+                Registry,
+                get_component,
+                list_components,
+                plan_component,
+            )
+
             action = args.components_action
             if action == "list":
                 return {
@@ -796,10 +824,14 @@ def _execute(args: argparse.Namespace) -> dict:
             _, report = store.commit_component(edit, expected=args.expected)
             return report
         case "skills":
+            from .skills import get_skill, list_skills
+
             if args.skills_action == "list":
                 return {"skills": list_skills(args.kind)}
             return get_skill(args.name)
         case "brands":
+            from .brands import describe_brand, list_brands
+
             root = store.path.parent
             if args.brands_action == "list":
                 return {"brands": list_brands(root)}
@@ -815,10 +847,16 @@ def _execute(args: argparse.Namespace) -> dict:
                 data = json.loads(args.manifest.read_text(encoding="utf8"))
             return verify(project, store.path.parent, data)
         case "import":
+            from .edit import Register
+            from .media import probe
+
             asset = probe(args.asset_id, args.path)
             project = store.commit(Register(asset=asset), expected=args.expected)
             return {"revision": project.revision, "asset": asset.model_dump(mode="json")}
         case "captions":
+            from .captions import encode, read_cues
+            from .edit import Captions
+
             project = store.load()
             seq = project.sequence(args.sequence)
             if args.action == "import":
@@ -837,6 +875,7 @@ def _execute(args: argparse.Namespace) -> dict:
             from .analysis import import_observations
             from .edit import AnalysisEdit
             from .observations import query_observations, timeline_observations
+            from .timing import FrameRange
 
             project = store.load()
             if args.observe_action == "import":
@@ -942,12 +981,18 @@ def _execute(args: argparse.Namespace) -> dict:
                 cache=not args.no_cache,
             )
         case "catalog":
+            from .library import catalog
+
             return catalog(store.load(), store.path.parent, args.search)
         case "ingest":
+            from .library import ingest
+
             edits = ingest(args.folder, bin=args.bin, tags=tuple(args.tag))
             project = store.commit(*edits, expected=args.expected)
             return {"revision": project.revision, "ids": [e.asset.id for e in edits]}
         case "relink" | "proxy":
+            from .library import proxy, relink
+
             old = store.load()
             asset = old.asset(args.asset_id)
             edit = (
@@ -958,6 +1003,8 @@ def _execute(args: argparse.Namespace) -> dict:
             project = store.commit(edit, expected=old.revision)
             return {"revision": project.revision, "asset": edit.asset.model_dump(mode="json")}
         case "apply":
+            from .edit import Batch
+
             data = sys.stdin.read() if args.file == "-" else Path(args.file).read_bytes()
             project = store.commit(*Batch.validate_json(data), expected=args.expected)
         case "undo":
@@ -992,6 +1039,8 @@ def _execute(args: argparse.Namespace) -> dict:
                 resume_at=args.resume_at,
             )
         case "view" | "inspect" | "plan" | "render" | "preview":
+            from .timing import FrameRange
+
             project = store.load()
             window = None
             if args.window:
@@ -1025,8 +1074,12 @@ def _execute(args: argparse.Namespace) -> dict:
                     overwrite=args.overwrite,
                 )
             if args.command == "plan":
+                from .plan import plan
+
                 resolved = plan(project.sequence(args.sequence), window)
                 return {"revision": project.revision, "plan": resolved.model_dump(mode="json")}
+            from .media import render
+
             stats = {}
             callback = _progress_printer() if args.progress else None
             resolved = render(
@@ -1055,16 +1108,41 @@ def _execute(args: argparse.Namespace) -> dict:
     return {"revision": project.revision}
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
-    if args.command == "mcp":
-        from .server import serve
+def _fast_command(argv: list[str] | None):
+    values = list(sys.argv[1:] if argv is None else argv)
+    commands = ("schema", "mcp")
+    if len(values) == 1 and values[0] in commands:
+        return values[0], Path("project.osc.json")
+    if len(values) == 3 and values[0] in ("-p", "--project") and values[2] in commands:
+        return values[2], Path(values[1])
+    if (
+        len(values) == 2
+        and values[1] in commands
+        and values[0].startswith("--project=")
+    ):
+        return values[1], Path(values[0].split("=", 1)[1])
+    return None
 
-        serve(Store(args.project)).run(transport="stdio")
+
+def main(argv: list[str] | None = None) -> int:
+    fast = _fast_command(argv)
+    if fast is not None and fast[0] == "schema":
+        from .edit import Batch
+
+        print(json.dumps(Batch.json_schema(), ensure_ascii=False))
         return 0
+    if fast is not None and fast[0] == "mcp":
+        from .server import serve
+        from .store import Store
+
+        serve(Store(fast[1])).run(transport="stdio")
+        return 0
+    args = _parser().parse_args(argv)
     try:
         result = _execute(args)
     except (ValueError, OSError) as exc:
+        from .store import ConflictError
+
         code = "revision_conflict" if isinstance(exc, ConflictError) else "command_failed"
         print(json.dumps({"error": code, "message": str(exc)}), file=sys.stderr)
         return 1
