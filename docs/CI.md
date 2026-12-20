@@ -9,8 +9,8 @@ workflow lives in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) and
 
 | Environment | Python | Status |
 | --- | --- | --- |
-| Linux (`ubuntu-latest`) | 3.11, 3.12 | Configured in CI; local evidence below is Linux x86_64 / Python 3.12.3 / WSL2. |
-| Windows (`windows-latest`) | 3.12 | Configured in CI with Chocolatey FFmpeg. |
+| Linux (`ubuntu-latest`) | 3.11, 3.12 | Verified in the GitHub Actions smoke matrix ([run 50607239375](https://github.com/JinShuo-Li/OpenScissors/actions/runs/50607239375)); local evidence below is Linux x86_64 / Python 3.12.3 / WSL2. |
+| Windows (`windows-latest`) | 3.12 | Verified in the GitHub Actions smoke matrix ([run 50607239375](https://github.com/JinShuo-Li/OpenScissors/actions/runs/50607239375)) with Chocolatey FFmpeg 9.1; `test_custom_font_file` skips when no system font is installed. |
 | macOS | — | Not configured; no verification is claimed. |
 
 The package is pure Python (`py3-none-any`) and declares Python `>=3.11`.
@@ -27,8 +27,9 @@ the local full suite and are not part of the push CI.
 1. **`lint`** — Ubuntu, Python 3.12: installs Ruff and runs
    `ruff check src tests examples`.
 2. **`smoke`** — matrix of Ubuntu Python 3.11, Ubuntu Python 3.12 and Windows
-   Python 3.12: installs FFmpeg/fonts, installs `.[dev]`, runs 49 focused key
-   tests with `python -m pytest -q -rs --junitxml=...`, then runs
+   Python 3.12 (10-minute timeout): installs FFmpeg/fonts, installs `.[dev]`,
+   runs 49 focused key tests with
+   `python -m pytest -v -rs --durations=15 --tb=short --junitxml=...`, then runs
    `python examples/verify_install.py --work-dir "${{ runner.temp }}/osc-verify"
    --output reports/verify-install-....json`. Reports are uploaded as artifacts
    even on failure. The key selection covers the model/store/edit engine, CLI
@@ -58,11 +59,14 @@ FFmpeg rather than skipping them.
 
 Keep the complete local suite under 150 seconds on the WSL2 development host
 without dropping tests or assertions, and run it only at the end of a task.
-Push CI runs only the curated 49-test smoke selection (about 16 seconds locally)
-plus the clean wheel-install verification; see the workflow for the exact node
-IDs. On 2026-12-20 the local full suite took `134.74s`
-(`678 passed, 1 skipped, 75 warnings`) through production optimizations and
-faster test helpers; see the test-runtime session entry in
+Push CI runs only the curated 49-test smoke selection plus the clean
+wheel-install verification; see the workflow for the exact node IDs. In GitHub Actions run
+[50607239375](https://github.com/JinShuo-Li/OpenScissors/actions/runs/50607239375)
+the key tests took `22.15s` on Ubuntu Python 3.12, `26.11s` on Ubuntu Python
+3.11 and `46.16s` on Windows Python 3.12 (`48 passed, 1 skipped`), with 16/16
+clean-install checks on all three targets. On 2026-12-20 the local full suite
+took `137.20s` (`759 passed, 1 skipped, 73 warnings`) through production
+optimizations and faster test helpers; see the test-runtime session entry in
 [PROGRESS.md](PROGRESS.md).
 
 ### Skip policy
@@ -129,12 +133,31 @@ removes it unless `--keep` is given. Installation prefers `uv venv` and
 `pip`; if neither tool can create/install into a fresh venv the `venv_install`
 check fails with the captured tool output.
 
-## R0 evidence (local Linux host)
+## R0 evidence (local Linux host and GitHub Actions CI)
 
-Measured on 2026-12-20 on Linux WSL2 (`6.18.58.1-microsoft-standard-WSL2`,
-x86_64), Python 3.12.3, FFmpeg/ffprobe `6.1.1-3ubuntu5`, bubblewrap `0.9.0`,
-Node.js `v24.18.1`, `uv 0.13.12`. Windows CI results are pending the first
-GitHub Actions run and are not claimed by these measurements.
+Local measurements were taken on 2026-12-20 on Linux WSL2
+(`6.18.58.1-microsoft-standard-WSL2`, x86_64), Python 3.12.3,
+FFmpeg/ffprobe `6.1.1-3ubuntu5`, bubblewrap `0.9.0`, Node.js `v24.18.1`,
+`uv 0.13.12`.
+
+GitHub Actions run
+[50607239375](https://github.com/JinShuo-Li/OpenScissors/actions/runs/50607239375)
+on commit [57bdb35](https://github.com/JinShuo-Li/OpenScissors/commit/57bdb3561e29185a3921afeb7d01bbd07703b6fa5738ce55d508cee74a96e934)
+passed all four jobs:
+
+- `lint` — Ruff clean on Ubuntu Python 3.12.
+- `smoke` on Ubuntu Python 3.11 and 3.12 — `49 passed` each, clean wheel
+  install `16/16`.
+- `smoke` on Windows Server 2025 (`AMD64`, Python 3.12.10, Chocolatey FFmpeg
+  9.1) — `48 passed, 1 skipped` (`test_custom_font_file`: no system font),
+  clean wheel install `16/16`.
+
+Windows CI exposed and verified platform fixes: spawn-based scene chunk
+workers, FFmpeg 9 filter-script handling and 24-bit WAV support on Python 3.11,
+bilingual caption font fallback without fontconfig, Windows active-job
+detection, POSIX-only launcher mode checks, native runtime preloading before
+the MCP stdio reader starts, POSIX project-relative paths in MCP responses,
+loopback proxy bypass, and FFmpeg-version AAC frame padding tolerance.
 
 ### Baseline and unexplained failures
 
@@ -208,6 +231,14 @@ The deterministic wheel was
 `openscissors-0.1.0.dev0-py3-none-any.whl` (`1,178,861` bytes, 528 members) with
 SHA-256
 `83815b3b1d77a7345177e3b9ef07abc3917a8330308c134b24c1bd9806f22234`.
+GitHub Actions clean-install verification (run
+[50601364338](https://github.com/JinShuo-Li/OpenScissors/actions/runs/50601364338))
+also passed `16/16` checks with `"ok": true` on both targets:
+Ubuntu (`x86_64`, Python `3.12.16`) and Windows Server 2025 (`AMD64`, Python
+`3.12.10`), each building the stdlib wheel and verifying it in a fresh venv
+outside the source tree. Subsequent pushes fold that same
+`examples/verify_install.py` check into the lightweight `smoke` matrix.
+
 Checks passed: wheel build/integrity (`verify_release`), fresh venv install via
 `uv`, installed package provenance inside the venv (not the source tree),
 packaged assets (4 brands, 14 skills, 48 component packages with presets and

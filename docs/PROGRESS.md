@@ -617,3 +617,41 @@ This log records what each working session completed and what comes next.
   `test_revision_fixture`, `test_editorial_repair`,
   `test_editorial_typography`, `test_cli`, `test_server`,
   `test_component_surfaces`, `test_mcp_motion_scoring`) all passed.
+
+### Session 2026-12-20 — Lightweight CI and Windows smoke verification
+
+- Replaced the full pytest CI matrix with a lightweight workflow: `lint`
+  (Ubuntu Python 3.12 Ruff) plus a 3-target `smoke` matrix (Ubuntu Python 3.11,
+  Ubuntu Python 3.12, Windows Python 3.12). Each smoke job runs 49 curated key
+  tests (model/store/edit engine, CLI/MCP, branches, cache, captions, FFmpeg
+  compatibility, selected media/worker/component/font/packaging checks) and
+  `examples/verify_install.py` clean wheel install (16/16), uploads JUnit/report
+  artifacts, streams progress with slowest durations and caps runtime at 10
+  minutes. Local development keeps targeted modules; the complete 760-test
+  suite runs once at the end.
+- Fixed Windows-only CI issues:
+  - FFmpeg 9 filter script handling and 24-bit WAV reading on Python 3.11 with
+    new `tests/test_compat.py` coverage.
+  - Bilingual caption font discovery without fontconfig, including lazy
+    TTFont/TTCollection directory scans and CJK fallback ordering.
+  - Windows active-job detection in cache, loopback HTTP tests bypassing ambient
+    proxies, and POSIX-only launcher mode assertions.
+  - Spawn-based `ProcessPoolExecutor` in scene/deploy.py to avoid fork
+    deadlocks; native runtime preload (NumPy/OpenCV/PyAV/Pillow) before the MCP
+    stdio reader starts because Windows DLL initialization deadlocks while
+    stdio threads block on stdin.
+  - MCP/JSON relative paths normalized to POSIX `/` across server surfaces.
+  - Worker comparison tests tolerate FFmpeg-version AAC frame padding
+    (`96000..97023` and `48048..49071` samples) while preserving exact
+    sample-count matching.
+- Verification: `.venv/bin/ruff check src tests examples` clean; full local
+  `.venv/bin/python -m pytest -q`: `759 passed, 1 skipped, 73 warnings in
+  137.20s`. GitHub Actions run
+  [50607239375](https://github.com/JinShuo-Li/OpenScissors/actions/runs/50607239375)
+  on commit `57bdb35` passed all four jobs: lint, Ubuntu 3.11/3.12
+  (`49 passed` each), Windows Server 2025 Python 3.12 (`48 passed, 1 skipped`
+  for missing system font), with 16/16 clean-install checks on all targets.
+- Updated `docs/CI.md`, `docs/ROADMAP.md` (R0/R8 Windows CI evidence).
+  Next actions: implementation roadmap complete; external validation only
+  (real NLE/cross-machine transfer, licensed audio banks, real media and human
+  review).
