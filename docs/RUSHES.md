@@ -171,10 +171,11 @@ Measured 4 s component metadata (draft):
 - Final V1 shots: `[0, 19)` harbor host, `[19, 39)` harbor B-roll,
   `[39, 54)` studio guest, `[54, 70)` studio B-roll (70 frames at 24 fps).
 
-Note for component maintainers: `graphics.opening_title` and
-`graphics.lower_third` reject `fade_frames=1` with a duplicate-keyframe
-validation error because the fade-in end key and fade-out start key collide at
-`span.length - 1`. This fixture derives `fade_frames=0` or at least 2.
+This fixture derives `fade_frames=0` or at least 2. The earlier duplicate
+keyframe at `fade_frames=1` was fixed across `graphics.opening_title`,
+`graphics.lower_third`, `graphics.chapter_card` and `graphics.rolling_credits`
+by `component_support.fade_opacity_keys`, with a regression check in
+`tests/test_catalog_graphics.py`.
 
 ## 4. Evaluation harness and optional human vote format
 

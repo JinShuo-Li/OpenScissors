@@ -4,6 +4,7 @@ from openscissors.component_support import (
     add_card_lines,
     asset_register_ops,
     ensure_overlay_track,
+    fade_opacity_keys,
     font_file_token,
     plan_overlay_clips,
     sanitize_id,
@@ -175,20 +176,7 @@ def build(ctx):
         Key(channel="y", frame=0, value=params.start_y, ease=params.ease),
         Key(channel="y", frame=last, value=params.end_y, ease="linear"),
     ]
-    if fade > 0:
-        keys.extend(
-            [
-                Key(channel="opacity", frame=0, value=0.0, ease="out"),
-                Key(channel="opacity", frame=fade, value=1.0, ease="linear"),
-                Key(
-                    channel="opacity",
-                    frame=span.length - fade,
-                    value=1.0,
-                    ease="in",
-                ),
-                Key(channel="opacity", frame=last, value=0.0, ease="linear"),
-            ]
-        )
+    keys.extend(fade_opacity_keys(span.length, fade))
     picture = Picture(
         x=0.5,
         y=params.start_y,

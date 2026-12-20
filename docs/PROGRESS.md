@@ -87,9 +87,11 @@ This log records what each working session completed and what comes next.
   `docs/CATALOG_EVIDENCE.md`, `examples/rushes.py`, `examples/rushes_cut.py`,
   `examples/tune_calibration.py`, `examples/catalog_evidence.py`,
   tests/test_rushes.py, test_tune_calibration.py, test_catalog_evidence.py).
-  Found component issue: `graphics.opening_title`/`lower_third` reject
-  `fade_frames=1` (duplicate keyframe); `dialogue.alternate_take/earlier-audio`
-  fails on the `single_take` example (`source_in before zero`). Remaining
+  Found and fixed card-graphics `fade_frames=1` duplicate keyframes
+  (`component_support.fade_opacity_keys`, four builders, regression in
+  `tests/test_catalog_graphics.py`); `dialogue.alternate_take/earlier-audio`
+  still requires source handle on the `single_take` example (`source_in before
+  zero`) and is recorded as a deterministic prerequisite failure. Remaining
   external: human votes/timings, real footage, third-party tutorial collection
   (WebSearch unavailable, pages returned CAPTCHA/403/TOC only; Apple guide
   pages recorded honestly).

@@ -1116,3 +1116,22 @@ def test_empty_text_fallbacks_update_cleanup_and_timing_validation(tmp_path):
                 "fade_frames": 5,
             },
         )
+    single_fade = _apply(
+        opening_data,
+        opening_project,
+        tmp_path,
+        params={
+            "title": "One frame fade",
+            "subtitle": "",
+            "kicker": "",
+            "start_frame": 0,
+            "duration_frames": 24,
+            "fade_frames": 1,
+        },
+    )
+    single_clip = _track(single_fade.project.sequence("main"), "Graphics").clips[0]
+    single_keys = _keys(single_clip.picture, "opacity")
+    assert [key.frame for key in single_keys] == [0, 1, 22, 23]
+    assert [key.value for key in single_keys] == [0.0, 1.0, 1.0, 0.0]
+    assert single_clip.picture.at("opacity", 0, 0.0) == 0.0
+    assert single_clip.picture.at("opacity", 23, 0.0) == 0.0

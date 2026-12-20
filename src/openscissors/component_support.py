@@ -25,7 +25,7 @@ from .edit import (
     Remove,
     UpdateAsset,
 )
-from .effects import CardText, Transition
+from .effects import CardText, Key, Transition
 from .layers import rasterize
 from .model import Asset, Clip, OwnedField, Track
 from .timing import FrameRange
@@ -38,6 +38,35 @@ def sanitize_id(text: str, fallback: str = "item") -> str:
         value = f"{fallback}-{value}" if value else fallback
     return value
 
+
+
+def fade_opacity_keys(length: int, fade: int) -> list[Key]:
+    """Build distinct opacity fade-in/hold/fade-out keys for card graphics."""
+    if fade <= 0:
+        return []
+    last = length - 1
+    if fade == 1:
+        keys = [
+            Key(channel="opacity", frame=0, value=0.0, ease="out"),
+            Key(
+                channel="opacity",
+                frame=1,
+                value=1.0,
+                ease="linear" if last - 1 > 1 else "in",
+            ),
+        ]
+        if last - 1 > 1:
+            keys.append(
+                Key(channel="opacity", frame=last - 1, value=1.0, ease="in")
+            )
+        keys.append(Key(channel="opacity", frame=last, value=0.0, ease="linear"))
+        return keys
+    return [
+        Key(channel="opacity", frame=0, value=0.0, ease="out"),
+        Key(channel="opacity", frame=fade, value=1.0, ease="linear"),
+        Key(channel="opacity", frame=length - fade, value=1.0, ease="in"),
+        Key(channel="opacity", frame=last, value=0.0, ease="linear"),
+    ]
 
 def parse_seconds(value, label: str) -> Fraction:
     if isinstance(value, Fraction):
