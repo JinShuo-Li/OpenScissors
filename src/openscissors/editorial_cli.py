@@ -61,14 +61,18 @@ def _parse_aspects(values):
     for value in values:
         if ":" not in value:
             raise ValueError(f"Aspect must be NAME:WxH, got {value!r}")
-        name, size = value.split(":", 1)
-        if "x" not in size.lower():
+        # Split on the last colon so ratio-style names like 16:9:640x360 work.
+        name, size = value.rsplit(":", 1)
+        if not name or "x" not in size.lower():
             raise ValueError(f"Aspect must be NAME:WxH, got {value!r}")
         width, height = size.lower().split("x", 1)
         try:
-            aspects.append({"name": name, "width": int(width), "height": int(height)})
+            parsed_width, parsed_height = int(width), int(height)
         except ValueError:
             raise ValueError(f"Aspect must be NAME:WxH, got {value!r}") from None
+        if parsed_width < 1 or parsed_height < 1:
+            raise ValueError(f"Aspect must be NAME:WxH, got {value!r}")
+        aspects.append({"name": name, "width": parsed_width, "height": parsed_height})
     return aspects
 
 

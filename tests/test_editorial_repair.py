@@ -195,6 +195,11 @@ def test_repair_plan_geometry_handles_and_before_after_loop(tmp_path):
     store = Store(tmp_path / "project.osc.json")
     before = store.create(project)
     region = (0.25, 0.3, 0.2, 0.2)
+    coerced = RepairRequest(
+        track="V1", clip_id="base", region=list(region), span=[12, 36]
+    )
+    assert coerced.region == region
+    assert coerced.span == FrameRange(start=12, end=36)
     request = RepairRequest(
         track="V1",
         clip_id="base",

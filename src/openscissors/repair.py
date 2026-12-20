@@ -130,6 +130,13 @@ class RepairRequest(Record):
             return normalize_region(value)
         return value
 
+    @field_validator("span", mode="before")
+    @classmethod
+    def coerce_span(cls, value):
+        if isinstance(value, (list, tuple)) and len(value) == 2:
+            return {"start": value[0], "end": value[1]}
+        return value
+
     @model_validator(mode="after")
     def check_request(self):
         normalize_region(self.region, "region")

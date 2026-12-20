@@ -399,7 +399,7 @@ Targeted verification (run from the repository root):
   tests/test_editorial_typography.py
 ```
 
-Observed result: 10 passed in 7.31 s (moments ~0.4 s, repair ~3.5 s, typography
+Observed result: 10 passed in 7.07 s (moments ~0.4 s, repair ~3.5 s, typography
 ~1.3 s plus two CLI/MCP surface integration tests; times include deterministic
 media/font generation).
 
@@ -479,7 +479,62 @@ and MCP entry points. Every CLI command emits JSON; artifacts honor
 `--overwrite`. Request JSON (`RepairRequest` / `TypographyRequest`) can be read
 from a file or stdin; `RepairRequest.region` and `source_box` accept either the
 normalized `{x, y, width, height}` object or `[x, y, width, height]` tuple and
-are stored as tuples.
+are stored as tuples; `span` accepts `{"start": N, "end": M}` or `[N, M]`.
+
+### Request JSON examples
+
+Repair a baked label on a moving picture region with matching 8-frame fades:
+
+```json
+{
+  "track": "Picture",
+  "clip_id": "last-light",
+  "region": {"x": 0.55, "y": 0.28, "width": 0.36, "height": 0.195},
+  "span": {"start": 768, "end": 840},
+  "source_offset": "12/5",
+  "feather": 0.03,
+  "fade_in": 8,
+  "fade_out": 8,
+  "label": "Repair baked aerial label [768,840)"
+}
+```
+
+- `fade_in` and `fade_out` are integer **frame counts** (not seconds or
+  fractions) and are mutually exclusive with explicit `opacity` keys.
+- `source_offset` is rational seconds; `span` is a half-open timeline range.
+
+Replace closing-card lettering with a coverage-checked fallback chain:
+
+```json
+{
+  "action": "replace_text",
+  "target": {"clip": "title-closing", "line": 0},
+  "text": "OpenScissors · 水线",
+  "font_file": "fonts/editorial-latin.ttf",
+  "fallback_fonts": ["fonts/editorial-full.ttf"],
+  "require_coverage": true,
+  "label": "Revise closing title lettering"
+}
+```
+
+- Typography target selectors belong under `target` (a top-level `clip` field
+  is rejected as an unknown field).
+- Request/MCP typography preview use `fallback_fonts`; the read-only
+  `typography coverage` query CLI flag is `--fallback` and the MCP query option
+  is `fallbacks`.
+- `typography styles save` accepts a full `TitleStyle` object or a partial
+  object; omitted fields take `TitleStyle` defaults and the response reports
+  them in `defaults_filled` so a partial save is not silent. `--overwrite`
+  replaces an existing style name.
+- `typography preview --aspect` accepts colon-free names
+  (`--aspect 16x9:640x360`) and ratio-style names
+  (`--aspect 16:9:640x360`); the output filename replaces `:` with `x`.
+- For top-level `inspect`, put options before or after the positional
+  subcommand consistently: `openscissors inspect peek OUT.png --range 800 801
+  --overwrite` and `openscissors inspect --range 800 801 peek OUT.png` are
+  equivalent; `inspect sheet OUT.png --range 768 840 --overwrite` renders a
+  timestamped contact sheet. `peek` takes an output path, not a frame number
+  positional.
 
 ### CLI
 
@@ -561,3 +616,77 @@ Exactly six MCP tools remain; the editorial operations extend existing tools:
 exercise the CLI dispatch and stdio MCP surfaces alongside the Python APIs;
 `tests/test_cli.py` verifies command registration and dispatch for `moments`,
 `repair` and `typography`.
+
+## Fresh-agent discovery proof (2026-12-20)
+
+A fresh general-purpose agent was given the saved synthetic Waterline revision
+project (revision 0, 640×360, 30 fps, 960 frames) and a short brief: repair the
+baked aerial label on the `Picture` track for frames `[768, 840)`, replace only
+the closing brush artwork with `assets/closing-signature.svg`, replace only the
+closing title lettering with `OpenScissors · 水线` using the editorial fonts,
+save the reusable style `closing_signature`, preview the closing card at 16:9,
+9:16 and 1:1, and render a before/after loop. The agent was restricted to
+public CLI commands, documentation and bundled Skills; `source_lookups` is
+empty (it did not read `src/`, `tests/` or `examples/`).
+
+The full call/error/diff log is committed at
+[evidence/r3-discovery-proof.json](evidence/r3-discovery-proof.json) and the
+artifacts were produced outside the repository under
+`/tmp/osc-discovery-proof`:
+
+- Elapsed 1104 s (18m24s) across 45 CLI/skill calls, with 7 rejected
+  invocations, each corrected from returned validation messages. The errors
+  were interface-shape friction (argument ordering for `inspect peek`, list
+  `span`, float `fade_in`/`fade_out`, top-level `clip` selector, `fallbacks`
+  versus `fallback_fonts`, minimal style save defaults, colon in aspect names)
+  rather than editing or repair-logic failures.
+- Docs/Skills consulted: repository README, this document, `SKILLS.md`,
+  `REVISION.md`, CLI `--help`, and bundled `base`, `craft-typography` and
+  `revising-locked-cut` Skills.
+- Revision 1 (`repair`): `repair-last-light-9140503c` added to a `Picture-repair`
+  track on `aerial` for `[768, 840)` with clean source offset `12/5` s,
+  rectangle mask center `(0.73, 0.3775)` size `0.36 × 0.195`, feather `0.03`,
+  and opacity keys at timeline frames `768:0`, `776:1`, `832:1`, `839:0`
+  matching the baked label's measured fades.
+- Revision 2 (`replace_art`): only `Brush/brush-closing` changed asset from
+  `title-art` to the materialized `title-art-art-34332b`
+  (`typography-media/7575c4e7f2804b24.png`, fingerprint-matching); the SVG
+  master `assets/closing-signature.svg` was preserved by reference
+  (`copied: false`, `preserved: true`).
+- Revision 3 (`replace_text`): only `title-card-closing` line 0 changed to
+  `OpenScissors · 水线` with `fonts/editorial-full.ttf`. Coverage was checked
+  with fontTools: the Latin primary font misses `水`/`线` (84.62%) and the full
+  fallback covers 100% alone; style `closing_signature` matched the resulting
+  lettering. Multi-aspect previews (640×360, 360×640, 480×480) reported
+  `coverage_ok: true` and `overflow: false`.
+- Final show diff versus revision 0 contains only: revision, added
+  `title-art-art-34332b` asset + `typography-media` PNG, `title-card-closing`
+  line 0 text/font, added `Picture-repair` track/clip, and the closing brush
+  clip's asset reference. The opening title/art clips, target `last-light`
+  clip, `Picture` track, other assets and all audio/score tracks are unchanged.
+- Before/after loop: `artifacts/repair-before-after.png` (670×3090, 14 frames)
+  and `.gif` (650×210, 250 ms/frame), reporting changed frames through the
+  fade and the expected identical frames at zero-opacity endpoints (`768`,
+  `839`).
+
+Integrator verification exported revision 0 and the final revision 3 both
+through the public full-timeline `render` CLI:
+
+- Pre-encode frames at `0, 30, 95, 767, 768, 839, 840, 863, 864` are byte-identical
+  between rev 0 and rev 3; only frames inside `[768, 840)` (repair, e.g. 800)
+  and `[864, 960)` (closing art/title, e.g. 900) differ. At frame 800 the
+  repaired label region's dark pixels drop from 341 to 0.
+- Decoded audio PCM is byte-identical (`6,144,000` bytes, same SHA-256).
+- Decoded H.264 frames at 0–500 are exact matches; frames adjacent to changed
+  windows (767, 840, 863) differ slightly (mean < 1/255, max 85) from lossy
+  inter-frame prediction because they share a GOP with the changed windows,
+  which is reported honestly rather than claimed as bit-exact delivery.
+
+Friction found during discovery was turned into small operations before this
+record was finalized: `RepairRequest.span` now coerces a two-element list,
+`typography preview --aspect` accepts ratio-style colon names, `save_title_style`
+reports `defaults_filled`, and the request examples/conventions above were
+added to this document. The synthetic fixture fonts intentionally map glyphs to
+uniform boxes, so preview glyphs look like blocks even though cmap coverage is
+real. Real Waterline media remains external by fingerprint; this proof is
+synthetic-fixture evidence with no human usability study.
