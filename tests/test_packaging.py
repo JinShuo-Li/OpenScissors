@@ -305,13 +305,15 @@ def test_release_directory_layout_metadata_and_checksums(release):
         assert _sha256(tree[relative][0]) == digest
 
     launcher = bundle / packaging.LAUNCHER_POSIX_NAME
-    assert stat.S_IMODE(launcher.stat().st_mode) == 0o755
+    if os.name == "posix":
+        assert stat.S_IMODE(launcher.stat().st_mode) == 0o755
     launcher_text = launcher.read_text(encoding="utf8")
     assert launcher_text.startswith("#!/bin/sh\n")
     assert "OPENSCISSORS_PYTHON" in launcher_text
     assert 'exec "$PYTHON_BIN" -m openscissors "$@"' in launcher_text
     windows = bundle / packaging.LAUNCHER_WINDOWS_NAME
-    assert stat.S_IMODE(windows.stat().st_mode) == 0o644
+    if os.name == "posix":
+        assert stat.S_IMODE(windows.stat().st_mode) == 0o644
     windows_bytes = windows.read_bytes()
     assert b"\r\n" in windows_bytes
     windows_text = windows_bytes.decode("utf8")
@@ -352,9 +354,13 @@ def test_release_directory_layout_metadata_and_checksums(release):
     assert smoke["cli_schema"]["ok"] is True
     assert "$defs" in smoke["cli_schema"]["keys"]
     assert "items" in smoke["cli_schema"]["keys"]
-    assert smoke["launcher"]["attempted"] is True
-    assert smoke["launcher"]["ok"] is True
-    assert smoke["launcher"]["returncode"] == 0
+    if os.name == "posix":
+        assert smoke["launcher"]["attempted"] is True
+        assert smoke["launcher"]["ok"] is True
+        assert smoke["launcher"]["returncode"] == 0
+    else:
+        assert smoke["launcher"]["attempted"] is False
+        assert smoke["launcher"]["skipped_reason"] == "not running on POSIX"
     assert smoke["windows_launcher"]["present"] is True
     assert smoke["windows_launcher"]["content_ok"] is True
     assert not (bundle / "openscissors" / "__pycache__").exists()
@@ -377,7 +383,10 @@ def test_release_archives_are_deterministic_and_verified(release, tmp_path):
         assert report["checksums"]["ok"] is True
         assert report["completeness"]["ok"] is True
         assert report["smoke"]["ok"] is True
-        assert report["smoke"]["launcher"]["ok"] is True
+        if os.name == "posix":
+            assert report["smoke"]["launcher"]["ok"] is True
+        else:
+            assert report["smoke"]["launcher"]["attempted"] is False
         assert report["smoke"]["import"]["inside_bundle"] is True
 
     with zipfile.ZipFile(zip_path) as archive:
@@ -872,12 +881,13 @@ def test_verify_release_detects_directory_tampering(release, tmp_path):
     assert report["checksums"]["missing"] == ["openscissors/packaging.py"]
     packaging_py.write_bytes(packaging_bytes)
 
-    launcher = bundle / packaging.LAUNCHER_POSIX_NAME
-    os.chmod(launcher, 0o644)
-    report = packaging.verify_release(bundle, smoke=False)
-    assert report["ok"] is False
-    assert report["errors"] == ["POSIX launcher is not executable"]
-    os.chmod(launcher, 0o755)
+    if os.name == "posix":
+        launcher = bundle / packaging.LAUNCHER_POSIX_NAME
+        os.chmod(launcher, 0o644)
+        report = packaging.verify_release(bundle, smoke=False)
+        assert report["ok"] is False
+        assert report["errors"] == ["POSIX launcher is not executable"]
+        os.chmod(launcher, 0o755)
 
     report = packaging.verify_release(bundle, smoke=False, platform="windows-x86_64")
     assert report["ok"] is False
@@ -1141,6 +1151,7 @@ def test_verify_release_detects_wheel_tampering(release, tmp_path):
         packaging.verify_release(two_dist, smoke=False)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="exercises the POSIX launcher executable")
 def test_smoke_verify_launchers_and_failures(release, tmp_path):
     source = _artifact(release, "dir")
     good = tmp_path / "good-bundle"

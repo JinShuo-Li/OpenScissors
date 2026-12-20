@@ -1173,10 +1173,10 @@ def smoke_verify(
         )
         if not run_launcher:
             launcher_report["skipped_reason"] = "disabled"
-        elif os.name != "posix":
-            launcher_report["skipped_reason"] = "not running on POSIX"
         elif not launcher.is_file():
             launcher_report["skipped_reason"] = "POSIX launcher not present in this bundle"
+        elif os.name != "posix":
+            launcher_report["skipped_reason"] = "not running on POSIX"
         else:
             launcher_report["attempted"] = True
             if not os.access(launcher, os.X_OK):
@@ -1405,7 +1405,7 @@ def verify_release(
             checksum_report = _verify_checksums(root)
             if not checksum_report["ok"]:
                 errors.append("Bundle checksum verification failed")
-            if (root / LAUNCHER_POSIX_NAME).exists():
+            if os.name == "posix" and (root / LAUNCHER_POSIX_NAME).exists():
                 launcher_mode = (root / LAUNCHER_POSIX_NAME).stat().st_mode
                 if not launcher_mode & stat.S_IXUSR:
                     errors.append("POSIX launcher is not executable")
