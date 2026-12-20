@@ -16,7 +16,7 @@ import numpy as np
 from .animation import ease
 from .colors import rgba
 from .composite import layer, transition
-from .layers import raster_signature, rasterize
+from .layers import content_digest, raster_signature, rasterize
 from .model import Clip, Project, Sequence
 from .plan import region_reads
 from .timing import FrameRange
@@ -232,7 +232,8 @@ def region_spec(
         for c in group:
             asset = project.asset(c.asset)
             if lut := c.picture.grade.lut:
-                key.append((root / lut).stat().st_mtime_ns)
+                lut_path = root / lut
+                key.append(("lut", str(lut_path.resolve()), content_digest(lut_path)))
             if asset.kind != "media":
                 key.extend(
                     (
@@ -254,6 +255,7 @@ def region_spec(
                     stat.st_size,
                     stat.st_mtime_ns,
                     asset.info.rotation,
+                    ("content", content_digest(path)),
                 )
             )
     for gt in hits:
