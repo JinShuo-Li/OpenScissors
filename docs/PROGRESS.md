@@ -22,6 +22,15 @@ This log records what each working session completed and what comes next.
 - Remaining for R0: Windows/macOS CI execution evidence and real pinned
   Remotion browser execution (R5).
 
+### R1 complete (synthetic fixture)
+- Synthetic Waterline twin + five named revisions (`original`, `repair`
+  [768,840), `brush-title` [0,96)/[864,960), `audio-only`, `noop`), structural
+  invariants, benchmark with 20 warm samples p50/p95, reuse enabled vs disabled,
+  pre-encode frame window checks, decoded PCM checks and undo/redo evidence
+  (`50dd159`, `examples/revision_fixture.py`, `examples/benchmark_revision.py`,
+  `docs/REVISION.md`, 7 tests passing). Real Waterline film remains external and
+  fingerprinted. Warm-reuse numbers will be refreshed after R2 integration.
+
 ### R0–R8 work in progress
 - Parallel workstreams active for R1–R8 with disjoint ownership; each result is
   reviewed, tested and committed atomically to `main` as it lands.
