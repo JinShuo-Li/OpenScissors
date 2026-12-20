@@ -2150,6 +2150,32 @@ def _decode_audio(path: Path, sample_rate: int) -> Any:
     return np.frombuffer(data, dtype="<f4").astype("float64", copy=False)
 
 
+def _audio_lag(left: Any, right: Any, max_lag: int) -> int:
+    import numpy as np
+
+    count = min(len(left), len(right))
+    if count == 0 or max_lag <= 0:
+        return 0
+    left = left[:count]
+    right = right[:count]
+    size = 1 << (2 * count - 1).bit_length()
+    correlation = np.fft.irfft(
+        np.fft.rfft(left, size) * np.conj(np.fft.rfft(right, size)), size
+    )
+    scores = np.concatenate([correlation[size - max_lag :], correlation[: max_lag + 1]])
+    base = float(np.dot(left, right))
+    top_value = float(scores.max())
+    tolerance = 1e-9 * max(1.0, abs(top_value), abs(base))
+    if abs(base - top_value) <= tolerance or base > top_value:
+        return 0
+    candidates = scores >= top_value - tolerance
+    negative = np.flatnonzero(candidates[:max_lag])
+    if negative.size:
+        return int(negative[0]) - max_lag
+    positive = np.flatnonzero(candidates[max_lag + 1 :])
+    return int(positive[0]) + 1 if positive.size else 0
+
+
 def compare_renders(
     joined: Path | str,
     continuous: Path | str,
@@ -2283,19 +2309,7 @@ def compare_renders(
         else:
             correlation = 1.0 if energy_left <= 1e-12 and energy_right <= 1e-12 else 0.0
         max_lag = min(2048, max(1, count_min // 4))
-        lag_samples = 0
-        best = float(np.dot(left, right))
-        for lag in range(-max_lag, max_lag + 1):
-            if lag == 0:
-                continue
-            if lag > 0:
-                score = float(np.dot(left[lag:], right[:-lag] if lag else right))
-            else:
-                offset = -lag
-                score = float(np.dot(left[:-offset], right[offset:]))
-            if score > best:
-                best = score
-                lag_samples = lag
+        lag_samples = _audio_lag(left, right, max_lag)
         segments = []
         for index in range(4):
             a = (count_min * index) // 4
