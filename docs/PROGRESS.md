@@ -563,3 +563,47 @@ This log records what each working session completed and what comes next.
   tree clean.
 - No incomplete in-repository roadmap items remain; next work is external
   validation listed in the documented limitations.
+
+### Session 2026-12-20 — Default test suite runtime under 150 seconds
+
+- Kept all 678 tests and the same single opt-in skip; reduced the default full
+  suite from `193.36s` to `134.74s` (`135.38s` wall, 75 warnings), with
+  `pytest -q` run only once at the end. Development used targeted modules only.
+- Performance work (no behavior or coverage removed):
+  - `workers.compare_renders` audio lag search now uses FFT cross-correlation
+    with the same tolerance and tie-breaking; `tests/test_workers.py` dropped
+    from ~24s to `18 passed in 2.76s`.
+  - Packaging smoke checks run their three Python subprocesses concurrently,
+    disable bytecode/thread oversubscription in the isolated environment, and
+    use deflate level 6 while preserving deterministic archives;
+    `tests/test_packaging.py`: `26 passed in 14.47s` (was ~23.8s).
+  - Queue publication takes lock-free fast paths for fresh claims, skips
+    locking paired done artifacts, and runs orphan cleanup only when the
+    incoming queue is empty; `tests/test_queue_publication.py`:
+    `5 passed in 4.67s`.
+  - Bundled component registry scans are cached by directory while local
+    registries rescan; synthetic rushes generation runs independent FFmpeg
+    synthesis jobs concurrently and reads audio metrics through PyAV;
+    `tests/test_rushes.py`: `2 passed in 2.70s` (was ~8.6s).
+  - Raw frame/audio test decoding in `test_segment_reuse.py` and
+    `test_segmented.py` uses PyAV instead of spawning FFmpeg per assertion;
+    `tests/test_segment_reuse.py`: `7 passed in 7.90s` (was 11.35s).
+  - Workflow brief generation runs independent briefs concurrently;
+    `tests/test_workflow_examples.py`: `4 passed in 8.09s` (was ~9.3s).
+  - Render/segment/pipe wait loops poll at 5 ms bounds for prompt cancellation
+    without changing encoder graph or output.
+  - `openscissors` and `openscissors.scoring` package exports are lazy
+    (PEP 562), CLI command modules import per command, and CLI startup has
+    exact-shape fast paths for `schema` and `mcp`; MCP server tool dependencies
+    are lazy proxies and the instrument index builds on demand. `import
+    openscissors` dropped from ~112 ms to ~7 ms and server import from
+    ~576 ms to ~242 ms; MCP/schema subprocess tests remain green.
+- Verification: `ruff check src tests examples` clean; final full
+  `.venv/bin/python -m pytest -q`: `678 passed, 1 skipped, 75 warnings in
+  134.74s`. Targeted post-change suites (`test_packaging`,
+  `test_portable_release`, `test_handoff`, `test_scoring_workflow`,
+  `test_workflow_examples`, `test_branches`, `test_observations`,
+  `test_progress`, `test_skills_brands`, `test_compare`, `test_tune`,
+  `test_revision_fixture`, `test_editorial_repair`,
+  `test_editorial_typography`, `test_cli`, `test_server`,
+  `test_component_surfaces`, `test_mcp_motion_scoring`) all passed.
