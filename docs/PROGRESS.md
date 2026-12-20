@@ -3,6 +3,29 @@
 This log records what each working session completed and what comes next.
 `ROADMAP.md` remains the authoritative status tracker.
 
+## Session 2026-12-20 · R0–R8 implementation
+
+### R0 complete (Linux host)
+- Directory queue publication made atomic (fsynced temp + replace), with
+  exclusive claims, heartbeats, stale-claim recovery, idempotency-key dedupe,
+  safe cancellation and orphan cleanup (`3f865a3`,
+  `tests/test_queue_publication.py`: 100-job stress with concurrent readers,
+  interrupted producers and retries; 18 R0 targeted tests pass).
+- Remotion isolation split into capability diagnostics (`sandbox_diagnostics`)
+  and fail-closed enforcement (`strict` bubblewrap vs explicit `network`
+  unshare-net with honest host-visible policy); capability-aware sandbox
+  assertions plus restricted-host tests (`0c8d38e`).
+- Added `.github/workflows/ci.yml` (Linux/Windows matrix, markers, JUnit
+  reports), `examples/verify_install.py` (wheel build, fresh venv install, CLI,
+  packaged assets, MCP stdio, media diagnostics, short render; 16/16 checks,
+  byte-identical repeat output) and `docs/CI.md` (`1b03dc8`).
+- Remaining for R0: Windows/macOS CI execution evidence and real pinned
+  Remotion browser execution (R5).
+
+### R0–R8 work in progress
+- Parallel workstreams active for R1–R8 with disjoint ownership; each result is
+  reviewed, tested and committed atomically to `main` as it lands.
+
 ## Session 2026-12-20 · Revision roadmap
 
 - Preserved [A–G](ROADMAP-v1.md) as a historical snapshot. Use the

@@ -23,7 +23,7 @@ All entries below are **open** at this baseline. Change a row to active, blocked
 
 | ID | Deliverable | Start condition | Status |
 | --- | --- | --- | --- |
-| R0 | Reproducible installation and failure triage | Now | Open |
+| R0 | Reproducible installation and failure triage | Now | Done (Linux host; Windows CI configured, not executed): queue atomicity/claims/recovery ([3f865a3](https://github.com/JinShuo-Li/OpenScissors/commit/3f865a3f4457ea9d8ba451942c21acd50b510cf6582efb776e9d0ebecc68271f), `tests/test_queue_publication.py`, 100-job stress), sandbox capability/enforcement split ([0c8d38e](https://github.com/JinShuo-Li/OpenScissors/commit/0c8d38e2d5af21aebbab6fbf79751ccc1d6fadb6e27a25fa20d2121019e51a22), `tests/test_remotion_isolation.py`), clean install 16/16 ([1b03dc8](https://github.com/JinShuo-Li/OpenScissors/commit/1b03dc8ac900955ac3720bcb4f2ac18f8925b3ac2df6632f1ada9cc1c27cf37a), `examples/verify_install.py`, [CI.md](CI.md), `.github/workflows/ci.yml`). |
 | R1 | Revision fixtures and cost baseline | Now | Open |
 | R2 | Incremental preview and safe delivery reuse | Prototype now, measure against R1 | Open |
 | R3 | Agent editing, repair and type tools | Now, use R1 for acceptance | Open |
