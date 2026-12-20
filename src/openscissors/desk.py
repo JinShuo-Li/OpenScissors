@@ -24,6 +24,7 @@ from uuid import uuid4
 
 import numpy as np
 from filelock import FileLock
+from filelock import Timeout as FileLockTimeout
 from PIL import Image
 
 from . import edit, inspection
@@ -57,6 +58,9 @@ DESK_CANDIDATES_FORMAT = "openscissors.desk.candidates/1"
 DESK_HANDOFF_FORMAT = "openscissors.desk.handoff/1"
 DESK_HANDOFFS_FORMAT = "openscissors.desk.handoffs/1"
 DESK_COORDINATES_FORMAT = "openscissors.desk.coordinates/1"
+DESK_SCENES_FORMAT = "openscissors.desk.scenes/1"
+DESK_CONTROLS_FORMAT = "openscissors.desk.controls/1"
+DESK_CONTROLS_PATCH_FORMAT = "openscissors.desk.controls.patch/1"
 
 DESK_CSP = (
     "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -927,6 +931,9 @@ class DeskSession(LiveSession):
                 "candidates": True,
                 "candidate_wipe": True,
                 "handoff": True,
+                "scenes": True,
+                "controls": True,
+                "scene_controls": True,
                 "sse": True,
                 "hot_reload": True,
                 "collaboration": self.collab_broker is not None,
@@ -945,6 +952,8 @@ class DeskSession(LiveSession):
                 "candidate": "/api/desk/candidates/{id}",
                 "candidate_media": "/api/desk/candidates/{id}/media",
                 "handoff": "/api/desk/handoff",
+                "scenes": "/api/desk/scenes",
+                "controls": "/api/desk/controls",
                 "events": "/api/events",
                 "index": "/api/index",
                 "manifest": "/api/manifest",
@@ -975,6 +984,271 @@ class DeskSession(LiveSession):
                 "annotations": "local-unless-shared",
                 "external_assets": False,
             },
+        }
+
+    # -- native scene inspection and validated patching --------------------
+
+    def _scene_path(self, scene) -> Path:
+        if not isinstance(scene, str) or not scene:
+            raise LiveError(
+                400,
+                "invalid_scene",
+                "scene must be a non-empty project-relative path",
+            )
+        if "\x00" in scene or "\\" in scene:
+            raise LiveError(
+                400,
+                "invalid_scene",
+                "scene must be a project-relative POSIX path",
+            )
+        raw = Path(scene)
+        if raw.is_absolute() or any(part == ".." for part in raw.parts):
+            raise LiveError(
+                403,
+                "path_escape",
+                "Scene path must stay inside the project root",
+            )
+        resolved = (self.root / raw).resolve()
+        if resolved == self.root or not resolved.is_relative_to(self.root):
+            raise LiveError(
+                403,
+                "path_escape",
+                "Scene path must stay inside the project root",
+            )
+        if not resolved.is_file():
+            raise LiveError(404, "scene_not_found", f"Scene not found: {scene}")
+        return resolved
+
+    def desk_scenes(self) -> dict:
+        from .scene.schema import SceneRegistry
+
+        self.refresh()
+        _, revision, digest = self._snapshot()
+        registry = SceneRegistry([self.root])
+        rows = []
+        for summary in registry.scan():
+            item = summary.model_dump(mode="json")
+            item["path"] = Path(item["path"]).as_posix()
+            rows.append(item)
+        folders: dict[str, list[str]] = {}
+        for item in rows:
+            if item.get("error") is None:
+                folders.setdefault(item.get("folder", ""), []).append(item["id"])
+        return {
+            "ok": True,
+            "format": DESK_SCENES_FORMAT,
+            "protocol": DESK_PROTOCOL,
+            "revision": revision,
+            "digest": digest,
+            "count": len(rows),
+            "scenes": rows,
+            "folders": {
+                folder: sorted(ids) for folder, ids in sorted(folders.items())
+            },
+            "event_seq": self.hub.last_seq,
+        }
+
+    def desk_controls(self, scene) -> dict:
+        from .scene.patch import native_controls
+        from .scene.schema import canonical_scene_json, load_scene
+
+        if not isinstance(scene, str) or not scene:
+            raise LiveError(
+                400, "invalid_query", "Query parameter scene is required"
+            )
+        path = self._scene_path(scene)
+        self.refresh()
+        _, revision, digest = self._snapshot()
+        try:
+            loaded = load_scene(path)
+        except (ValueError, OSError) as exc:
+            raise LiveError(
+                400, "invalid_scene", f"Invalid scene in {scene}: {exc}"
+            ) from exc
+        canonical = canonical_scene_json(loaded)
+        scene_digest = hashlib.sha256(canonical.encode("utf8")).hexdigest()
+        relative = path.relative_to(self.root).as_posix()
+        return {
+            "ok": True,
+            "format": DESK_CONTROLS_FORMAT,
+            "protocol": DESK_PROTOCOL,
+            "revision": revision,
+            "digest": digest,
+            "scene": relative,
+            "scene_path": relative,
+            "scene_digest": scene_digest,
+            "controls": native_controls(loaded),
+            "document": json.loads(canonical),
+            "event_seq": self.hub.last_seq,
+        }
+
+    def patch_scene_controls(self, body: dict) -> dict:
+        from .scene.patch import native_controls, patch_scene_many
+        from .scene.schema import canonical_scene_json, dump_scene, load_scene
+
+        if not isinstance(body, dict):
+            raise LiveError(
+                400, "invalid_request", "request must be a JSON object"
+            )
+        allowed = {
+            "scene",
+            "patches",
+            "dry_run",
+            "expected_revision",
+            "expected_scene_digest",
+            "expected_digest",
+        }
+        unknown = sorted(set(body) - allowed)
+        if unknown:
+            raise LiveError(
+                400,
+                "invalid_request",
+                "Unknown request field(s): " + ", ".join(unknown),
+            )
+        scene_value = body.get("scene")
+        if not isinstance(scene_value, str) or not scene_value:
+            raise LiveError(
+                400,
+                "invalid_scene",
+                "scene must be a non-empty project-relative path",
+            )
+        path = self._scene_path(scene_value)
+        patches = body.get("patches")
+        if not isinstance(patches, dict) or not patches:
+            raise LiveError(
+                400, "invalid_request", "patches must be a non-empty JSON object"
+            )
+        for key in patches:
+            if not isinstance(key, str) or not key:
+                raise LiveError(
+                    400,
+                    "invalid_request",
+                    "Patch paths must be non-empty strings",
+                )
+        try:
+            json.dumps(patches, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise LiveError(
+                400,
+                "invalid_value",
+                "Patches must contain finite JSON values",
+            ) from exc
+        dry_run = body.get("dry_run", False)
+        if not isinstance(dry_run, bool):
+            raise LiveError(400, "invalid_request", "dry_run must be a boolean")
+        expected_revision = body.get("expected_revision")
+        if expected_revision is not None and (
+            isinstance(expected_revision, bool)
+            or not isinstance(expected_revision, int)
+        ):
+            raise LiveError(
+                400, "invalid_request", "expected_revision must be an integer"
+            )
+        expected_scene_digest = body.get("expected_scene_digest")
+        expected_digest_alias = body.get("expected_digest")
+        if (
+            expected_scene_digest is not None
+            and expected_digest_alias is not None
+            and expected_scene_digest != expected_digest_alias
+        ):
+            raise LiveError(
+                400,
+                "invalid_request",
+                "expected_scene_digest and expected_digest must agree",
+            )
+        expected_digest = (
+            expected_scene_digest
+            if expected_scene_digest is not None
+            else expected_digest_alias
+        )
+        if expected_digest is not None and (
+            not isinstance(expected_digest, str) or not expected_digest
+        ):
+            raise LiveError(
+                400,
+                "invalid_request",
+                "expected_scene_digest must be a non-empty string",
+            )
+        self.refresh()
+        _, revision, project_digest = self._snapshot()
+        if expected_revision is not None and expected_revision != revision:
+            raise LiveError(
+                409,
+                "revision_conflict",
+                f"Expected revision {expected_revision}, current revision is {revision}",
+                details={
+                    "expected_revision": expected_revision,
+                    "current_revision": revision,
+                    "reason": "expected_revision_mismatch",
+                },
+            )
+        try:
+            with FileLock(str(path) + ".lock", timeout=10):
+                try:
+                    loaded = load_scene(path)
+                except (ValueError, OSError) as exc:
+                    raise LiveError(
+                        400,
+                        "invalid_scene",
+                        f"Invalid scene in {scene_value}: {exc}",
+                    ) from exc
+                canonical_before = canonical_scene_json(loaded)
+                current_scene_digest = hashlib.sha256(
+                    canonical_before.encode("utf8")
+                ).hexdigest()
+                if expected_digest is not None and expected_digest != current_scene_digest:
+                    raise LiveError(
+                        409,
+                        "scene_conflict",
+                        "Scene digest does not match the current scene",
+                        details={
+                            "expected_scene_digest": expected_digest,
+                            "current_scene_digest": current_scene_digest,
+                            "reason": "expected_scene_digest_mismatch",
+                        },
+                    )
+                try:
+                    patched = patch_scene_many(loaded, patches)
+                except ValueError as exc:
+                    raise LiveError(400, "invalid_patch", str(exc)) from exc
+                changed = patched != loaded
+                canonical_after = canonical_scene_json(patched)
+                scene_digest = hashlib.sha256(
+                    canonical_after.encode("utf8")
+                ).hexdigest()
+                written = changed and not dry_run
+                if written:
+                    try:
+                        dump_scene(patched, path)
+                    except OSError as exc:
+                        raise LiveError(
+                            500,
+                            "storage_error",
+                            f"Could not write scene: {exc}",
+                        ) from exc
+        except FileLockTimeout as exc:
+            raise LiveError(
+                409, "scene_locked", "Scene file is locked by another writer"
+            ) from exc
+        relative = path.relative_to(self.root).as_posix()
+        return {
+            "ok": True,
+            "format": DESK_CONTROLS_PATCH_FORMAT,
+            "protocol": DESK_PROTOCOL,
+            "revision": revision,
+            "digest": project_digest,
+            "scene": relative,
+            "scene_path": relative,
+            "changed": changed,
+            "dry_run": dry_run,
+            "written": written,
+            "patches": _copy(patches),
+            "paths": list(patches),
+            "current_scene_digest": current_scene_digest,
+            "scene_digest": scene_digest,
+            "controls": native_controls(patched),
+            "document": json.loads(canonical_after),
+            "event_seq": self.hub.last_seq,
         }
 
     def _clip_summary(self, project, seq, track, clip) -> dict:
@@ -4134,6 +4408,7 @@ _DESK_GET_ONLY = {
     "/api/desk/waveform",
     "/api/desk/filmstrip",
     "/api/desk/filmstrip.png",
+    "/api/desk/scenes",
 }
 
 
@@ -4176,6 +4451,20 @@ class _DeskHandler(_LiveHandler):
         if path == "/api/desk/state":
             _require_query(query, set())
             self._send_json(200, session.desk_state(), head=head)
+            return
+        if path == "/api/desk/scenes":
+            _require_query(query, set())
+            self._send_json(200, session.desk_scenes(), head=head)
+            return
+        if path == "/api/desk/controls":
+            _require_query(query, {"scene"})
+            if "scene" not in query:
+                raise LiveError(
+                    400, "invalid_query", "Query parameter scene is required"
+                )
+            self._send_json(
+                200, session.desk_controls(query.get("scene")), head=head
+            )
             return
         if path == "/api/desk/timeline":
             _require_query(query, {"sequence"})
@@ -4374,6 +4663,11 @@ class _DeskHandler(_LiveHandler):
                 _require_query(query, set())
                 body = self._read_json_body()
                 self._send_json(200, session.create_handoff(body))
+                return
+            if path == "/api/desk/controls":
+                _require_query(query, set())
+                body = self._read_json_body()
+                self._send_json(200, session.patch_scene_controls(body))
                 return
             if re.fullmatch(r"/api/desk/handoff/[^/]+", path):
                 raise LiveError(

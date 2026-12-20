@@ -28,10 +28,11 @@ All implementation files live below `src/openscissors/scene/`:
 | `render.py` | Still/frames/overlay/audio/video rendering, preview cache, cancellation and progress |
 | `deploy.py` | Chunk jobs, local/HTTP queue adapters, retries, joining/muxing and deterministic bundles |
 | `studio.py` | Scene browser, inspector, timeline, hot reload, thumbnails, embed HTML and Python player |
-| `patch.py` | Layer path discovery, structural inspection and validated property patching |
+| `patch.py` | Layer path discovery, structural inspection, native control inventory and validated property patching |
 | `media.py` | Scene media helpers (probe/frame/audio access with errors) |
 | `sdk/scene.ts` | TypeScript authoring SDK with parity to the Python builders |
 | `sdk/fixture.ts`, `sdk/emit-fixture.ts` | Deterministic parity fixtures used by the authoring parity test |
+| `sdk/workflow-fixture.ts`, `sdk/emit-workflow-fixture.ts` | Title, chapter card, lower third and nested composition workflow fixtures mirrored in Python |
 | `sdk/player.js` | Dependency-free ES2020 player core and DOM wrapper |
 | `remotion.py`, `remotion_translate.py`, `sdk/remotion_worker.mjs` | Compatibility layer documented in `REMOTION_COVERAGE.md` |
 
@@ -41,11 +42,14 @@ assets in release completeness checks and smoke imports. The Python scene
 engine is pure Python and runs without Node; the TypeScript SDK, JS player
 harness and Remotion inventory ship as package data.
 
-**CLI, MCP and scoring integration.** `openscissors motion scene ...` and the
+**CLI, MCP and desk integration.** `openscissors motion scene ...` and the
 legacy `motion init/list/bake` commands are unchanged. The six-tool MCP server
-exposes scenes through `discover`, `query(kind=scenes)`, `edit(action=scene_patch)`,
-`inspect(diagnostic=scene)` and `render(kind=scene)`, with project-root path
-validation and optional frame diagnostics that never write media.
+exposes scenes through `discover`, `query(kind=scenes)` (including
+`options.action="controls"` for native control inventories),
+`edit(action=scene_patch)`, `inspect(diagnostic=scene)` and
+`render(kind=scene)`, with project-root path validation and optional frame
+diagnostics that never write media. The loopback review desk serves local scene
+controls and validated patch writes (see below and [DESK.md](DESK.md)).
 
 ## Schema and determinism
 
@@ -129,8 +133,18 @@ than requiring sequential playback.
   spring parameters. Seeded noise is deterministic value noise; random values use
   frame buckets so evaluation remains random-access. Seeds are mixed with scene
   and layer identity via deterministic hashing.
-- Transforms apply normalized position (`x`, `y`), scale, rotation and opacity;
-  masks support ellipse/rectangle geometry, feather and inversion; blending
+- Transforms apply normalized position (`x`, `y`), scale, rotation, opacity and
+  normalized pivot anchors (`anchor_x`, `anchor_y`, default `0.5`, clamped to
+  `[0, 1]`). The anchor is the point placed at `(x, y)`: rotation and scale
+  pivot around it. With `dx = 0.5 - anchor_x`, `dy = 0.5 - anchor_y` and
+  `s = scale`, `θ = rotation`, the compiled picture centre is
+  `picture_x = x + s(cosθ dx + sinθ dy)` and
+  `picture_y = y + s(-sinθ dx + cosθ dy)`. With the default anchor this
+  preserves legacy placement; with a custom anchor, translation keeps the
+  anchor at `(x, y)`. `compile_scene()` keeps these transforms as native
+  `Picture` keys and accounts for non-centred anchor rotation/scale when
+  computing dynamic picture placement.
+- Masks support ellipse/rectangle geometry, feather and inversion; blending
   supports `normal`, `screen`, `multiply` and `add`.
 - Gradients are linear or radial with ordered stops; fills accept literal
   colors, color tracks or gradients. Paths render SVG path data inside a
@@ -181,13 +195,73 @@ than requiring sequential playback.
 ## Python and TypeScript authoring plus player
 
 `openscissors.scene.builders` provides validated builders for every layer type,
-transforms, masks, gradients, tracks, easing (including bezier and spring
-helpers), props/specs, metadata, assets and scenes. The TypeScript SDK in
+transforms (including `anchor_x`/`anchor_y`), masks, gradients, tracks, easing
+(including bezier and spring helpers), props/specs, metadata, assets and scenes.
+The TypeScript SDK in
 `src/openscissors/scene/sdk/scene.ts` mirrors the same record shapes, naming,
 numeric normalization, rational formatting, color normalization and canonical
-JSON. `sdk/fixture.ts`/`emit-fixture.ts` and the parity test execute the
-TypeScript SDK with Node and assert that Python and TS canonical records are
-identical for a multi-layer fixture.
+JSON. `sdk/fixture.ts`/`emit-fixture.ts`, `sdk/workflow-fixture.ts`/
+`emit-workflow-fixture.ts` and the parity tests execute the TypeScript SDK with
+Node and assert that Python and TS canonical records are identical for both the
+multi-layer authoring fixture and the title/chapter-card/lower-third/nested
+composition workflow fixtures. The workflow fixtures are also saved, reopened
+offline without Node and translated from equivalent TSX with exact native
+pixel equality (see Verification).
+
+## Native controls for review desks and agents
+
+`openscissors.scene.patch.native_controls(scene)` returns a deterministic,
+JSON-serializable control inventory (`schema_version: 1`) built from the
+canonical scene document without executing code:
+
+- `layers` (flat pre-order) and `hierarchy` (nested tree with `children`
+  nodes), plus `layer_paths` and per-layer timing (`from_frame`,
+  `duration_in_frames`, `trim_start`, `end_frame`) and `editable_paths` for
+  enabled/timing fields.
+- `anchors`, `paths`, `masks`, `easing_curves`, `props`, `reusable_props`,
+  `assets`, `canvas`, `metadata` and `scene` summary.
+- Every control reports JSON paths accepted by `patch_scene()`. Easing curves
+  cover transform, colour, path trim, mask and series-transition channels and
+  include `value_editable_path`/`ease_editable_path` for each keyframe; masks
+  and path geometry expose shape/stroke/trim controls with editable paths;
+  transform channel summaries and anchor entries include anchor paths; reusable
+  props cover root `props.<name>.default` and nested scene prop assignments.
+- `props` entries include `editable_path` (`props.<name>`) and
+  `default_editable_path` (`props.<name>.default`), and root
+  `reusable_props[0].editable_paths` maps prop names to the patchable default
+  path.
+
+### CLI, MCP and review desk surfaces
+
+- CLI: `openscissors motion scene controls SCENE` loads the scene with the same
+  validation and path handling as `motion scene show`, prints the
+  `native_controls(scene)` inventory plus the resolved scene `path` and
+  canonical SHA-256 `digest`, and never executes project code.
+  `motion scene patch SCENE --set PATH=JSON` applies the reported editable
+  paths.
+- MCP (the same six tools): `query(kind="scenes", options={"action":
+  "controls", "scene": "<path or id>", "props": {...}, "directory": "."})`
+  resolves the project-local scene under the project root, validates optional
+  props overrides consistently with `show`/`metadata`, and returns `controls`
+  (the `schema_version: 1` inventory), `scene`/`scene_path`, `scene_digest`,
+  `effective_metadata` and `resolved_props`; invalid props or escaping paths
+  fail as tool errors. `edit(action="scene_patch", scene=..., patches={...},
+  dry_run=..., expected_revision=...)` validates and atomically writes scene
+  patches.
+- Review desk (`desk.py` / `desk.html`, loopback only): `GET /api/desk/scenes`
+  lists project-local scenes through `SceneRegistry` under the desk root;
+  `GET /api/desk/controls?scene=...` returns `native_controls` with
+  format/protocol, scene path, canonical `scene_digest`, active project
+  revision/digest and the scene document; `POST /api/desk/controls` accepts a
+  project-relative scene path and `patches` assignments (plus optional
+  `dry_run`, `expected_revision`, `expected_scene_digest`/`expected_digest`),
+  validates with `load_scene` + `patch_scene_many`, rejects traversal/absolute
+  paths, non-finite values, unknown paths and stale revision/digest, and writes
+  atomically under a file lock inside the project root. The desk Controls tab
+  lists local scenes, shows layer hierarchy, anchors, paths, masks, easing
+  curves and reusable props, and edits a selected control's JSON value through
+  the same API with validation/conflict feedback. See [DESK.md](DESK.md) for
+  endpoint details and verification.
 
 `studio.py` exposes `ScenePlayer` in Python and ships `sdk/player.js`, a
 dependency-free runtime with a core controller and DOM wrapper. The JS player
@@ -286,6 +360,7 @@ New native scene subcommands (all output JSON through the shared CLI):
 ```
 openscissors motion scene list [ROOTS...]
 openscissors motion scene show SCENE
+openscissors motion scene controls SCENE
 openscissors motion scene validate SCENE
 openscissors motion scene migrate SCENE [--output PATH]
 openscissors motion scene patch SCENE --set PATH=JSON [--output PATH]
@@ -327,15 +402,65 @@ player harness):
 - `test_deploy_chunk_join_equals_continuous_and_retries_directory_queue`
 - `test_http_cloud_queue_adapter_and_bundle`
 
+`tests/test_motion_parity.py` adds 8 fast deterministic tests: Python/TS
+canonical equality for the four workflow fixtures (`node
+sdk/emit-workflow-fixture.ts`), canonical round-trips, offline reopening with
+Node/subprocess entry points denied, passive translation that never executes
+project code, `native_controls` hierarchy/anchors/paths/masks/curves/props plus
+patch round-trips for root and nested scenes, and the CLI `motion scene
+controls` argument parsing, inventory/path/digest output and failure path.
+`tests/test_mcp_motion_scoring.py` additionally exercises the MCP
+`query(kind="scenes", action="controls")` inventory, scene path/digest metadata,
+props resolution and escaping-path rejection while keeping the six-tool surface
+unchanged. `tests/test_review_desk.py` covers the desk scene listing, controls
+GET, dry-run and applied patches, traversal/unknown-path/non-finite/stale
+rejection and Controls-tab HTML/JS wiring; details are in
+[DESK.md](DESK.md).
+
+`tests/test_motion_workflows.py` adds 7 deterministic tests (about 4s) covering
+the title, chapter-card, lower-third and nested composition workflows:
+
+- out-of-order seeks, frame origins, half-open spans, spring values and
+  overshoot, composite pivot math, alpha edges and mask feathering;
+- sequence offsets, trim starts, nested clock alignment (30fps outer / 24fps
+  inner), nested prop overrides and frame boundaries;
+- anchor slide clamping, CJK typography with a real Noto Sans SC font when
+  available (test skips when no CJK font exists), missing-font errors and
+  translated CJK TSX pixel parity;
+- asset errors (missing/corrupt), cancellation during evaluation and render
+  (no partial outputs), and render-still equality with evaluator RGBA;
+- audio sample sync across frame origin, source start and trim, including
+  compiled source offsets and rendered PCM peak position;
+- TSX translation pixel parity against a native scene for frames spanning
+  entry, trim, sequence and exit;
+- translation boundaries/rejections: dynamic child expressions, unsupported
+  tags, group opacity fallback, overdamped springs, media trim fields and
+  looping/playback-rate rejections.
+
 Run:
 
 ```
-.venv/bin/ruff check src/openscissors/motion.py src/openscissors/scene tests/test_motion_native.py tests/test_remotion_coverage.py
-.venv/bin/pytest -q tests/test_motion_native.py tests/test_remotion_coverage.py
+.venv/bin/ruff check src/openscissors/scene/anim.py src/openscissors/scene/builders.py \
+  src/openscissors/scene/compile.py src/openscissors/scene/patch.py \
+  src/openscissors/scene/remotion_translate.py src/openscissors/scene/schema.py \
+  tests/test_motion_parity.py tests/test_motion_workflows.py tests/test_remotion_runtime.py
+.venv/bin/python -m pytest -q tests/test_motion_native.py tests/test_remotion_coverage.py \
+  tests/test_motion_parity.py tests/test_motion_workflows.py tests/test_remotion_runtime.py
 ```
 
-The tests are synthetic fixtures and do not claim real-footage visual quality or
-performance parity with upstream Remotion. The native evaluator is a CPU software
+The targeted suite (including the new runtime stub and opt-in test module)
+measured 41 passed, 1 skipped in 11.67s on 2026-12-20; the skipped test is the
+opt-in real pinned Remotion runtime comparison documented in
+[REMOTION_COVERAGE.md](REMOTION_COVERAGE.md). The native-controls wiring (CLI
+`motion scene controls`, MCP scene query action `controls`, desk
+`/api/desk/scenes` and `/api/desk/controls`) was verified the same day with
+`.venv/bin/python -m pytest -q tests/test_motion_parity.py
+tests/test_review_desk.py tests/test_motion_workflows.py tests/test_cli.py
+tests/test_mcp_motion_scoring.py` (28 passed in 9.26s), `ruff check` on the
+changed Python files and tests (all checks passed), and `node --check` on the
+extracted `desk.html` script. Those automated native/workflow
+fixtures are synthetic and do not claim real-footage visual quality or
+CPU-vs-browser performance parity. The native evaluator is a CPU software
 compositor; leaf raster caching is content-based and bounded per evaluator, and
 typed schema validation intentionally rejects malformed/non-finite inputs rather
 than repairing them.

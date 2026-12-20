@@ -135,6 +135,8 @@ class Transform(Record):
     scale: NumberValue = 1.0
     rotation: NumberValue = 0.0
     opacity: NumberValue = 1.0
+    anchor_x: NumberValue = 0.5
+    anchor_y: NumberValue = 0.5
 
     @model_validator(mode="after")
     def check_literals(self) -> Self:
@@ -142,6 +144,10 @@ class Transform(Record):
             raise ValueError("Transform scale must be in (0, 64]")
         if isinstance(self.opacity, (int, float)) and not 0 <= self.opacity <= 1:
             raise ValueError("Transform opacity must be between 0 and 1")
+        for name in ("anchor_x", "anchor_y"):
+            value = getattr(self, name)
+            if isinstance(value, (int, float)) and not 0 <= value <= 1:
+                raise ValueError(f"Transform {name} must be between 0 and 1")
         return self
 
 

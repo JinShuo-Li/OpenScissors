@@ -1,6 +1,7 @@
 """Project-bound stdio bridge. No shell, script evaluation or network listener."""
 
 import copy
+import hashlib
 import json
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -476,7 +477,7 @@ def serve(store: Store):
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index, inspects one entry/coverage, or classifies audition candidates via options.action='auditions' and options.requested. Score action='edit_view' returns synchronized piano-roll/meter/tempo/notation/control lanes. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence. Handoff verifies or runs an offline preflight on a project-relative package via options action/target. Moments runs read-only source/timeline mapping, cut neighborhoods, region classification, selection and repair inspection via options.action. Typography lists editable objects, glyph coverage, SVG requirements, rasterizer status and saved styles via options.action."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects, reports metadata or returns native editable controls (action='controls') for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index, inspects one entry/coverage, or classifies audition candidates via options.action='auditions' and options.requested. Score action='edit_view' returns synchronized piano-roll/meter/tempo/notation/control lanes. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence. Handoff verifies or runs an offline preflight on a project-relative package via options action/target. Moments runs read-only source/timeline mapping, cut neighborhoods, region classification, selection and repair inspection via options.action. Typography lists editable objects, glyph coverage, SVG requirements, rasterizer status and saved styles via options.action."""
         project = store.load()
         opts = options or {}
         if kind == "moments":
@@ -824,7 +825,7 @@ def serve(store: Store):
                     "scenes": [item.model_dump(mode="json") for item in registry.scan()],
                     "folders": registry.folders(),
                 }
-            elif action in ("show", "inspect", "metadata"):
+            elif action in ("show", "inspect", "metadata", "controls"):
                 spec = opts.get("scene")
                 if not isinstance(spec, str) or not spec:
                     raise ValueError("Scene selection requires a scene path or id")
@@ -854,6 +855,18 @@ def serve(store: Store):
                         "value": scene_patch.inspect_scene(scene_obj, path_spec),
                         "effective_metadata": effective,
                     }
+                elif action == "controls":
+                    canonical = scene_schema.canonical_scene_json(scene_obj)
+                    data = {
+                        "scene": relative,
+                        "scene_path": relative,
+                        "scene_digest": hashlib.sha256(
+                            canonical.encode("utf8")
+                        ).hexdigest(),
+                        "controls": scene_patch.native_controls(scene_obj),
+                        "effective_metadata": effective,
+                        "resolved_props": resolved,
+                    }
                 else:
                     data = {
                         "scene": scene_patch.inspect_scene(scene_obj),
@@ -863,7 +876,7 @@ def serve(store: Store):
                     }
             else:
                 raise ValueError(
-                    "Scene query action must be list, folders, show, inspect or metadata"
+                    "Scene query action must be list, folders, show, inspect, metadata or controls"
                 )
         elif kind == "remotion":
             action = opts.get("action", "inventory")

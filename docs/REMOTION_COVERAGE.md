@@ -13,11 +13,14 @@ compatibility layer has four independent parts:
 4. A static TSX translator and a durable frozen-fallback lifecycle.
 
 No upstream Remotion package, binary, source file, media or browser runtime is
-bundled in this repository. No package was downloaded or installed while
-building or testing this slice. `pinned_release.network_verified` is `false` in
-the inventory; the 4.0.549 pin comes from the repository's local starter
-manifest and the documentation surfaces named in `ROADMAP.md`. Review Remotion's
-license terms before distributing a runtime or code.
+bundled in this repository, and the default test suite never downloads or
+installs packages. `pinned_release.network_verified` remains `false` in the
+inventory; the 4.0.549 pin comes from the repository's local starter manifest
+and the documentation surfaces named in `ROADMAP.md`. A separate, opt-in
+external validation (below) was executed against a temporary user-provided
+runtime outside the repository; its packages and browser are neither committed
+nor required by ordinary tests. Review Remotion's license terms before
+distributing a runtime or code.
 
 ## Inventory
 
@@ -201,17 +204,23 @@ Discovery result normalization accepts `durationInFrames`, adds
 rejects duplicate composition IDs or version mismatches.
 
 The optional worker script is supplied explicitly for local stubs/tests;
-otherwise `sdk/remotion_worker.mjs` is used. The built-in worker checks the
+otherwise `sdk/remotion_worker.mjs` is used. The built-in worker keeps stdout
+strictly for protocol JSON (third-party logs are redirected to stderr), checks
 protocol/request fields, validates the entry inside the project, requires the
 pinned runtime's CLI entry and loads `@remotion/bundler` and `@remotion/renderer`
-via `createRequire` from the runtime. It supports `probe`, `discover`
-(`bundle` + `getCompositions`) and `render` (`bundle` + `selectComposition` +
-`renderMedia`, mapping exclusive `frame_range` end to upstream's inclusive
-range and mapping `prores4444`/`prores`/`h264`/`h265` settings). It explicitly
-rejects `ffv1` and directs callers to the native chunk renderer. Because no
-upstream runtime is installed in this environment, the built-in worker's
-upstream calls are not exercised here; the protocol and driver are exercised
-with deterministic local stubs.
+via `createRequire` from the runtime. It locates Chrome Headless
+Shell/Chrome from `REMOTION_BROWSER_EXECUTABLE` or runtime/project `.remotion`
+directories, optionally prepends a runtime `browser-libs` directory to
+`LD_LIBRARY_PATH`, and stages a project without bundled `node_modules` into the
+writable work directory with a symlink to the runtime modules. It supports
+`probe`, `discover` (`bundle` + object-form `getCompositions`) and `render`
+(`bundle` + object-form `selectComposition` + `renderMedia`, mapping exclusive
+`frame_range` end to upstream's inclusive range and mapping
+`prores4444`/`prores`/`h264`/`h265` settings, using PNG frames for ProRes so
+transparent pixels keep alpha). It explicitly rejects `ffv1` and directs callers
+to the native chunk renderer. Default tests exercise the protocol and driver
+with deterministic local stubs; the opt-in external validation below exercises
+these upstream calls with a real pinned runtime.
 
 ### Isolation and output handling
 
@@ -253,8 +262,89 @@ temporary sibling of the destination and atomically installs it, refusing
 overwrite when requested. Tests cover ok, missing output, path escape,
 overwrite refusal, missing parent, invalid range/options, worker error, crash,
 timeout, cancellation, missing runtime, missing backend and protocol
-violations. CLI/worker tests use deterministic `*.mjs` stubs and a dummy browser
-file; no real browser was launched.
+violations. Default CLI/worker tests use deterministic `*.mjs` stubs and a dummy
+browser file; no real browser is launched by the fast suite.
+
+## Real pinned runtime validation (external, opt-in)
+
+`tests/test_remotion_runtime.py::test_real_pinned_remotion_runtime_fixture_evidence`
+runs only when `OPENSCISSORS_TEST_REMOTION_RUNTIME=1` (or true/yes) and
+`OPENSCISSORS_REMOTION_RUNTIME_DIR` points to a user-provided pinned runtime; it
+also honors `OPENSCISSORS_REMOTION_BROWSER`, `OPENSCISSORS_TEST_CJK_FONT` and
+`OPENSCISSORS_NODE`, and skips when Node, the browser, strict bubblewrap or a
+CJK font is unavailable. It never downloads or installs anything. The runtime
+used for this evidence was staged outside the repository at
+`/tmp/r5-remotion-runtime`:
+
+- Node.js v24.18.1; `remotion@4.0.549` and `@remotion/cli@4.0.549`;
+  `react`/`react-dom` 18.3.1.
+- Chrome Headless Shell `158.0.8127.2-remotion-v3` (linux64) with browser
+  shared libraries under `/tmp/r5-remotion-runtime/browser-libs`.
+- Fonts: `NotoSansSC-Regular.otf` copied explicitly into the fixture project's
+  `public/fonts/` and loaded via `FontFace`; DejaVu Sans for the comparison.
+- Isolation: strict `bubblewrap` (`bwrap`) with network disabled.
+
+Command (run 2026-12-20):
+
+```
+OPENSCISSORS_TEST_REMOTION_RUNTIME=1 \
+OPENSCISSORS_REMOTION_RUNTIME_DIR=/tmp/r5-remotion-runtime \
+.venv/bin/python -m pytest -q -s \
+  tests/test_remotion_runtime.py::test_real_pinned_remotion_runtime_fixture_evidence
+```
+
+Result: `1 passed in 36.38s`; an independent integrator rerun on the same
+runtime measured `1 passed in 41.07s` with the same parity metrics. The test
+printed one `R5_REAL_RUNTIME_EVIDENCE {...}` JSON line. The fixture project (`R5Real`, 160x90,
+30fps, 12 frames) is authored in real TSX: a `delayRender` handle waits for
+fonts and an explicit `Img` asset load (plus 60ms), then renders an interpolated
+card with `Easing.out(Easing.cubic)` translate/scale and opacity, a `Sequence`
+(`from=3`, `durationInFrames=6`, `trimBefore=1`) animating an amber child with
+`spring(...)`, a 24x24 badge `Img`, and CJK text `"林薇"` in Noto Sans SC 18px.
+The test compares the actual pinned browser worker against a manually authored
+equivalent native scene.
+
+Measured evidence (real runtime, synthetic fixture):
+
+- Discovery/render succeeded through the built-in worker and strict sandbox:
+  discover 7.035s, render 7.373s. Render produced a transparent ProRes 4444
+  (`yuva444p10le`) `.mov` decoded to 12 RGBA 90x160x4 frames. Event order was
+  `ready`, 15 `progress` events and `result`; discovery reported composition
+  `R5Real`, 160x90, 30fps, 12 frames.
+- Shape parity excluding text (`card | amber | badge` masks): shape coverage IoU
+  min 0.9481, mean 0.9550; class IoU min/mean: card 0.9455/0.9553, amber
+  0.8952/0.9541, badge 1.0/1.0. Card centroid delta max 0.563px; amber centroid
+  delta max 0.675px. Amber is visible on exactly frames 3-8 in both runtimes.
+- Alpha parity outside the text region: mean absolute alpha difference max
+  1.630/255 across the 12 frames (max per-pixel difference 188 at shape edges
+  from browser vs software antialiasing). Full-frame mean absolute alpha
+  difference max 6.241/255 because of the text layout difference below.
+- Text/CJK layout difference (recorded, not hidden): runtime text mask IoU
+  0.3032 vs native; ink pixels runtime 359 vs native 333; runtime text bbox
+  x90-124 y63-80 vs native x90-125 y58-75; mean centroid delta x -0.14px,
+  y +5.17px (browser CSS line box/baseline places 18px Noto Sans SC lower than
+  native `valign: "top"` Pillow metrics). Full-frame coverage IoU is 0.8110
+  because of this text difference. Tune CSS `lineHeight`/placement or accept the
+  offset when translating browser-authored text; this remains a measured parity
+  difference.
+- Failure behavior: mode probing a missing asset failed with
+  `render_failed: badge load failed` (7.075s); network-denied mode probing
+  `https://example.com/r5-real` failed with
+  `render_failed: network blocked: Failed to fetch` (6.944s), confirming the
+  sandbox blocks network access instead of unexpectedly reaching the host.
+- Frozen fallback lifecycle with real rendered media: creating a frozen fallback
+  from the ProRes render recorded `media_kind: "video"`, `alpha: true`; editing
+  the source marked it stale; a revised render (7.482s) changed the output
+  SHA-256; `rebake_frozen` created a new artifact with `rebakes: 1`, leaving the
+  old artifact stale and the new artifact current.
+
+Evidence-status separation: the 54 native inventory items are repository-tested
+claims; the stub protocol tests in `tests/test_remotion_coverage.py` and
+`tests/test_remotion_runtime.py` are deterministic local-stub checks (clearly
+labelled, no Remotion/browser); the external run above is supplementary
+real-runtime comparison evidence for the exercised fixture. It does not change
+the conservative inventory counts/statuses (managed items remain
+`runtime-absent` because no runtime is shipped or required by default tests).
 
 ## Static TSX translator
 
@@ -268,19 +358,38 @@ project files. The converter supports a deliberately bounded pure-native subset:
 - Imports/boilerplate and component declarations with a returned JSX root. The
   component frame can come from `useCurrentFrame()`; static metadata uses
   literal props/values.
-- Components: `AbsoluteFill`, `Sequence` (`from`, `durationInFrames`),
-  `Series`/`Series.Sequence`, `Loop`, `Freeze`, `Solid`, `Img`, `Video`,
-  `Audio`, native `Chart`, and HTML text/container tags (`div`, `span`, `p` and
-  headings/Fragment). Static literal style objects map to normalized boxes,
-  fills, opacity, typography, etc.; layout-only CSS keys are ignored with
-  warnings, while unsupported style syntax/expressions error.
+- Components: `AbsoluteFill`, `Sequence` (`from`, `durationInFrames`,
+  `trimBefore`, `freeze`; non-1 `playbackRate`, `loop` and layout `offset` are
+  rejected), `Series`/`Series.Sequence`, `Loop`, `Freeze`, `Solid`, `Img`,
+  `Video`, `Audio`, native `Chart`, and HTML text/container tags (`div`, `span`,
+  `p` and headings/Fragment). `Img` supports local `staticFile` paths,
+  `objectFit` (`fill` maps to stretch), box and transforms, and rejects media
+  trim props. `Video`/`Audio` support `trimBefore`/`startFrom`,
+  `trimAfter`/`endAt`, `durationInFrames`, `volume`, `muted` and `loop` (looped
+  `Audio` and looped trimmed media are rejected); `Video` supports `objectFit`.
+  Unsupported `src` forms, path escapes and remote URLs are rejected.
+- Styles: static literal style objects support `backgroundColor`, `background`,
+  `color`, `fontSize` (number or `px` string), `fontWeight`, `fontFamily`,
+  `fontStyle`, `textAlign`, `lineHeight`, `letterSpacing`, `opacity`, `left`,
+  `top`, `width`, `height`, `borderRadius`, `objectFit`, `transform` and
+  `transformOrigin`; layout-only `padding`, `display`, `position`, `overflow` are
+  ignored with warnings. CSS transforms (including template literals with
+  expressions) normalize translate/scale/rotate around `transformOrigin` as the
+  native anchor pivot, negating clockwise CSS rotation; non-uniform scale and
+  unsupported transform functions are rejected or become live boundaries.
+  `fontFile` accepts a safe local project path for deterministic typography.
 - Expressions: literals, static arrays/objects, `staticFile("...")` for local
-  assets, and linear `interpolate(frame, inputRange, outputRange, ...)` tracks
-  (requiring the current component frame and increasing input range). Dynamic
-  text can reference declared props as `{props.name}` and is emitted as native
-  `{name}` templates with inferred prop specs; unknown props fail. Arbitrary
-  expressions are rejected. Attribute spreads, remote URLs, path escapes,
-  dynamic template literals and unsupported styles are rejected.
+  assets, linear `interpolate(frame, inputRange, outputRange, options)` with
+  easing/extrapolation options, `interpolateColors`, `Easing.*` curves,
+  `spring({...})` with literal config/from/to/delay/fps and optional
+  `durationInFrames`/`durationRestThreshold`/`overshootClamping` (overdamped
+  configs and `reverse` are rejected), template literals with embedded
+  expressions, and static arithmetic `+ - * /` (including track-scalar scaling
+  such as `spring(...) * 20`). Dynamic text can reference declared props as
+  `{props.name}` and is emitted as native `{name}` templates with inferred prop
+  specs; unknown props fail. Arbitrary expressions are rejected. Attribute
+  spreads, remote URLs, path escapes, dynamic template literals and unsupported
+  styles are rejected.
 - Supported translated constructs become plan editable native scene layers;
   the conversion report lists per-layer path/tag/layer ID/kind/editable fields,
   unsupported entries, live subtrees, warnings, extension boundaries,
@@ -306,7 +415,12 @@ whole composition requires the runtime or frozen fallback. In all runtime-requir
 cases the result contains a `frozen_plan` with source fingerprint, composition,
 pinned version, timing (width, height, fps, duration), default alpha/audio
 flags, editable fields and a playback-only note. Creating the durable fallback
-remains an explicit step.
+remains an explicit step. Every result also carries a `translation_boundaries`
+summary (`execution_mode`, `runtime_required`,
+`whole_composition_runtime_required`, `unsupported` entries with
+path/tag/extension/reason/separable, and live subtrees with
+path/execution_mode/fallback; the same summary is under `report`). Unsupported
+constructs are reported there and are never silently dropped.
 
 The translator never executes the source. A test prepends a top-level
 `require('fs').writeFileSync(...)` side-effect statement to a project entry and
@@ -340,6 +454,24 @@ Charts and shapes/paths report native execution; a pie `Chart` translates to a
 native chart layer with no frozen plan. Tests also create playback-only frozen
 artifacts for all five runtime extensions with their declared editable fields
 and verify listing/stale status/playback plans.
+
+### Separate tracking: Studio/player events, extensions and cloud providers
+
+These surfaces are tracked independently and are not implied by the real
+runtime fixture result:
+
+- **Studio and player events:** Native `ScenePlayer` and the dependency-free
+  `sdk/player.js` DOM/core runtime have event/error/recovery/seek/rate tests in
+  `tests/test_motion_native.py`. The live browser Remotion Studio GUI and
+  upstream React Player event streams are not bundled or exercised; inventory
+  `studio_player` entries separately record native, managed and missing status.
+- **Extensions:** Lottie, Canvas, WebGL/Three, Maps and third-party components
+  are separable managed live subtrees with frozen fallback boundaries. The
+  opt-in real runtime test exercised only core bundler/composition/renderer
+  APIs (no extension packages).
+- **Cloud providers:** The generic `HttpQueueAdapter`/`DirectoryQueueAdapter`
+  delivery path is covered by native deploy tests. AWS Lambda and GCP Cloud Run
+  providers remain documented exclusions (`missing`) in the inventory.
 
 ## Frozen fallback lifecycle
 
@@ -459,17 +591,73 @@ extension boundaries, translation outputs, trust/untrust, use-runtime/diagnose,
 stub discovery/render, clear-runtime, install plan and the full frozen CLI
 lifecycle.
 
-Environment note: verification ran on Linux with Node.js v24.18.1 and working
-bubblewrap. Worker tests skip when Node is unavailable; the strict bubblewrap
-filesystem assertions assume a working `bwrap`. No upstream Remotion package,
-browser, AWS/GCP function or network font loader was executed or downloaded.
+R5 adds three deterministic test modules:
+
+- `tests/test_motion_parity.py` (7 fast tests): Python/TS canonical equality for
+  title, chapter-card, lower-third and nested composition workflow fixtures,
+  canonical round-trips, saved-scene offline reopen with Node/subprocess denied,
+  passive translation that never runs project code, and `native_controls`
+  hierarchy/anchors/paths/masks/curves/reusable-props plus patch round-trips.
+- `tests/test_motion_workflows.py` (7 tests, about 3.9s): frame origins, trims,
+  out-of-order seeks, spring timing, pivot math, alpha edges/masks, sequence
+  offsets, nested clock alignment, CJK typography, asset errors, cancellation,
+  audio sample sync, TSX translation pixel parity and boundary/rejection cases.
+- `tests/test_remotion_runtime.py` (2 fast deterministic tests plus 1 opt-in):
+  `test_stub_worker_protocol_load_delay_failed_load_and_cancellation` is an
+  explicitly labelled deterministic stub (no Remotion/browser) exercising ready/
+  log/delayRender/progress/continueRender/result events, load failure,
+  cancellation and timeout; `test_frozen_fallback_stale_detection_and_rebake_refresh`
+  checks frozen alpha media, source staleness and rebake refresh; the opt-in
+  real pinned-runtime test is described above.
+
+Verification commands:
+
+```
+.venv/bin/ruff check src/openscissors/scene/anim.py src/openscissors/scene/builders.py \
+  src/openscissors/scene/compile.py src/openscissors/scene/patch.py \
+  src/openscissors/scene/remotion_translate.py src/openscissors/scene/schema.py \
+  tests/test_motion_parity.py tests/test_motion_workflows.py tests/test_remotion_runtime.py
+.venv/bin/python -m pytest -q tests/test_motion_native.py tests/test_remotion_coverage.py \
+  tests/test_motion_parity.py tests/test_motion_workflows.py tests/test_remotion_runtime.py
+```
+
+Targeted result on 2026-12-20: 40 passed, 1 skipped in 11.76s (the skip is the
+opt-in real runtime test). Explicit opt-in runtime execution passed in 36.38s as
+recorded in the real-runtime section above.
+
+Environment note: default verification ran on Linux with Node.js v24.18.1 and
+working bubblewrap. Worker tests skip when Node is unavailable; the strict
+bubblewrap filesystem assertions assume a working `bwrap`. No upstream Remotion
+package, browser, AWS/GCP function or network font loader is committed or
+required by the default test suite. The opt-in validation ran on 2026-12-20 with
+the temporary external runtime/browser and CJK font listed in its section.
+
+## Unresolved A–G parity items
+
+The following prototype A–G parity items remain open or deliberately bounded;
+they are kept visible rather than implied complete by the workflow or external
+runtime fixtures:
+
+| Slice | Unresolved item | Reason / current path |
+| --- | --- | --- |
+| A — reproduce friction | Original starter projects and real-media reference exports for all four briefs were not executed here; workflow parity uses deterministic synthetic fixtures. | No licensed real media/starter projects in the repo; real-media results must be labelled separately. |
+| B — iteration | Native-control iteration is exposed through CLI `motion scene controls`, MCP `query(kind="scenes", action="controls")` and the loopback desk `/api/desk/controls` plus Controls tab; the desk tab edits validated JSON paths without rendering scene frames and a shared timeline scene UI is not implemented. | Scene changes are previewed via `render(kind="scene")` or Studio/player surfaces; the desk focuses on structural/numeric controls and conflict-safe patching. |
+| C — native scenes | Arbitrary Remotion TSX remains outside the static subset: hooks, DOM measurements, dynamic styles, non-uniform transforms, overdamped/reverse springs, group opacity containers and unsupported tags. | Surfaces as separable live subtrees, whole-composition `runtime_required`, or frozen fallback; never silently dropped. |
+| C — typography | Browser CSS CJK text layout differs from native Pillow `valign: "top"`: measured +5.17px vertical centroid shift, text mask IoU 0.303 on 18px Noto Sans SC. | Native uses Pillow metrics; browser uses CSS line box/baseline. Tune CSS `lineHeight`/placement or accept the reviewed offset. |
+| D — marker/feature transitions | Native scene motion is frame/prop/track driven; binding scene transitions to project markers, beats or audio features is not implemented in the translator or scene API. | Separate scoring/workstation observation layer; no scene marker-binding interface yet. |
+| E — components | Workflow scenes compile to editable native/project records, but are not packaged M4 component presets/Skills with versioned fallback suggestions. | Component registry/packaging is outside this R5 slice; scenes bundle/verify via native tools. |
+| F — coverage gaps | Lottie, Canvas, WebGL/Three, Maps, third-party components, live browser Studio GUI, React Player and network fonts/media remain managed/frozen or excluded. | Tracked in extension boundaries/inventory; real-runtime fixture did not exercise them. |
+| G — workstation | Shared timeline scene UI, real Remotion Studio/player event parity and provider-specific cloud adapters remain separate. | Review-desk native controls are wired (see B); native player events are tested; cloud adapters are explicit exclusions (generic HTTP queue only). |
 
 ## Known limitations
 
-- The upstream Remotion packages are not installed. Managed items therefore
-  remain `runtime-absent`; the built-in worker's bundler/renderer calls are not
-  end-to-end exercised. Protocol, diagnostics, installation planning and
-  sandboxing are verified with deterministic stubs and fake package managers.
+- The upstream Remotion packages are not shipped or installed by the default test
+  environment, so managed inventory items remain `runtime-absent`. The opt-in
+  external validation above exercised bundle/discovery/render/failure/frozen
+  refresh against a user-provided pinned runtime, but is not part of CI and does
+  not cover Studio/player events, extensions or cloud providers. Protocol,
+  diagnostics, installation planning and sandboxing are otherwise verified with
+  deterministic stubs and fake package managers.
 - The translator intentionally supports a static TSX subset. It is not a
   general JavaScript/TSX evaluator: arbitrary hooks, expressions, DOM layout,
   shaders, third-party components and dynamic styles either become separable

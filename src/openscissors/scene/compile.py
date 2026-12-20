@@ -377,36 +377,66 @@ class _Compiler:
         transform = layer.transform
         transform_fields = ("x", "y", "scale", "rotation", "opacity")
         dynamic = {
-            name: not value_is_static(getattr(transform, name)) for name in transform_fields
+            name: not value_is_static(getattr(transform, name))
+            for name in (*transform_fields, "anchor_x", "anchor_y")
         }
+        centered_static_anchor = (
+            not dynamic["anchor_x"]
+            and not dynamic["anchor_y"]
+            and isinstance(transform.anchor_x, (int, float))
+            and isinstance(transform.anchor_y, (int, float))
+            and float(transform.anchor_x) == 0.5
+            and float(transform.anchor_y) == 0.5
+        )
+        pivot_affects_xy = not centered_static_anchor and (
+            dynamic["rotation"] or dynamic["scale"]
+        )
+        effective_dynamic = {
+            "x": dynamic["x"] or dynamic["anchor_x"] or pivot_affects_xy,
+            "y": dynamic["y"] or dynamic["anchor_y"] or pivot_affects_xy,
+            "scale": dynamic["scale"],
+            "rotation": dynamic["rotation"],
+            "opacity": dynamic["opacity"],
+        }
+
+        def effective(values):
+            picture_x, picture_y = values.picture_xy()
+            return {
+                "x": picture_x,
+                "y": picture_y,
+                "scale": values.scale,
+                "rotation": values.rotation,
+                "opacity": values.opacity,
+            }
+
         keys: list[Key] = []
         kwargs: dict[str, Any] = {"fit": "contain", "blend": layer.blend}
-        if any(dynamic.values()):
+        if any(effective_dynamic.values()):
             samples = [
-                evaluate_transform(transform, root + offset, self.fps, seed)
+                effective(evaluate_transform(transform, root + offset, self.fps, seed))
                 for root in range(start, end)
             ]
             for name in transform_fields:
-                if dynamic[name]:
-                    kwargs[name] = getattr(samples[0], name)
+                if effective_dynamic[name]:
+                    kwargs[name] = samples[0][name]
                     for relative, values in enumerate(samples):
                         keys.append(
                             Key(
                                 channel=name,
                                 frame=relative,
-                                value=getattr(values, name),
+                                value=values[name],
                                 ease="linear",
                             )
                         )
                 else:
-                    static_value = evaluate_transform(
-                        transform, start + offset, self.fps, seed
+                    static_value = effective(
+                        evaluate_transform(transform, start + offset, self.fps, seed)
                     )
-                    kwargs[name] = getattr(static_value, name)
+                    kwargs[name] = static_value[name]
         else:
-            values = evaluate_transform(transform, start + offset, self.fps, seed)
+            values = effective(evaluate_transform(transform, start + offset, self.fps, seed))
             for name in transform_fields:
-                kwargs[name] = getattr(values, name)
+                kwargs[name] = values[name]
         mask = getattr(layer, "mask", None)
         if mask is not None:
             mask_fields = ("x", "y", "width", "height")

@@ -11,6 +11,7 @@ import ast
 import copy
 import html
 import json
+import math
 import os
 import re
 import uuid
@@ -467,6 +468,17 @@ class _ExprChild:
     expression: str
 
 
+@dataclass(frozen=True)
+class _EvalContext:
+    fps: float
+    duration_in_frames: int
+
+
+@dataclass(frozen=True)
+class _Template:
+    parts: tuple[Any, ...]
+
+
 _JSX_NAME = re.compile(r"[A-Za-z_$][A-Za-z0-9_$.:-]*")
 
 
@@ -696,7 +708,514 @@ def _parse_string_literal(token: str) -> str:
     return value
 
 
-def _eval_expr(expr: str, props: dict[str, Any] | None = None) -> Any:
+_EASING_MARKER = "__osc_easing__"
+
+
+def _expr_number(value: Any, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TranslationUnsupported(f"{label} must be numeric")
+    number = float(value)
+    if not math.isfinite(number):
+        raise TranslationUnsupported(f"{label} must be finite")
+    return number
+
+
+def _parse_spring_config(value: Any) -> dict[str, Any]:
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise TranslationUnsupported("spring config must be a literal object")
+    allowed = {"damping", "mass", "stiffness", "overshootClamping"}
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise TranslationUnsupported(
+            "unsupported spring config keys: " + ", ".join(unknown)
+        )
+    damping = _expr_number(value.get("damping", 10), "spring damping")
+    mass = _expr_number(value.get("mass", 1), "spring mass")
+    stiffness = _expr_number(value.get("stiffness", 100), "spring stiffness")
+    overshoot = value.get("overshootClamping", False)
+    if not isinstance(overshoot, bool):
+        raise TranslationUnsupported("spring overshootClamping must be boolean")
+    if damping <= 0 or damping > 1e5:
+        raise TranslationUnsupported("spring damping must be in (0, 100000]")
+    if mass < 0.0001 or mass > 1000:
+        raise TranslationUnsupported("spring mass must be in [0.0001, 1000]")
+    if stiffness <= 0 or stiffness > 1e6:
+        raise TranslationUnsupported("spring stiffness must be in (0, 1e6]")
+    zeta = damping / (2.0 * math.sqrt(stiffness * mass))
+    if zeta > 1.0 + 1e-9:
+        raise TranslationUnsupported(
+            "overdamped spring config differs from native dynamics; use a critically "
+            "or underdamped config"
+        )
+    return {
+        "damping": damping,
+        "mass": mass,
+        "stiffness": stiffness,
+        "overshootClamping": overshoot,
+    }
+
+
+def _spring_unit(frame: float, fps: float, config: dict[str, Any]) -> float:
+    if 1000.0 / fps > 64.0:
+        raise TranslationUnsupported(
+            "spring timing requires fps >= 15.625 to match Remotion's 64ms simulation step"
+        )
+    if frame <= 0:
+        return 0.0
+    k = config["stiffness"] / config["mass"]
+    decay = config["damping"] / (2.0 * config["mass"])
+    d = decay * decay - k
+    t = frame / fps
+    if abs(d) < 1e-9:
+        delta = math.exp(-decay * t) * (1.0 + decay * t)
+    elif d < 0:
+        w = math.sqrt(-d)
+        delta = math.exp(-decay * t) * (
+            math.cos(w * t) + decay / w * math.sin(w * t)
+        )
+    else:
+        fast = -decay - math.sqrt(d)
+        slow = k / fast
+        delta = (fast * math.exp(slow * t) - slow * math.exp(fast * t)) / (fast - slow)
+    value = 1.0 - delta
+    return min(value, 1.0) if config["overshootClamping"] else value
+
+
+def _measure_spring(fps: float, config: dict[str, Any], threshold: float) -> int:
+    if threshold <= 0 or threshold >= 1:
+        raise TranslationUnsupported(
+            "spring durationRestThreshold must be in (0, 1)"
+        )
+    frame = 0
+    while abs(_spring_unit(frame, fps, config) - 1.0) >= threshold:
+        frame += 1
+        if frame > 1_000_000:
+            raise TranslationUnsupported("spring does not settle")
+    finished = frame
+    index = 0
+    while index < 20:
+        frame += 1
+        if abs(_spring_unit(frame, fps, config) - 1.0) >= threshold:
+            index = 0
+            finished = frame + 1
+        index += 1
+    return finished
+
+
+def _spring_ease(config: dict[str, Any], seconds: float) -> dict[str, Any]:
+    if not 0 < seconds <= 120:
+        raise TranslationUnsupported("native spring seconds must be in (0, 120]")
+    return {
+        "kind": "spring",
+        "stiffness": config["stiffness"],
+        "damping": config["damping"],
+        "mass": config["mass"],
+        "seconds": seconds,
+        "clamp": config["overshootClamping"],
+    }
+
+
+def _parse_frame_offset(expr: str, props: Any, context: _EvalContext | None) -> float:
+    text = expr.strip()
+    if text == "frame":
+        return 0.0
+    match = re.match(r"^frame\s*([+-])\s*(.+)$", text)
+    if not match:
+        raise TranslationUnsupported("spring frame must be frame, frame - N or frame + N")
+    amount = _expr_number(
+        _eval_expr(match.group(2), props, context), "spring frame offset"
+    )
+    return amount if match.group(1) == "+" else -amount
+
+
+def _parse_spring_event(
+    text: str, props: Any, context: _EvalContext | None
+) -> dict[str, Any]:
+    if context is None:
+        raise TranslationUnsupported("spring requires composition fps and duration")
+    inner, end = _balanced(text, len("spring"), "(", ")")
+    if end != len(text):
+        raise TranslationUnsupported("spring expression is not standalone")
+    inner = inner.strip()
+    if not inner.startswith("{"):
+        raise TranslationUnsupported("spring requires a literal options object")
+    object_text, object_end = _balanced(inner, 0, "{", "}")
+    if object_end != len(inner):
+        raise TranslationUnsupported("spring options must be a single literal object")
+    raw: dict[str, str] = {}
+    for entry in _split_top_level(object_text):
+        entry = entry.strip()
+        if ":" not in entry and re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", entry):
+            if entry == "frame" or entry == "fps":
+                raw[entry] = entry
+                continue
+            raise TranslationUnsupported(
+                f"spring shorthand option requires a known identifier: {entry}"
+            )
+        key_text, value_text = _split_object_entry(entry)
+        if key_text.startswith(("'", '"')):
+            key = _parse_string_literal(key_text)
+        elif re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", key_text):
+            key = key_text
+        else:
+            raise TranslationUnsupported(f"unsupported spring option key: {key_text}")
+        raw[key] = value_text
+    allowed = {
+        "frame",
+        "fps",
+        "config",
+        "from",
+        "to",
+        "durationInFrames",
+        "delay",
+        "durationRestThreshold",
+        "reverse",
+    }
+    unknown = sorted(set(raw) - allowed)
+    if unknown:
+        raise TranslationUnsupported(
+            "unsupported spring options: " + ", ".join(unknown)
+        )
+    if "frame" not in raw:
+        raise TranslationUnsupported("spring requires a frame option")
+    offset = _parse_frame_offset(raw["frame"], props, context)
+    if "fps" in raw:
+        fps_text = raw["fps"].strip()
+        if fps_text == "fps":
+            fps = context.fps
+        else:
+            fps = _expr_number(_eval_expr(fps_text, props, context), "spring fps")
+    else:
+        fps = context.fps
+    if fps <= 0:
+        raise TranslationUnsupported("spring fps must be positive")
+    if "config" in raw:
+        config = _parse_spring_config(_eval_expr(raw["config"], props, context))
+    else:
+        config = _parse_spring_config({})
+    from_value = (
+        _expr_number(_eval_expr(raw["from"], props, context), "spring from")
+        if "from" in raw
+        else 0.0
+    )
+    to_value = (
+        _expr_number(_eval_expr(raw["to"], props, context), "spring to")
+        if "to" in raw
+        else 1.0
+    )
+    delay = (
+        _expr_number(_eval_expr(raw["delay"], props, context), "spring delay")
+        if "delay" in raw
+        else 0.0
+    )
+    if "reverse" in raw:
+        reverse_value = _eval_expr(raw["reverse"], props, context)
+        if not isinstance(reverse_value, bool):
+            raise TranslationUnsupported("spring reverse must be boolean")
+        if reverse_value:
+            raise TranslationUnsupported("spring reverse requires runtime")
+    duration_frames = None
+    if "durationInFrames" in raw:
+        duration_frames = _expr_number(
+            _eval_expr(raw["durationInFrames"], props, context),
+            "spring durationInFrames",
+        )
+        if duration_frames <= 0:
+            raise TranslationUnsupported("spring durationInFrames must be positive")
+    threshold = 0.005
+    if "durationRestThreshold" in raw:
+        threshold = _expr_number(
+            _eval_expr(raw["durationRestThreshold"], props, context),
+            "spring durationRestThreshold",
+        )
+    start = delay - offset
+    if from_value == to_value or start >= context.duration_in_frames:
+        return {"kind": "static", "value": from_value}
+    if duration_frames is None:
+        end_at = float(context.duration_in_frames + abs(start) + 1.0)
+        seconds = (end_at - start) / fps
+        ease = _spring_ease(config, seconds)
+    else:
+        natural = _measure_spring(fps, config, threshold)
+        if natural <= 0:
+            return {"kind": "static", "value": to_value}
+        end_at = start + duration_frames
+        seconds = float(natural) / fps
+        ease = _spring_ease(config, seconds)
+    return {
+        "kind": "track",
+        "keys": [
+            {"at": float(start), "value": float(from_value), "ease": ease},
+            {"at": float(end_at), "value": float(to_value), "ease": "linear"},
+        ],
+        "extrapolate": "clamp",
+    }
+
+
+def _parse_easing(
+    text: str, props: Any, context: _EvalContext | None
+) -> Any:
+    text = text.strip()
+    if text == "Easing.linear":
+        return "linear"
+    if text == "Easing.ease":
+        return {"kind": "bezier", "x1": 0.42, "y1": 0.0, "x2": 1.0, "y2": 1.0}
+    if text == "Easing.step1":
+        return "hold"
+    wrapper = re.match(r"^Easing\.(in|out|inOut)\(\s*Easing\.cubic\s*\)$", text)
+    if wrapper:
+        return {"in": "in", "out": "out", "inOut": "in-out"}[wrapper.group(1)]
+    if text.startswith("Easing.bezier("):
+        inner, end = _balanced(text, len("Easing.bezier"), "(", ")")
+        if end != len(text):
+            raise TranslationUnsupported("Easing.bezier expression is not standalone")
+        args = _split_top_level(inner)
+        if len(args) != 4:
+            raise TranslationUnsupported("Easing.bezier requires four control values")
+        values = [
+            _expr_number(_eval_expr(arg, props, context), "Easing.bezier argument")
+            for arg in args
+        ]
+        x1, y1, x2, y2 = values
+        if not (0 <= x1 <= 1 and 0 <= x2 <= 1):
+            raise TranslationUnsupported(
+                "Easing.bezier x control points must be in [0, 1]"
+            )
+        return {"kind": "bezier", "x1": x1, "y1": y1, "x2": x2, "y2": y2}
+    if text.startswith("Easing.spring("):
+        inner, end = _balanced(text, len("Easing.spring"), "(", ")")
+        if end != len(text):
+            raise TranslationUnsupported("Easing.spring expression is not standalone")
+        options_text = inner.strip()
+        if options_text:
+            options = _eval_expr(options_text, props, context)
+            if not isinstance(options, dict):
+                raise TranslationUnsupported(
+                    "Easing.spring options must be a literal object"
+                )
+        else:
+            options = {}
+        options = dict(options)
+        allow_tail = options.pop("allowTail", False)
+        if not isinstance(allow_tail, bool):
+            raise TranslationUnsupported("Easing.spring allowTail must be boolean")
+        if allow_tail:
+            raise TranslationUnsupported("Easing.spring allowTail requires runtime")
+        threshold = _expr_number(
+            options.pop("durationRestThreshold", 0.005),
+            "Easing.spring durationRestThreshold",
+        )
+        config = _parse_spring_config(options)
+        natural = _measure_spring(30.0, config, threshold)
+        return _spring_ease(config, float(natural) / 30.0)
+    raise TranslationUnsupported(f"unsupported easing expression: {text[:80]}")
+
+
+def _parse_template_literal(
+    text: str, props: Any, context: _EvalContext | None
+) -> _Template:
+    body = text[1:-1]
+    parts: list[Any] = []
+    buffer: list[str] = []
+    index = 0
+    while index < len(body):
+        char = body[index]
+        if char == "\\" and index + 1 < len(body):
+            buffer.append(body[index + 1])
+            index += 2
+            continue
+        if char == "$" and index + 1 < len(body) and body[index + 1] == "{":
+            if buffer:
+                parts.append("".join(buffer))
+                buffer = []
+            inner, end = _balanced(body, index + 1, "{", "}")
+            value = _eval_expr(inner, props, context)
+            if isinstance(value, bool) or not (
+                isinstance(value, (str, int, float))
+                or (
+                    isinstance(value, dict)
+                    and value.get("kind") in ("track", "color_track")
+                )
+            ):
+                raise TranslationUnsupported(
+                    "template expression must resolve to a string, number or track"
+                )
+            parts.append(value)
+            index = end
+            continue
+        buffer.append(char)
+        index += 1
+    if buffer:
+        parts.append("".join(buffer))
+    return _Template(tuple(parts))
+
+
+def _interpolate_options(options: Any) -> tuple[Any, str]:
+    if not isinstance(options, dict):
+        raise TranslationUnsupported("interpolate options must be a literal object")
+    allowed = {"easing", "extrapolateLeft", "extrapolateRight"}
+    unknown = sorted(set(options) - allowed)
+    if unknown:
+        raise TranslationUnsupported(
+            "unsupported interpolate options: " + ", ".join(unknown)
+        )
+    left = options.get("extrapolateLeft", "extend")
+    right = options.get("extrapolateRight", "extend")
+    if left == "identity" or right == "identity":
+        raise TranslationUnsupported("interpolate extrapolation option is not translated")
+    if left not in ("clamp", "extend") or right not in ("clamp", "extend"):
+        raise TranslationUnsupported("unsupported interpolate extrapolation")
+    extrapolate = "clamp" if left == "clamp" and right == "clamp" else "linear"
+    ease: Any = "linear"
+    if "easing" in options and options["easing"] is not None:
+        value = options["easing"]
+        if not (isinstance(value, dict) and _EASING_MARKER in value):
+            raise TranslationUnsupported(
+                "interpolate easing must be a static Easing expression"
+            )
+        ease = value[_EASING_MARKER]
+    return ease, extrapolate
+
+
+def _eval_interpolate(
+    inner: str, props: Any, context: _EvalContext | None, *, colors: bool
+) -> dict[str, Any]:
+    args = _split_top_level(inner)
+    if len(args) < 3 or len(args) > 4:
+        raise TranslationUnsupported(
+            "interpolate requires frame, input range and output range"
+        )
+    if args[0].strip() != "frame":
+        raise TranslationUnsupported("interpolate must use the component frame")
+    inputs = _eval_expr(args[1], props, context)
+    outputs = _eval_expr(args[2], props, context)
+    if (
+        not isinstance(inputs, list)
+        or not isinstance(outputs, list)
+        or len(inputs) != len(outputs)
+        or len(inputs) < 2
+        or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) for v in inputs
+        )
+    ):
+        raise TranslationUnsupported("interpolate ranges must be numeric arrays")
+    if colors:
+        if not all(isinstance(v, str) for v in outputs):
+            raise TranslationUnsupported(
+                "interpolateColors output range must be color strings"
+            )
+    elif not all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) for v in outputs
+    ):
+        raise TranslationUnsupported("interpolate ranges must be numeric arrays")
+    if any(a >= b for a, b in zip(inputs, inputs[1:], strict=False)):
+        raise TranslationUnsupported("interpolate input range must increase")
+    ease: Any = "linear"
+    extrapolate = "clamp"
+    if len(args) == 4:
+        ease, extrapolate = _interpolate_options(
+            _eval_expr(args[3], props, context)
+        )
+    keys = []
+    for index, (at, value) in enumerate(zip(inputs, outputs, strict=True)):
+        keys.append(
+            {
+                "at": float(at),
+                "value": str(value) if colors else float(value),
+                "ease": ease if index < len(inputs) - 1 else "linear",
+            }
+        )
+    return {
+        "kind": "color_track" if colors else "track",
+        "keys": keys,
+        "extrapolate": extrapolate,
+    }
+
+
+def _split_binary(text: str) -> tuple[str, str, str] | None:
+    """Find the rightmost top-level +/- then */ operator for static arithmetic."""
+    for operators in ("+-", "*/"):
+        depth = 0
+        quote: str | None = None
+        escape = False
+        found: int | None = None
+        for index, char in enumerate(text):
+            if quote is not None:
+                if escape:
+                    escape = False
+                elif char == "\\" and quote != "`":
+                    escape = True
+                elif char == quote:
+                    quote = None
+                continue
+            if char in ("'", '"', "`"):
+                quote = char
+                continue
+            if char in "([{":
+                depth += 1
+                continue
+            if char in ")]}":
+                depth = max(0, depth - 1)
+                continue
+            if depth or char not in operators:
+                continue
+            previous = index - 1
+            while previous >= 0 and text[previous].isspace():
+                previous -= 1
+            if previous < 0 or text[previous] in "+-*/(,{[:?=<>!&|":
+                continue
+            found = index
+        if found is not None:
+            left = text[:found].strip()
+            right = text[found + 1 :].strip()
+            if left and right:
+                return text[found], left, right
+    return None
+
+
+def _is_numeric_value(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _apply_binary(operator: str, left: Any, right: Any, label: str) -> Any:
+    left_ok = _is_numeric_value(left) or _scalar_is_track(left)
+    right_ok = _is_numeric_value(right) or _scalar_is_track(right)
+    if not (left_ok and right_ok):
+        raise TranslationUnsupported(
+            f"arithmetic expression requires numbers or tracks: {label[:80]}"
+        )
+    try:
+        if operator == "+":
+            return _scalar_add(left, right, "arithmetic expression")
+        if operator == "-":
+            return _scalar_sub(left, right, "arithmetic expression")
+        if operator == "*":
+            return _scalar_mul(left, right, "arithmetic expression")
+        if operator == "/":
+            if _scalar_is_track(right) or float(right) == 0.0:
+                raise TranslationUnsupported(
+                    "division requires a non-zero static divisor"
+                )
+            factor = float(right)
+            return _scalar_map(
+                left,
+                lambda value: value / factor,
+                "arithmetic expression",
+            )
+    except TranslationUnsupported:
+        raise
+    except (TypeError, ValueError) as exc:
+        raise TranslationUnsupported(f"invalid arithmetic expression: {exc}") from exc
+    raise TranslationUnsupported(f"unsupported arithmetic operator: {operator}")
+
+
+def _eval_expr(
+    expr: str,
+    props: dict[str, Any] | None = None,
+    context: _EvalContext | None = None,
+) -> Any:
     text = expr.strip()
     if not text:
         raise TranslationUnsupported("empty expression")
@@ -708,11 +1227,17 @@ def _eval_expr(expr: str, props: dict[str, Any] | None = None) -> Any:
             break
     if text.startswith("/*") or text.startswith("//"):
         raise TranslationUnsupported("comment expression")
+    binary = _split_binary(text)
+    if binary is not None:
+        operator, left_text, right_text = binary
+        left_value = _eval_expr(left_text, props, context)
+        right_value = _eval_expr(right_text, props, context)
+        return _apply_binary(operator, left_value, right_value, text)
     if text.startswith("staticFile("):
         inner, end = _balanced(text, len("staticFile"), "(", ")")
         if end != len(text):
             raise TranslationUnsupported("staticFile expression is not standalone")
-        value = _eval_expr(inner, props)
+        value = _eval_expr(inner, props, context)
         if not isinstance(value, str):
             raise TranslationUnsupported("staticFile requires a string path")
         return value
@@ -720,71 +1245,46 @@ def _eval_expr(expr: str, props: dict[str, Any] | None = None) -> Any:
         inner, end = _balanced(text, len("interpolate"), "(", ")")
         if end != len(text):
             raise TranslationUnsupported("interpolate expression is not standalone")
-        args = _split_top_level(inner)
-        if len(args) < 3 or len(args) > 4:
-            raise TranslationUnsupported("interpolate requires frame, input range and output range")
-        if args[0].strip() != "frame":
-            raise TranslationUnsupported("interpolate must use the component frame")
-        inputs = _eval_expr(args[1], props)
-        outputs = _eval_expr(args[2], props)
-        if (
-            not isinstance(inputs, list)
-            or not isinstance(outputs, list)
-            or len(inputs) != len(outputs)
-            or len(inputs) < 2
-            or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in inputs + outputs)
-        ):
-            raise TranslationUnsupported("interpolate ranges must be numeric arrays")
-        if any(a >= b for a, b in zip(inputs, inputs[1:], strict=False)):
-            raise TranslationUnsupported("interpolate input range must increase")
-        extrapolate = "clamp"
-        if len(args) == 4:
-            options = _eval_expr(args[3], props)
-            if not isinstance(options, dict):
-                raise TranslationUnsupported("interpolate options must be a literal object")
-            if options.get("easing") is not None:
-                raise TranslationUnsupported("interpolate easing options require runtime")
-            left = options.get("extrapolateLeft", "extend")
-            right = options.get("extrapolateRight", "extend")
-            if left == "identity" or right == "identity" or "extrapolate" in options:
-                raise TranslationUnsupported("interpolate extrapolation option is not translated")
-            if left not in ("clamp", "extend") or right not in ("clamp", "extend"):
-                raise TranslationUnsupported("unsupported interpolate extrapolation")
-            extrapolate = "clamp" if left == "clamp" and right == "clamp" else "linear"
-        return {
-            "kind": "track",
-            "keys": [
-                {"at": float(at), "value": float(value), "ease": "linear"}
-                for at, value in zip(inputs, outputs, strict=True)
-            ],
-            "extrapolate": extrapolate,
-        }
+        return _eval_interpolate(inner, props, context, colors=False)
     if text.startswith("interpolateColors("):
-        raise TranslationUnsupported("interpolateColors expressions require explicit native color track edits")
-    if text.startswith("spring(") or text.startswith("Easing."):
-        raise TranslationUnsupported("spring/Easing expressions require explicit native easing edits")
+        inner, end = _balanced(text, len("interpolateColors"), "(", ")")
+        if end != len(text):
+            raise TranslationUnsupported(
+                "interpolateColors expression is not standalone"
+            )
+        return _eval_interpolate(inner, props, context, colors=True)
+    if text.startswith("spring("):
+        return _parse_spring_event(text, props, context)
+    if text.startswith("Easing."):
+        return {_EASING_MARKER: _parse_easing(text, props, context)}
     if text.startswith("["):
         inner, end = _balanced(text, 0, "[", "]")
         if end != len(text):
             raise TranslationUnsupported("array expression is not standalone")
-        return [_eval_expr(item, props) for item in _split_top_level(inner)]
+        return [_eval_expr(item, props, context) for item in _split_top_level(inner)]
     if text.startswith("{"):
         inner, end = _balanced(text, 0, "{", "}")
         if end != len(text):
             raise TranslationUnsupported("object expression is not standalone")
         result: dict[str, Any] = {}
         for entry in _split_top_level(inner):
-            key_text, value_text = _split_object_entry(entry)
+            entry = entry.strip()
+            if ":" not in entry and re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", entry):
+                key_text, value_text = entry, entry
+            else:
+                key_text, value_text = _split_object_entry(entry)
             if key_text.startswith(("'", '"')):
                 key = _parse_string_literal(key_text)
             elif re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", key_text):
                 key = key_text
             else:
                 raise TranslationUnsupported(f"unsupported object key: {key_text}")
-            result[key] = _eval_expr(value_text, props)
+            result[key] = _eval_expr(value_text, props, context)
         return result
     if text[0] in ("'", '"', "`"):
         if len(text) >= 2 and text[-1] == text[0]:
+            if text[0] == "`" and "${" in text:
+                return _parse_template_literal(text, props, context)
             # Ensure the literal ends at its matching quote, not earlier.
             quote = text[0]
             escape = False
@@ -834,7 +1334,13 @@ def _split_object_entry(entry: str) -> tuple[str, str]:
     raise TranslationUnsupported(f"unsupported object entry: {entry[:80]}")
 
 
-def _attr_value(attrs: dict[str, _Attr], name: str, default: Any = None) -> Any:
+def _attr_value(
+    attrs: dict[str, _Attr],
+    name: str,
+    default: Any = None,
+    *,
+    context: _EvalContext | None = None,
+) -> Any:
     if name not in attrs:
         return default
     attr = attrs[name]
@@ -842,16 +1348,35 @@ def _attr_value(attrs: dict[str, _Attr], name: str, default: Any = None) -> Any:
         return attr.value
     if attr.kind == "bool":
         return bool(attr.value)
-    return _eval_expr(attr.value)
+    return _eval_expr(attr.value, context=context)
 
 
-def _attr_number(attrs: dict[str, _Attr], name: str, default: float | None = None) -> float:
-    value = _attr_value(attrs, name, default)
+def _attr_number(
+    attrs: dict[str, _Attr],
+    name: str,
+    default: float | None = None,
+    *,
+    context: _EvalContext | None = None,
+) -> float:
+    value = _attr_value(attrs, name, default, context=context)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         if value is None and default is not None:
             return float(default)
         raise TranslationUnsupported(f"attribute {name} must be numeric")
     return value
+
+
+def _attr_integer(
+    attrs: dict[str, _Attr],
+    name: str,
+    default: int | None = None,
+    *,
+    context: _EvalContext | None = None,
+) -> int:
+    value = _attr_number(attrs, name, default, context=context)
+    if not float(value).is_integer():
+        raise TranslationUnsupported(f"attribute {name} must be an integer frame")
+    return int(value)
 
 
 def _attr_box(
@@ -909,20 +1434,473 @@ _SUPPORTED_STYLE_KEYS = {
     "display",
     "position",
     "overflow",
+    "transform",
+    "transformOrigin",
 }
 _LAYOUT_ONLY_STYLE_KEYS = {"padding", "display", "position", "overflow"}
 
 
-def _attr_style(attrs: dict[str, _Attr]) -> dict[str, Any]:
+def _attr_style(
+    attrs: dict[str, _Attr], *, context: _EvalContext | None = None
+) -> dict[str, Any]:
     if "style" not in attrs:
         return {}
-    value = _attr_value(attrs, "style")
+    value = _attr_value(attrs, "style", context=context)
     if not isinstance(value, dict):
         raise TranslationUnsupported("style attribute must be a literal object")
     for key in value:
         if key not in _SUPPORTED_STYLE_KEYS:
             raise TranslationUnsupported(f"unsupported style property: {key}")
     return value
+
+
+def _track_same_timing(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    if left.get("extrapolate", "clamp") != right.get("extrapolate", "clamp"):
+        return False
+    lk = left.get("keys") or []
+    rk = right.get("keys") or []
+    if len(lk) != len(rk):
+        return False
+    return all(
+        a.get("at") == b.get("at")
+        and a.get("ease", "linear") == b.get("ease", "linear")
+        for a, b in zip(lk, rk, strict=False)
+    )
+
+
+def _scalar_is_track(value: Any) -> bool:
+    return isinstance(value, dict) and value.get("kind") == "track"
+
+
+def _track_value_track(track: dict[str, Any], transform, label: str) -> dict[str, Any]:
+    keys = []
+    for key in track.get("keys") or []:
+        value = transform(float(key["value"]))
+        if not math.isfinite(value):
+            raise TranslationUnsupported(f"{label} results in a non-finite value")
+        keys.append(
+            {
+                "at": float(key["at"]),
+                "value": float(value),
+                "ease": key.get("ease", "linear"),
+            }
+        )
+    result = {"kind": "track", "keys": keys}
+    if "extrapolate" in track:
+        result["extrapolate"] = track["extrapolate"]
+    return result
+
+
+def _scalar_map(value: Any, transform, label: str) -> Any:
+    if _scalar_is_track(value):
+        return _track_value_track(value, transform, label)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TranslationUnsupported(f"{label} must be numeric or a track")
+    result = transform(float(value))
+    if not math.isfinite(result):
+        raise TranslationUnsupported(f"{label} results in a non-finite value")
+    return result
+
+
+def _scalar_add(left: Any, right: Any, label: str) -> Any:
+    lt, rt = _scalar_is_track(left), _scalar_is_track(right)
+    if not lt and not rt:
+        return float(left) + float(right)
+    if lt and not rt:
+        return _scalar_map(left, lambda v: v + float(right), label)
+    if rt and not lt:
+        return _scalar_map(right, lambda v: v + float(left), label)
+    if not _track_same_timing(left, right):
+        raise TranslationUnsupported(
+            f"{label}: animated components have incompatible key timing"
+        )
+    keys = []
+    for a, b in zip(
+        left.get("keys") or [], right.get("keys") or [], strict=True
+    ):
+        keys.append(
+            {
+                "at": float(a["at"]),
+                "value": float(a["value"]) + float(b["value"]),
+                "ease": a.get("ease", "linear"),
+            }
+        )
+    return {
+        "kind": "track",
+        "keys": keys,
+        "extrapolate": left.get("extrapolate", "clamp"),
+    }
+
+
+def _scalar_sub(left: Any, right: Any, label: str) -> Any:
+    return _scalar_add(
+        left, _scalar_map(right, lambda v: -v, label), label
+    )
+
+
+def _scalar_mul(left: Any, right: Any, label: str) -> Any:
+    lt, rt = _scalar_is_track(left), _scalar_is_track(right)
+    if lt and rt:
+        raise TranslationUnsupported(
+            f"{label}: multiplying animated components requires runtime"
+        )
+    if lt:
+        factor = float(right)
+        return _scalar_map(left, lambda v: v * factor, label)
+    if rt:
+        factor = float(left)
+        return _scalar_map(right, lambda v: v * factor, label)
+    return float(left) * float(right)
+
+
+def _scalar_equal(left: Any, right: Any) -> bool:
+    lt, rt = _scalar_is_track(left), _scalar_is_track(right)
+    if lt != rt:
+        return False
+    if not lt:
+        return float(left) == float(right)
+    if not _track_same_timing(left, right):
+        return False
+    return all(
+        float(a["value"]) == float(b["value"])
+        for a, b in zip(
+            left.get("keys") or [], right.get("keys") or [], strict=True
+        )
+    )
+
+
+def _transform_origin(
+    raw: Any, box: dict[str, float], width: int, height: int
+) -> tuple[float, float]:
+    if raw is None:
+        return (box["x"] + box["width"] / 2.0, box["y"] + box["height"] / 2.0)
+    if not isinstance(raw, str):
+        raise TranslationUnsupported("transformOrigin must be a static string")
+    tokens = [token.strip().lower() for token in raw.split() if token.strip()]
+    if not tokens or len(tokens) > 2:
+        raise TranslationUnsupported("unsupported transformOrigin")
+    if len(tokens) == 1:
+        token = tokens[0]
+        if token in ("left", "center", "right"):
+            x_token, y_token = token, "center"
+        elif token in ("top", "bottom"):
+            x_token, y_token = "center", token
+        else:
+            raise TranslationUnsupported("single transformOrigin must be a keyword")
+    else:
+        first, second = tokens
+        if first in ("top", "bottom"):
+            if second in ("top", "bottom"):
+                raise TranslationUnsupported("unsupported transformOrigin")
+            x_token, y_token = second, first
+        else:
+            x_token, y_token = first, second
+        if x_token in ("top", "bottom") or y_token in ("left", "right"):
+            raise TranslationUnsupported("unsupported transformOrigin axis order")
+
+    def resolve(token: str, *, horizontal: bool) -> float:
+        if horizontal:
+            keywords = {"left": 0.0, "center": 0.5, "right": 1.0}
+            start, span, total = box["x"], box["width"], width
+        else:
+            keywords = {"top": 0.0, "center": 0.5, "bottom": 1.0}
+            start, span, total = box["y"], box["height"], height
+        if token in keywords:
+            return start + keywords[token] * span
+        match = re.match(
+            r"^(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(%|px)$", token
+        )
+        if not match:
+            raise TranslationUnsupported(f"unsupported transformOrigin token: {token}")
+        number = float(match.group(1))
+        if not math.isfinite(number):
+            raise TranslationUnsupported("transformOrigin must be finite")
+        if match.group(2) == "%":
+            return start + (number / 100.0) * span
+        return start + number / float(total)
+
+    origin_x = resolve(x_token, horizontal=True)
+    origin_y = resolve(y_token, horizontal=False)
+    if not (0.0 <= origin_x <= 1.0 and 0.0 <= origin_y <= 1.0):
+        raise TranslationUnsupported("transformOrigin must stay inside the canvas")
+    return origin_x, origin_y
+
+
+def _transform_length(
+    raw: str,
+    dynamic: list[Any],
+    *,
+    units: dict[str, float],
+    default_unit: str | None,
+    allow_zero_unitless: bool,
+    label: str,
+) -> Any:
+    sentinel = re.match(r"^\x00(\d+)\x00([A-Za-z%]*)$", raw)
+    if sentinel:
+        index = int(sentinel.group(1))
+        if not 0 <= index < len(dynamic):
+            raise TranslationUnsupported("invalid transform expression index")
+        suffix = sentinel.group(2).lower()
+        value = dynamic[index]
+        if suffix:
+            if suffix not in units:
+                raise TranslationUnsupported(f"{label}: unsupported CSS unit {suffix}")
+            factor = units[suffix]
+        elif default_unit is not None:
+            factor = units[default_unit]
+        else:
+            raise TranslationUnsupported(f"{label} requires a CSS unit")
+        if _scalar_is_track(value):
+            return _scalar_map(value, lambda v: v * factor, label)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TranslationUnsupported(f"{label} template value must be numeric")
+        number = float(value)
+        if not math.isfinite(number):
+            raise TranslationUnsupported(f"{label} must be finite")
+        return number * factor
+    match = re.match(
+        r"^(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([A-Za-z%]*)$", raw
+    )
+    if not match:
+        raise TranslationUnsupported(f"{label}: unsupported CSS value {raw!r}")
+    number = float(match.group(1))
+    if not math.isfinite(number):
+        raise TranslationUnsupported(f"{label} must be finite")
+    suffix = match.group(2).lower()
+    if suffix:
+        if suffix not in units:
+            raise TranslationUnsupported(f"{label}: unsupported CSS unit {suffix}")
+        return number * units[suffix]
+    if number == 0 and allow_zero_unitless:
+        return 0.0
+    if default_unit is not None:
+        return number * units[default_unit]
+    raise TranslationUnsupported(f"{label} requires a CSS unit")
+
+
+def _apply_similarity_vector(
+    scale: Any, rotation: Any, tx: Any, ty: Any, *, label: str
+) -> tuple[Any, Any]:
+    if (
+        not _scalar_is_track(tx)
+        and not _scalar_is_track(ty)
+        and float(tx) == 0.0
+        and float(ty) == 0.0
+    ):
+        return 0.0, 0.0
+    if _scalar_is_track(rotation):
+        raise TranslationUnsupported(
+            f"{label}: animated rotation before translate requires runtime"
+        )
+    if float(rotation) == 0.0:
+        if not _scalar_is_track(scale) and float(scale) == 1.0:
+            return tx, ty
+        return (
+            _scalar_mul(scale, tx, label),
+            _scalar_mul(scale, ty, label),
+        )
+    angle = math.radians(float(rotation))
+    cos_a = math.cos(angle)
+    sin_a = math.sin(angle)
+    x_term = _scalar_sub(
+        _scalar_mul(tx, cos_a, label), _scalar_mul(ty, sin_a, label), label
+    )
+    y_term = _scalar_add(
+        _scalar_mul(tx, sin_a, label), _scalar_mul(ty, cos_a, label), label
+    )
+    return _scalar_mul(scale, x_term, label), _scalar_mul(scale, y_term, label)
+
+
+def _css_transform(
+    value: Any,
+    *,
+    box: dict[str, float],
+    origin_x: float,
+    origin_y: float,
+    width: int,
+    height: int,
+) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        parts: list[Any] = [value]
+    elif isinstance(value, _Template):
+        parts = list(value.parts)
+    else:
+        raise TranslationUnsupported(
+            "transform must be a static CSS string or template literal"
+        )
+    dynamic: list[Any] = []
+    chunks: list[str] = []
+    for part in parts:
+        if isinstance(part, str):
+            chunks.append(part)
+            continue
+        if isinstance(part, bool) or not (
+            isinstance(part, (int, float))
+            or (isinstance(part, dict) and part.get("kind") == "track")
+        ):
+            raise TranslationUnsupported(
+                "transform template values must be numeric or tracks"
+            )
+        if isinstance(part, float) and not math.isfinite(part):
+            raise TranslationUnsupported("transform template value must be finite")
+        index = len(dynamic)
+        dynamic.append(part)
+        chunks.append(f"\x00{index}\x00")
+    text = "".join(chunks).strip()
+    if not text or text.lower() == "none":
+        return None
+    functions: list[tuple[str, list[str]]] = []
+    position = 0
+    pattern = re.compile(r"\s*([A-Za-z]+)\(([^()]*)\)\s*")
+    while position < len(text):
+        match = pattern.match(text, position)
+        if not match:
+            raise TranslationUnsupported(
+                f"unsupported CSS transform expression: {text[:100]}"
+            )
+        args = _split_top_level(match.group(2))
+        if not args or any(not arg.strip() for arg in args):
+            raise TranslationUnsupported(
+                "CSS transform function requires arguments"
+            )
+        functions.append((match.group(1), [arg.strip() for arg in args]))
+        position = match.end()
+    if not functions:
+        return None
+    translate_x: Any = 0.0
+    translate_y: Any = 0.0
+    prefix_scale: Any = 1.0
+    prefix_rotation: Any = 0.0
+    for name, args in functions:
+        if name in ("translate", "translateX", "translateY"):
+            if name == "translate":
+                if len(args) not in (1, 2):
+                    raise TranslationUnsupported(
+                        "CSS translate requires one or two values"
+                    )
+                tx = _transform_length(
+                    args[0],
+                    dynamic,
+                    units={"px": 1.0, "%": box["width"] * width / 100.0},
+                    default_unit=None,
+                    allow_zero_unitless=True,
+                    label="CSS translateX",
+                )
+                ty = (
+                    _transform_length(
+                        args[1],
+                        dynamic,
+                        units={"px": 1.0, "%": box["height"] * height / 100.0},
+                        default_unit=None,
+                        allow_zero_unitless=True,
+                        label="CSS translateY",
+                    )
+                    if len(args) == 2
+                    else 0.0
+                )
+            elif name == "translateX":
+                if len(args) != 1:
+                    raise TranslationUnsupported("CSS translateX requires one value")
+                tx = _transform_length(
+                    args[0],
+                    dynamic,
+                    units={"px": 1.0, "%": box["width"] * width / 100.0},
+                    default_unit=None,
+                    allow_zero_unitless=True,
+                    label="CSS translateX",
+                )
+                ty = 0.0
+            else:
+                if len(args) != 1:
+                    raise TranslationUnsupported("CSS translateY requires one value")
+                tx = 0.0
+                ty = _transform_length(
+                    args[0],
+                    dynamic,
+                    units={"px": 1.0, "%": box["height"] * height / 100.0},
+                    default_unit=None,
+                    allow_zero_unitless=True,
+                    label="CSS translateY",
+                )
+            prefix_tx, prefix_ty = _apply_similarity_vector(
+                prefix_scale, prefix_rotation, tx, ty, label="CSS translate"
+            )
+            translate_x = _scalar_add(translate_x, prefix_tx, "CSS translate")
+            translate_y = _scalar_add(translate_y, prefix_ty, "CSS translate")
+        elif name == "scale":
+            if len(args) not in (1, 2):
+                raise TranslationUnsupported("CSS scale requires one or two values")
+            sx = _transform_length(
+                args[0],
+                dynamic,
+                units={"": 1.0, "%": 0.01},
+                default_unit="",
+                allow_zero_unitless=True,
+                label="CSS scale",
+            )
+            if len(args) == 2:
+                sy = _transform_length(
+                    args[1],
+                    dynamic,
+                    units={"": 1.0, "%": 0.01},
+                    default_unit="",
+                    allow_zero_unitless=True,
+                    label="CSS scale",
+                )
+                if not _scalar_equal(sx, sy):
+                    raise TranslationUnsupported(
+                        "non-uniform CSS scale requires runtime"
+                    )
+            prefix_scale = _scalar_mul(prefix_scale, sx, "CSS scale")
+        elif name == "rotate":
+            if len(args) != 1:
+                raise TranslationUnsupported("CSS rotate requires one value")
+            angle = _transform_length(
+                args[0],
+                dynamic,
+                units={"deg": 1.0, "rad": 180.0 / math.pi, "turn": 360.0},
+                default_unit=None,
+                allow_zero_unitless=True,
+                label="CSS rotate",
+            )
+            prefix_rotation = _scalar_add(prefix_rotation, angle, "CSS rotation")
+        else:
+            raise TranslationUnsupported(
+                f"unsupported CSS transform function: {name}"
+            )
+    native_rotation = _scalar_map(prefix_rotation, lambda v: -v, "CSS rotation")
+
+    def validate_scale(value: float) -> float:
+        if value < 0 or value > 64:
+            raise TranslationUnsupported("CSS scale must be in [0, 64]")
+        # Picture requires strictly positive scale; CSS scale(0) collapses to
+        # the smallest representable scale at the same pivot.
+        return 0.0001 if value == 0 else value
+
+    if _scalar_is_track(prefix_scale):
+        prefix_scale = _track_value_track(prefix_scale, validate_scale, "CSS scale")
+    else:
+        prefix_scale = validate_scale(float(prefix_scale))
+    x_value = _scalar_map(
+        _scalar_add(translate_x, origin_x * width, "CSS transform position"),
+        lambda v: v / width,
+        "CSS transform position",
+    )
+    y_value = _scalar_map(
+        _scalar_add(translate_y, origin_y * height, "CSS transform position"),
+        lambda v: v / height,
+        "CSS transform position",
+    )
+    return {
+        "x": x_value,
+        "y": y_value,
+        "scale": prefix_scale,
+        "rotation": native_rotation,
+        "anchor_x": origin_x,
+        "anchor_y": origin_y,
+    }
 
 
 def _slug(tag: str) -> str:
@@ -994,6 +1972,9 @@ class _Translator:
         self.height = height
         self.fps = fps
         self.duration = duration_in_frames
+        self.context = _EvalContext(
+            fps=float(Fraction(str(fps))), duration_in_frames=duration_in_frames
+        )
         self.props = dict(props or {})
         self.source_fingerprint = source_fingerprint
         self.counter = 0
@@ -1098,9 +2079,39 @@ class _Translator:
             return value
         raise TranslationUnsupported("opacity must be numeric or interpolate track")
 
-    def _transform_from_style(self, style: dict[str, Any]) -> Any:
+    def _font_file(self, attrs: dict[str, _Attr]) -> str | None:
+        if "fontFile" not in attrs:
+            return None
+        value = _attr_value(attrs, "fontFile", context=self.context)
+        if not isinstance(value, str) or not value.strip():
+            raise TranslationUnsupported("fontFile must be a static relative path")
+        if value.startswith(("http://", "https://", "data:", "//")):
+            raise TranslationUnsupported("fontFile must be a local project path")
+        relative = value.lstrip("/")
+        if "\\" in relative or ".." in Path(relative).parts:
+            raise TranslationUnsupported("fontFile must be a safe relative path")
+        return relative
+
+    def _transform_from_style(
+        self, style: dict[str, Any], *, box: dict[str, float]
+    ) -> Any:
         opacity = self._style_opacity(style)
-        return B.transform(opacity=opacity)
+        channels: dict[str, Any] = {"opacity": opacity}
+        if "transform" in style:
+            origin_x, origin_y = _transform_origin(
+                style.get("transformOrigin"), box, self.width, self.height
+            )
+            parsed = _css_transform(
+                style.get("transform"),
+                box=box,
+                origin_x=origin_x,
+                origin_y=origin_y,
+                width=self.width,
+                height=self.height,
+            )
+            if parsed is not None:
+                channels.update(parsed)
+        return B.transform(**channels)
 
     def _background_layers(
         self, style: dict[str, Any], path: str, element: _Element | None = None
@@ -1108,18 +2119,22 @@ class _Translator:
         color = style.get("backgroundColor", style.get("background"))
         if color is None:
             return []
-        if not isinstance(color, str):
-            raise TranslationUnsupported("background color must be a static color")
-        if color.lower() in ("transparent", "none"):
-            return []
+        if isinstance(color, str):
+            if color.lower() in ("transparent", "none"):
+                return []
+        elif isinstance(color, dict) and color.get("kind") == "color_track":
+            pass
+        else:
+            raise TranslationUnsupported("background color must be static or a color track")
         have_geometry = element is not None and any(
             key in style for key in ("left", "top", "width", "height")
         )
-        box = (
-            Box(**_attr_box(element.attrs, style, self.width, self.height))
+        box_values = (
+            _attr_box(element.attrs, style, self.width, self.height)
             if have_geometry
-            else Box()
+            else {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0}
         )
+        box = Box(**box_values)
         radius = 0.0
         if element is not None and "borderRadius" in style:
             radius_value = style["borderRadius"]
@@ -1136,7 +2151,11 @@ class _Translator:
             else:
                 raise TranslationUnsupported("unsupported borderRadius")
         layer_id = self._new_id("background")
-        transform = self._transform_from_style(style) if element is not None else None
+        transform = (
+            self._transform_from_style(style, box=box_values)
+            if element is not None
+            else None
+        )
         layer = B.rect(
             layer_id,
             box=box,
@@ -1145,6 +2164,91 @@ class _Translator:
             transform=transform,
         )
         return [self._record("div.backgroundColor", path + "/backgroundColor", layer)]
+
+    def _media_options(
+        self, tag: str, attrs: dict[str, _Attr]
+    ) -> dict[str, Any]:
+        fps_fraction = Fraction(str(self.fps))
+
+        def numeric(name: str) -> float:
+            return _expr_number(
+                _attr_value(attrs, name, context=self.context), f"{tag} {name}"
+            )
+
+        rate = numeric("playbackRate") if "playbackRate" in attrs else 1.0
+        if abs(rate - 1.0) > 1e-9:
+            raise TranslationUnsupported(f"{tag} playbackRate != 1 requires runtime")
+        start_frame: int | None = None
+        for alias in ("trimBefore", "startFrom"):
+            if alias in attrs:
+                value = numeric(alias)
+                if value < 0 or not float(value).is_integer():
+                    raise TranslationUnsupported(
+                        f"{tag} {alias} must be a non-negative integer frame"
+                    )
+                if start_frame is not None and start_frame != int(value):
+                    raise TranslationUnsupported(f"{tag} trimBefore and startFrom disagree")
+                start_frame = int(value)
+        if start_frame is None:
+            start_frame = 0
+        end_frame: int | None = None
+        for alias in ("trimAfter", "endAt"):
+            if alias in attrs:
+                value = numeric(alias)
+                if value < 0 or not float(value).is_integer():
+                    raise TranslationUnsupported(
+                        f"{tag} {alias} must be a non-negative integer frame"
+                    )
+                if end_frame is not None and end_frame != int(value):
+                    raise TranslationUnsupported(f"{tag} trimAfter and endAt disagree")
+                end_frame = int(value)
+        duration: int | None = None
+        if "durationInFrames" in attrs:
+            value = numeric("durationInFrames")
+            if value <= 0 or not float(value).is_integer():
+                raise TranslationUnsupported(
+                    f"{tag} durationInFrames must be a positive integer"
+                )
+            duration = int(value)
+        if end_frame is not None:
+            if end_frame <= start_frame:
+                raise TranslationUnsupported(f"{tag} trim range is empty")
+            end_duration = end_frame - start_frame
+            duration = end_duration if duration is None else min(duration, end_duration)
+        volume = 1.0
+        if "volume" in attrs:
+            volume = _expr_number(
+                _attr_value(attrs, "volume", context=self.context), f"{tag} volume"
+            )
+            if not 0 <= volume <= 4:
+                raise TranslationUnsupported(f"{tag} volume must be within [0, 4]")
+        muted = False
+        if "muted" in attrs:
+            muted_value = _attr_value(attrs, "muted", context=self.context)
+            if not isinstance(muted_value, bool):
+                raise TranslationUnsupported(f"{tag} muted must be boolean")
+            muted = muted_value
+        loop = False
+        if "loop" in attrs:
+            loop_value = _attr_value(attrs, "loop", context=self.context)
+            if not isinstance(loop_value, bool):
+                raise TranslationUnsupported(f"{tag} loop must be boolean")
+            loop = loop_value
+        if loop and tag == "Audio":
+            raise TranslationUnsupported("Audio loop requires runtime")
+        if loop and (
+            start_frame != 0 or end_frame is not None or duration is not None
+        ):
+            raise TranslationUnsupported(
+                "looped media with a trimmed range requires runtime"
+            )
+        return {
+            "source_start": Fraction(start_frame, 1) / fps_fraction,
+            "duration": duration,
+            "volume": volume,
+            "muted": muted,
+            "loop": loop,
+        }
 
     def translate_root(self, root: _Element) -> None:
         translated = self._translate(root, root.path or "root", separable=False, in_container=False)
@@ -1183,7 +2287,11 @@ class _Translator:
             if "...spread" in attrs:
                 raise TranslationUnsupported("attribute spreads require runtime evaluation")
             if tag == "AbsoluteFill":
-                style = _attr_style(attrs)
+                style = _attr_style(attrs, context=self.context)
+                if "transform" in style or "transformOrigin" in style:
+                    raise TranslationUnsupported(
+                        "transform on AbsoluteFill container requires group transform"
+                    )
                 children = self._translate_children(
                     element, path, separable=separable, in_container=in_container
                 )
@@ -1199,25 +2307,54 @@ class _Translator:
                 self._record(tag, path, group)
                 return group
             if tag == "Sequence":
-                from_frame = int(_attr_number(attrs, "from", 0))
+                from_frame = _attr_integer(attrs, "from", 0, context=self.context)
                 if "durationInFrames" in attrs:
-                    duration = int(_attr_number(attrs, "durationInFrames"))
+                    duration = _attr_integer(
+                        attrs, "durationInFrames", context=self.context
+                    )
                     if duration <= 0:
                         raise TranslationUnsupported("Sequence durationInFrames must be positive")
                 else:
                     duration = None
+                trim_before = _attr_integer(
+                    attrs, "trimBefore", 0, context=self.context
+                )
+                if trim_before < 0:
+                    raise TranslationUnsupported("Sequence trimBefore cannot be negative")
+                if "playbackRate" in attrs:
+                    rate = _attr_number(attrs, "playbackRate", context=self.context)
+                    if abs(rate - 1.0) > 1e-9:
+                        raise TranslationUnsupported("Sequence playbackRate != 1 requires runtime")
+                if "loop" in attrs:
+                    loop_value = _attr_value(attrs, "loop", context=self.context)
+                    if not isinstance(loop_value, bool):
+                        raise TranslationUnsupported("Sequence loop must be boolean")
+                    if loop_value:
+                        raise TranslationUnsupported("Sequence loop requires runtime")
+                freeze_frame = None
+                if "freeze" in attrs:
+                    freeze_frame = _attr_integer(attrs, "freeze", context=self.context)
+                    if freeze_frame < 0:
+                        raise TranslationUnsupported("Sequence freeze frame cannot be negative")
                 offset = attrs.get("offset")
                 if offset is not None:
                     raise TranslationUnsupported("Sequence layout offset requires runtime")
                 children = self._translate_children(
                     element, path, separable=True, in_container=True
                 )
+                if freeze_frame is not None:
+                    freeze_layer = B.freeze(
+                        self._new_id("Freeze"), children, frame=freeze_frame
+                    )
+                    self._record("Sequence.freeze", path + "/freeze", freeze_layer)
+                    children = [freeze_layer]
                 sequence_id = self._new_id("Sequence")
                 sequence = B.sequence(
                     sequence_id,
                     children,
                     from_frame=from_frame,
                     duration_in_frames=duration,
+                    trim_start=trim_before,
                 )
                 self._record(tag, path, sequence)
                 return sequence
@@ -1228,7 +2365,9 @@ class _Translator:
                         raise TranslationUnsupported(
                             "Series children must be Series.Sequence elements"
                         )
-                    duration = int(_attr_number(child.attrs, "durationInFrames"))
+                    duration = _attr_integer(
+                        child.attrs, "durationInFrames", context=self.context
+                    )
                     child_path = f"{path}/Series.Sequence[{index}]"
                     group_children = self._translate_children(
                         child, child_path, separable=True, in_container=True
@@ -1242,8 +2381,12 @@ class _Translator:
                 self._record(tag, path, series)
                 return series
             if tag == "Loop":
-                duration = int(_attr_number(attrs, "durationInFrames"))
-                times = int(_attr_number(attrs, "times")) if "times" in attrs else None
+                duration = _attr_integer(attrs, "durationInFrames", context=self.context)
+                times = (
+                    _attr_integer(attrs, "times", context=self.context)
+                    if "times" in attrs
+                    else None
+                )
                 children = self._translate_children(
                     element, path, separable=True, in_container=True
                 )
@@ -1257,7 +2400,9 @@ class _Translator:
                 self._record(tag, path, layer)
                 return layer
             if tag == "Freeze":
-                frame = int(_attr_number(attrs, "frame"))
+                frame = _attr_integer(attrs, "frame", context=self.context)
+                if frame < 0:
+                    raise TranslationUnsupported("Freeze frame cannot be negative")
                 children = self._translate_children(
                     element, path, separable=True, in_container=True
                 )
@@ -1266,21 +2411,37 @@ class _Translator:
                 self._record(tag, path, layer)
                 return layer
             if tag == "Solid":
-                color = _attr_value(attrs, "color", "#000000")
+                color = _attr_value(attrs, "color", "#000000", context=self.context)
                 if not isinstance(color, str):
                     raise TranslationUnsupported("Solid color must be a static color")
                 layer = B.solid(self._new_id("Solid"), color=color)
                 self._record(tag, path, layer)
                 return layer
             if tag in ("Img", "Video", "Audio"):
-                src = _attr_value(attrs, "src")
+                src = _attr_value(attrs, "src", context=self.context)
                 if not isinstance(src, str):
                     raise TranslationUnsupported(f"{tag} src must be staticFile(...) or a path")
-                style = _attr_style(attrs)
+                style = _attr_style(attrs, context=self.context)
                 kind = {"Img": "image", "Video": "video", "Audio": "audio"}[tag]
                 asset_id = self._asset(src, kind)
                 layer_id = self._new_id(tag)
+                box_values = _attr_box(attrs, style, self.width, self.height)
                 if tag == "Img":
+                    if any(
+                        key in attrs
+                        for key in (
+                            "trimBefore",
+                            "startFrom",
+                            "trimAfter",
+                            "endAt",
+                            "durationInFrames",
+                            "playbackRate",
+                            "volume",
+                            "muted",
+                            "loop",
+                        )
+                    ):
+                        raise TranslationUnsupported("Img does not accept media trim props")
                     fit = style.get("objectFit", "contain")
                     if fit == "fill":
                         fit = "stretch"
@@ -1290,10 +2451,11 @@ class _Translator:
                         layer_id,
                         asset_id,
                         fit=fit,
-                        box=B.box(**_attr_box(attrs, style, self.width, self.height)),
-                        transform=self._transform_from_style(style),
+                        box=B.box(**box_values),
+                        transform=self._transform_from_style(style, box=box_values),
                     )
                 elif tag == "Video":
+                    media = self._media_options(tag, attrs)
                     fit = style.get("objectFit", "contain")
                     if fit == "fill":
                         fit = "stretch"
@@ -1303,15 +2465,27 @@ class _Translator:
                         layer_id,
                         asset_id,
                         fit=fit,
-                        box=B.box(**_attr_box(attrs, style, self.width, self.height)),
-                        transform=self._transform_from_style(style),
+                        box=B.box(**box_values),
+                        source_start=media["source_start"],
+                        play_audio=not media["muted"],
+                        volume=media["volume"],
+                        loop=media["loop"],
+                        duration_in_frames=media["duration"],
+                        transform=self._transform_from_style(style, box=box_values),
                     )
                 else:
-                    layer = B.audio(layer_id, asset_id)
+                    media = self._media_options(tag, attrs)
+                    layer = B.audio(
+                        layer_id,
+                        asset_id,
+                        source_start=media["source_start"],
+                        volume=0.0 if media["muted"] else media["volume"],
+                        duration_in_frames=media["duration"],
+                    )
                 self._record(tag, path, layer)
                 return layer
             if tag == "Chart":
-                data = _attr_value(attrs, "data")
+                data = _attr_value(attrs, "data", context=self.context)
                 if not isinstance(data, list):
                     raise TranslationUnsupported("Chart data must be a static literal array")
                 points = []
@@ -1325,27 +2499,41 @@ class _Translator:
                             entry.get("color"),
                         )
                     )
-                style = _attr_style(attrs)
-                chart_kind = _attr_value(attrs, "chart", "bar")
+                style = _attr_style(attrs, context=self.context)
+                chart_kind = _attr_value(attrs, "chart", "bar", context=self.context)
                 if chart_kind not in ("bar", "line", "area", "pie"):
                     raise TranslationUnsupported("unsupported chart kind")
+                box_values = _attr_box(attrs, style, self.width, self.height)
+                font_file = self._font_file(attrs)
                 layer = B.chart(
                     self._new_id("Chart"),
                     chart=chart_kind,
                     data=points,
-                    box=B.box(**_attr_box(attrs, style, self.width, self.height)),
-                    title=str(_attr_value(attrs, "title", "")),
-                    show_values=bool(_attr_value(attrs, "showValues", False)),
-                    progress=_attr_value(attrs, "progress", 1.0),
+                    box=B.box(**box_values),
+                    title=str(_attr_value(attrs, "title", "", context=self.context)),
+                    show_values=bool(
+                        _attr_value(attrs, "showValues", False, context=self.context)
+                    ),
+                    progress=_attr_value(attrs, "progress", 1.0, context=self.context),
+                    font_family=str(style.get("fontFamily", "Arial")),
+                    font_file=font_file,
+                    transform=self._transform_from_style(style, box=box_values),
                 )
                 self._record(tag, path, layer)
                 return layer
             if tag in ("div", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6") or tag == "Fragment":
-                style = _attr_style(attrs)
+                style = _attr_style(attrs, context=self.context)
                 if any(key in style for key in _LAYOUT_ONLY_STYLE_KEYS):
                     self.warnings.append(f"{path}: layout-only CSS keys are ignored")
                 element_children = [child for child in element.children if isinstance(child, _Element)]
                 if element_children:
+                    if any(
+                        key in style
+                        for key in ("transform", "transformOrigin", "opacity")
+                    ):
+                        raise TranslationUnsupported(
+                            "group transform or opacity on container requires browser DOM grouping"
+                        )
                     if tag != "Fragment" and any(
                         key in style
                         for key in (
@@ -1440,6 +2628,27 @@ class _Translator:
                         layers.append(result)
                 continue
             if isinstance(child, _ExprChild):
+                expr_path = f"{path}/expression[{index}]"
+                entry = {
+                    "path": expr_path,
+                    "tag": "expression",
+                    "extension": "runtime",
+                    "reason": "dynamic child expression requires runtime evaluation",
+                    "separable": separable,
+                }
+                self.unsupported.append(entry)
+                if separable:
+                    self.live_subtrees.append(
+                        {
+                            **entry,
+                            "execution_mode": "managed",
+                            "fallback": "frozen",
+                            "editable_fields": ["placement"],
+                            "timing": {"start_frame": 0, "parent": path},
+                        }
+                    )
+                else:
+                    self.whole_required = True
                 continue
             child_path = f"{path}/{child.tag}[{index}]"
             child.path = child_path
@@ -1472,6 +2681,11 @@ class _Translator:
     ) -> Any:
         unit = min(self.width, self.height)
         font_size = style.get("fontSize", unit * 0.08)
+        if isinstance(font_size, str) and font_size.strip().endswith("px"):
+            try:
+                font_size = float(font_size.strip()[:-2])
+            except ValueError as exc:
+                raise TranslationUnsupported("fontSize must be numeric") from exc
         if isinstance(font_size, bool) or not isinstance(font_size, (int, float)):
             raise TranslationUnsupported("fontSize must be numeric")
         size = float(font_size) / unit
@@ -1503,6 +2717,7 @@ class _Translator:
             text_value,
             box=B.box(**box_values),
             font_family=str(style.get("fontFamily", "Arial")),
+            font_file=self._font_file(element.attrs),
             size=max(0.001, min(1.0, size)),
             weight=max(1, min(1000, weight)),
             italic=style.get("fontStyle") == "italic",
@@ -1511,7 +2726,7 @@ class _Translator:
             color=color,
             align=align,
             valign="top",
-            transform=self._transform_from_style(style),
+            transform=self._transform_from_style(style, box=box_values),
         )
         self._record(element.tag, path, layer)
         return layer
@@ -1729,6 +2944,32 @@ def translate_tsx(
             "translation": "static-jsx-subset",
         },
     }
+    boundary_summary = {
+        "execution_mode": execution_mode,
+        "runtime_required": runtime_required,
+        "whole_composition_runtime_required": bool(
+            translator.whole_required or body_issues
+        ),
+        "unsupported": [
+            {
+                "path": item["path"],
+                "tag": item["tag"],
+                "extension": item["extension"],
+                "reason": item["reason"],
+                "separable": item["separable"],
+            }
+            for item in unsupported
+        ],
+        "live_subtrees": [
+            {
+                "path": item["path"],
+                "execution_mode": item["execution_mode"],
+                "fallback": item["fallback"],
+            }
+            for item in live
+        ],
+    }
+    report["translation_boundaries"] = boundary_summary
     return {
         **base_report,
         "status": status,
@@ -1741,6 +2982,7 @@ def translate_tsx(
         "live_subtrees": live,
         "warnings": translator.warnings,
         "extensions": extensions,
+        "translation_boundaries": boundary_summary,
         "report": report,
         "frozen_plan": _frozen_plan(
             composition=composition_name,

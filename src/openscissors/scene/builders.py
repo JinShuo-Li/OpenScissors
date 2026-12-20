@@ -117,8 +117,18 @@ def transform(
     scale: NumberLike = 1.0,
     rotation: NumberLike = 0.0,
     opacity: NumberLike = 1.0,
+    anchor_x: NumberLike = 0.5,
+    anchor_y: NumberLike = 0.5,
 ) -> Transform:
-    return Transform(x=x, y=y, scale=scale, rotation=rotation, opacity=opacity)
+    return Transform(
+        x=x,
+        y=y,
+        scale=scale,
+        rotation=rotation,
+        opacity=opacity,
+        anchor_x=anchor_x,
+        anchor_y=anchor_y,
+    )
 
 
 def mask(

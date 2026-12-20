@@ -136,6 +136,35 @@ def test_mcp_motion_and_scoring_surfaces(tmp_path: Path):
                 },
             )
             assert inspected["value"] == "#FF0000"
+            controls = await call(
+                "query",
+                kind="scenes",
+                options={
+                    "action": "controls",
+                    "scene": "title",
+                    "props": {},
+                },
+            )
+            assert controls["scene"] == "scenes/title.scene.json"
+            assert controls["scene_path"] == "scenes/title.scene.json"
+            assert len(controls["scene_digest"]) == 64
+            assert controls["controls"]["schema_version"] == 1
+            assert controls["controls"]["layers"][0]["id"] == "bg"
+            assert controls["controls"]["layers"][0]["path"] == "layers[0]"
+            assert controls["controls"]["layer_paths"]["bg"] == "layers[0]"
+            assert controls["effective_metadata"]["width"] == 32
+            assert controls["resolved_props"] == {}
+            bad_controls = await session.call_tool(
+                "query",
+                {
+                    "kind": "scenes",
+                    "options": {
+                        "action": "controls",
+                        "scene": "../outside.scene.json",
+                    },
+                },
+            )
+            assert bad_controls.isError
 
             dry = await call(
                 "edit",
