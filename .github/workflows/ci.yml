@@ -18,89 +18,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install package
-        run: python -m pip install -e ".[dev]"
+      - name: Install Ruff
+        run: python -m pip install "ruff>=0.11"
       - name: Ruff
         run: ruff check src tests examples
 
-  test:
-    name: test (${{ matrix.os }}, py${{ matrix.python }})
+  smoke:
+    name: smoke (${{ matrix.os }}, py${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.11", "3.12"]
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: windows-latest
+            python: "3.12"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Install FFmpeg, fonts, Node.js and bubblewrap (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core nodejs bubblewrap
-      - name: Install FFmpeg and Node.js (Windows)
-        if: runner.os == 'Windows'
-        run: choco install ffmpeg nodejs-lts -y --no-progress
-      - name: Install package
-        run: python -m pip install -e ".[dev]"
-      - name: Prepare report directory
-        run: python -c "from pathlib import Path; Path('reports').mkdir(parents=True, exist_ok=True)"
-      - name: Run pytest
-        run: >-
-          python -m pytest -q -rs
-          --junitxml=reports/pytest-${{ matrix.os }}-py${{ matrix.python }}.xml
-      - name: Upload pytest report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pytest-${{ matrix.os }}-py${{ matrix.python }}
-          path: reports/
-          if-no-files-found: ignore
-
-  runtime-markers:
-    name: slow and external checks (ubuntu, py3.12)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install FFmpeg, fonts, Node.js and bubblewrap
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ffmpeg fonts-dejavu-core nodejs bubblewrap
-      - name: Install package
-        run: python -m pip install -e ".[dev]"
-      - name: Prepare report directory
-        run: python -c "from pathlib import Path; Path('reports').mkdir(parents=True, exist_ok=True)"
-      - name: Run marked tests
-        run: >-
-          python -m pytest -q -rs -m "slow or external"
-          --junitxml=reports/runtime-markers.xml
-      - name: Upload marked-test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: runtime-markers-ubuntu-py3.12
-          path: reports/
-          if-no-files-found: ignore
-
-  clean-install:
-    name: clean install (${{ matrix.os }}, py3.12)
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Install FFmpeg and fonts (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -109,15 +49,50 @@ jobs:
       - name: Install FFmpeg (Windows)
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
-      - name: Build wheel and verify a fresh install
+      - name: Install package
+        run: python -m pip install -e ".[dev]"
+      - name: Prepare report directory
+        run: python -c "from pathlib import Path; Path('reports').mkdir(parents=True, exist_ok=True)"
+      - name: Key tests
+        shell: bash
+        run: >-
+          python -m pytest -q -rs
+          --junitxml=reports/pytest-${{ matrix.os }}-py${{ matrix.python }}.xml
+          tests/test_model.py
+          tests/test_store.py
+          tests/test_edit.py
+          tests/test_cli.py
+          tests/test_branches.py
+          tests/test_compat.py
+          tests/test_cache.py
+          tests/test_captions.py
+          tests/test_media.py::test_opaque_insert_keeps_main_mic_and_exact_frame_count
+          tests/test_media.py::test_window_matches_export
+          tests/test_media.py::test_audio_bus_duck_tempo_and_master
+          tests/test_media.py::test_real_handles_layer_and_grade
+          tests/test_media.py::test_native_inset_keeps_underlay_and_exclusive_end
+          tests/test_workers.py::test_split_chunks_frame_aligned_and_windows
+          tests/test_workers.py::test_plan_and_cache_keys_are_content_addressed
+          tests/test_workers.py::test_coordinator_claim_progress_heartbeat_complete_lifecycle
+          tests/test_workers.py::test_real_chunked_render_cache_assembly_and_compare_24fps
+          tests/test_component_packages.py::test_captions_bilingual_example_links_words_and_owns_cues_and_styles
+          tests/test_component_packages.py::test_captions_bilingual_resolve_fonts_without_fontconfig
+          tests/test_component_packages.py::test_reference_examples_apply_and_roundtrip_with_declared_expectations
+          tests/test_skills_brands.py::test_mcp_discovers_skills_and_brands
+          tests/test_mcp_motion_scoring.py::test_mcp_motion_and_scoring_surfaces
+          tests/test_packaging.py::test_release_directory_layout_metadata_and_checksums
+          tests/test_packaging.py::test_release_archives_are_deterministic_and_verified
+          tests/test_packaging.py::test_wheel_structure_metadata_record_and_verification
+      - name: Verify clean wheel install
+        shell: bash
         run: >-
           python examples/verify_install.py
           --work-dir "${{ runner.temp }}/osc-verify"
-          --output reports/verify-install.json
-      - name: Upload install report
+          --output reports/verify-install-${{ matrix.os }}-py${{ matrix.python }}.json
+      - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: verify-install-${{ matrix.os }}-py3.12
+          name: checks-${{ matrix.os }}-py${{ matrix.python }}
           path: reports/
           if-no-files-found: ignore

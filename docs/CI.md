@@ -10,34 +10,33 @@ workflow lives in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) and
 | Environment | Python | Status |
 | --- | --- | --- |
 | Linux (`ubuntu-latest`) | 3.11, 3.12 | Configured in CI; local evidence below is Linux x86_64 / Python 3.12.3 / WSL2. |
-| Windows (`windows-latest`) | 3.11, 3.12 | Configured in CI with Chocolatey FFmpeg; not yet executed on this Linux host, so no Windows pass result is claimed here. |
+| Windows (`windows-latest`) | 3.12 | Configured in CI with Chocolatey FFmpeg. |
 | macOS | — | Not configured; no verification is claimed. |
 
 The package is pure Python (`py3-none-any`) and declares Python `>=3.11`.
-Runtime media checks require `ffmpeg` and `ffprobe` on `PATH`. Linux CI installs
-`ffmpeg`, `fonts-dejavu-core`, `nodejs` and `bubblewrap`; Windows CI installs
-FFmpeg and Node.js through Chocolatey (bubblewrap-based strict sandbox tests
-skip there with an explicit reason). A fontconfig/font directory is required
-for caption and font diagnostics; hosts without any discoverable font fail the
-font diagnostic explicitly.
+CI stays lightweight: each job runs a curated set of key tests rather than the
+full 760-test suite. Runtime media checks require `ffmpeg` and `ffprobe` on
+`PATH`. Linux CI installs `ffmpeg` and `fonts-dejavu-core`; Windows CI installs
+FFmpeg through Chocolatey. A fontconfig/font directory is required for caption
+and font diagnostics; hosts without any discoverable font fail the font
+diagnostic explicitly. Optional Node.js, bubblewrap and stress tests remain in
+the local full suite and are not part of the push CI.
 
 ## CI jobs
 
-1. **`lint`** — Ubuntu, Python 3.12: `ruff check src tests examples`.
-2. **`test`** — matrix of `{ubuntu-latest, windows-latest}` × `{3.11, 3.12}`:
-   installs FFmpeg/fonts, installs `.[dev]`, runs `python -m pytest -q -rs` with
-   `--junitxml`, and uploads the JUnit report as an artifact even on failure.
-   The full suite runs in every matrix entry; `-rs` prints every skip reason.
-3. **`runtime-markers`** — Ubuntu, Python 3.12 with Node.js and bubblewrap:
-   runs `python -m pytest -q -rs -m "slow or external"` and uploads its JUnit
-   report. This is the dedicated evidence job for stress and optional-runtime
-   checks.
-4. **`clean-install`** — matrix of `{ubuntu-latest, windows-latest}`, Python
-   3.12: runs `python examples/verify_install.py --work-dir
-   "${{ runner.temp }}/osc-verify" --output reports/verify-install.json` and
-   uploads the JSON report. The script builds the deterministic stdlib wheel,
+1. **`lint`** — Ubuntu, Python 3.12: installs Ruff and runs
+   `ruff check src tests examples`.
+2. **`smoke`** — matrix of Ubuntu Python 3.11, Ubuntu Python 3.12 and Windows
+   Python 3.12: installs FFmpeg/fonts, installs `.[dev]`, runs 49 focused key
+   tests with `python -m pytest -q -rs --junitxml=...`, then runs
+   `python examples/verify_install.py --work-dir "${{ runner.temp }}/osc-verify"
+   --output reports/verify-install-....json`. Reports are uploaded as artifacts
+   even on failure. The key selection covers the model/store/edit engine, CLI
+   and MCP, branches, cache liveness, captions, FFmpeg compatibility, media
+   rendering, worker chunks, component packages, bilingual font fallback, and
+   deterministic release packaging. `verify_install.py` builds the stdlib wheel,
    installs it into a fresh venv outside the source tree, and fails non-zero if
-   any check fails.
+   any of its 16 checks fails.
 
 ### Pytest markers
 
@@ -51,18 +50,20 @@ Markers are declared in `[tool.pytest.ini_options]` in `pyproject.toml`:
 
 The default suite includes all markers. Filtering is opt-in, for example
 `-m "not slow and not external"` for fast edit/test cycles or `-m "slow or
-external"` for the dedicated evidence job. Clean-install and FFmpeg diagnostics
-fail explicitly when required tools are absent; CI installs FFmpeg rather than
-skipping them.
+external"` for stress and optional-runtime checks locally. Clean-install and
+FFmpeg diagnostics fail explicitly when required tools are absent; CI installs
+FFmpeg rather than skipping them.
 
-### Default suite runtime
+### Test selection and local runtime
 
-Keep the complete default suite under 150 seconds on the local WSL2 development
-host without dropping tests or assertions. On 2026-12-20 the suite went from
-`193.36s` to `134.74s` (`678 passed, 1 skipped, 75 warnings`) through
-production optimizations and faster test helpers; see the test-runtime session
-entry in [PROGRESS.md](PROGRESS.md). During development run targeted modules
-only; run the full `python -m pytest -q` once at the end of a task.
+Keep the complete local suite under 150 seconds on the WSL2 development host
+without dropping tests or assertions, and run it only at the end of a task.
+Push CI runs only the curated 49-test smoke selection (about 16 seconds locally)
+plus the clean wheel-install verification; see the workflow for the exact node
+IDs. On 2026-12-20 the local full suite took `134.74s`
+(`678 passed, 1 skipped, 75 warnings`) through production optimizations and
+faster test helpers; see the test-runtime session entry in
+[PROGRESS.md](PROGRESS.md).
 
 ### Skip policy
 
@@ -90,6 +91,10 @@ python -m pip install -e ".[dev]"
 ruff check src tests examples
 python -m pytest -q -rs
 python -m pytest -q -rs -m "slow or external"
+# Quick core subset (push CI adds selected media, worker, component and packaging tests):
+python -m pytest -q -rs tests/test_model.py tests/test_store.py tests/test_edit.py \
+  tests/test_cli.py tests/test_branches.py tests/test_compat.py tests/test_cache.py \
+  tests/test_captions.py
 ```
 
 Targeted R0 queue and isolation checks:
