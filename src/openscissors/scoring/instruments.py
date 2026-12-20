@@ -2657,6 +2657,43 @@ def _asset_usable(entry: InstrumentEntry, environment: InstrumentEnvironment) ->
     return False, ("unknown-engine",), ()
 
 
+def instrument_availability(
+    entry: InstrumentEntry, environment: InstrumentEnvironment
+) -> tuple[bool, tuple[str, ...], tuple[Diagnostic, ...]]:
+    """Public availability probe used by audition classification and delivery."""
+    return _asset_usable(entry, environment)
+
+
+def external_asset_path(
+    entry: InstrumentEntry, environment: InstrumentEnvironment
+) -> str | None:
+    """Return the external bank or SFZ path used for an available entry."""
+    if entry.engine == "soundfont":
+        if entry.id.startswith("gm."):
+            return environment.soundfont_path
+        if entry.asset_path:
+            return entry.asset_path
+        pack = next(
+            (
+                item
+                for item in environment.packs
+                if item.kind == "soundfont"
+                and (item.instrument_id == entry.id or entry.id.startswith("gm."))
+            ),
+            None,
+        )
+        return pack.path if pack is not None else environment.soundfont_path
+    if entry.engine in ("sfz", "sfizz"):
+        if entry.asset_path:
+            return entry.asset_path
+        pack = next(
+            (item for item in environment.packs if item.instrument_id == entry.id),
+            None,
+        )
+        return pack.path if pack is not None else None
+    return None
+
+
 def resolve_instruments(
     score: Score,
     *,
@@ -3077,12 +3114,14 @@ __all__ = [
     "builtin_entries",
     "canonical_checksum",
     "drum_kit_note_map",
+    "external_asset_path",
     "fallback_instrument",
     "gm_coverage",
     "gm_drum_entries",
     "gm_program_entries",
     "import_sfz_patch",
     "instruction_map",
+    "instrument_availability",
     "instrument_for_program",
     "make_entry",
     "map_instruction",

@@ -1065,7 +1065,10 @@ def build_render_plan(
         missing_packs=resolved.missing_packs,
         substitutions=tuple(substitutions),
         frozen=tuple(
-            {ref.checksum: ref for ref in frozen_used}.values()
+            {
+                (ref.kind, ref.bus or "", ref.checksum): ref
+                for ref in frozen_used
+            }.values()
         ),
         nondeterministic=tuple(nondeterministic),
         worker=worker,
@@ -1143,8 +1146,16 @@ def render_plan_audio(
     sources: Mapping[str, np.ndarray | str | Path] | None = None,
     seed: int = 1,
     path_base_dir: str | Path | None = None,
+    environment: InstrumentEnvironment | None = None,
+    index: InstrumentIndex | None = None,
+    external_gain: float = 0.5,
 ) -> RenderResult:
-    """Synthesize and mix a render plan with frozen fallback support."""
+    """Synthesize and mix a render plan with frozen fallback support.
+
+    When ``environment`` supplies cleared external banks and an adapter,
+    resolved SoundFont/SFZ voices render through that actual engine; otherwise
+    a warning is recorded and deterministic synthesis is used explicitly.
+    """
     if frozen_audio is None:
         frozen_audio = {}
     if sources is None:
@@ -1157,6 +1168,7 @@ def render_plan_audio(
         events_by_voice.setdefault(event.voice, []).append(event)
     track_sources: dict[str, np.ndarray | str | Path] = dict(sources)
     synth_stats: dict[str, dict[str, object]] = {}
+    external_stats: dict[str, dict[str, object]] = {}
     frozen_used: list[str] = []
     diagnostics: list[Diagnostic] = list(plan.diagnostics)
     master_frozen_ref = next(
@@ -1309,6 +1321,73 @@ def render_plan_audio(
             )
             continue
         voice_events = events_by_voice.get(voice_id, [])
+        if resolution.source == "engine" and resolution.engine != "builtin":
+            if environment is None:
+                diagnostics.append(
+                    Diagnostic(
+                        level="warning",
+                        code="instrument.external-render-unavailable",
+                        message=(
+                            f"Voice {voice_id} resolved to external engine "
+                            f"{resolution.engine} ({resolution.instrument}) but no "
+                            "instrument environment was supplied for rendering; "
+                            "using deterministic built-in synthesis."
+                        ),
+                        object=bus.id,
+                        voice=voice_id,
+                        instrument=resolution.instrument,
+                        details={"reason": "environment-missing"},
+                    )
+                )
+            else:
+                from .external_render import (
+                    ExternalRenderError,
+                    render_external_voice_audio,
+                )
+
+                try:
+                    external = render_external_voice_audio(
+                        plan,
+                        resolution,
+                        voice_events,
+                        environment=environment,
+                        index=index,
+                        gain=external_gain,
+                    )
+                except (ExternalRenderError, OSError, RuntimeError, ValueError) as error:
+                    diagnostics.append(
+                        Diagnostic(
+                            level="warning",
+                            code="instrument.external-render-failed",
+                            message=(
+                                f"External render for voice {voice_id} "
+                                f"({resolution.instrument}) failed; using deterministic "
+                                f"built-in synthesis: {error}"
+                            ),
+                            object=bus.id,
+                            voice=voice_id,
+                            instrument=resolution.instrument,
+                            details={"reason": str(error)},
+                        )
+                    )
+                else:
+                    track_sources[bus.id] = external.audio
+                    stats_record: dict[str, object] = {
+                        "external_engine": True,
+                        "adapter": external.adapter,
+                        "asset_path": external.asset_path,
+                        "load_time_ms": external.load_time_ms,
+                        "midi_bytes": external.midi_bytes,
+                        "wire_bytes": external.wire_bytes,
+                        "notes_rendered": external.notes_rendered,
+                        "frames": int(external.audio.shape[0]),
+                        "peak": float(np.max(np.abs(external.audio)))
+                        if external.audio.size
+                        else 0.0,
+                    }
+                    synth_stats[voice_id] = stats_record
+                    external_stats[voice_id] = stats_record
+                    continue
         started = time.perf_counter()
         audio, voice_stats = synthesize_events(
             voice_events,
@@ -1388,6 +1467,11 @@ def render_plan_audio(
             3,
         ),
         "synth_voice_stats": synth_stats,
+        "external_voices": external_stats,
+        "external_load_ms": round(
+            sum(float(item.get("load_time_ms", 0.0)) for item in external_stats.values()),
+            3,
+        ),
         "reconstruction": dict(mix.reconstruction),
         "frozen_used": list(dict.fromkeys(frozen_used)),
     }
@@ -1436,6 +1520,8 @@ _MANIFEST_TIMING_KEYS = frozenset(
         "synth_elapsed_ms",
         "mix_elapsed_ms",
         "cold_load_ms",
+        "load_time_ms",
+        "external_load_ms",
         "chunks_ms",
         "serve_ms",
         "total_elapsed_ms",

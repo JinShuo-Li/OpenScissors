@@ -13,6 +13,12 @@ import numpy as np
 
 from .audio_io import sha256_bytes, sha256_file, write_audio_file
 from .audio_worker import run_worker_range, worker_plan_summary
+from .audition_inventory import (
+    classify_auditions,
+    measure_audition,
+    measure_installed,
+    render_audition,
+)
 from .clock import MeterChange, MeterMap, MusicalClock, TempoEvent, TempoMap
 from .compose import (
     HitCue,
@@ -29,6 +35,18 @@ from .compose import (
     voice_chords,
     write_counterline,
 )
+from .edit_to_picture import (
+    apply_hit_refit_choice,
+    apply_lock_resolution,
+    build_edit_view,
+    refit_hit_plan,
+    revise_bars_preserving_hand_played,
+    set_articulation,
+    set_expression_point,
+    set_sustain_point,
+    set_sustain_span,
+    set_velocity,
+)
 from .exercises import exercise_catalog, run_exercise
 from .instruments import (
     InstrumentEnvironment,
@@ -37,6 +55,12 @@ from .instruments import (
     gm_coverage,
     instruction_map,
     unavailable_articulations,
+)
+from .listen import (
+    SCENARIOS,
+    deliver_scenario,
+    reopen_freeze_package,
+    run_scenario,
 )
 from .midi import export_midi, import_midi_file
 from .models import (
@@ -64,6 +88,7 @@ from .performance import (
     quantize_score,
     swing_performance,
 )
+from .reflow import Lock
 from .render import (
     build_render_plan,
     export_delivery,
@@ -71,6 +96,7 @@ from .render import (
     render_plan_summary,
 )
 from .session import (
+    add_hand_played_phrase,
     create_document,
     regenerate_performance,
     set_meter,
@@ -78,7 +104,7 @@ from .session import (
     set_tempo,
     transpose_notes,
 )
-from .synth import DEFAULT_SAMPLE_RATE, audition_audio
+from .synth import DEFAULT_SAMPLE_RATE
 
 __all__ = ["add_commands", "execute"]
 
@@ -192,6 +218,8 @@ _NON_DETERMINISTIC_KEYS = frozenset(
         "realtime_factor",
         "synth_voice_stats",
         "deadline_misses",
+        "load_time_ms",
+        "external_load_ms",
     }
 )
 
@@ -1468,7 +1496,7 @@ def _cmd_audition(args: argparse.Namespace) -> dict[str, Any]:
         environment=environment,
         articulation=getattr(args, "articulation", None),
     )
-    audio, metadata = audition_audio(
+    audio, metadata = render_audition(
         instrument_id,
         articulation=getattr(args, "articulation", None),
         sample_rate=sample_rate,
@@ -1561,6 +1589,396 @@ def _cmd_exercises(args: argparse.Namespace) -> dict[str, Any]:
         "command": "exercises",
         "action": "run",
         "result": exercise_result.summary,
+    }
+
+
+# ---------------------------------------------------------------------------
+# R6 workflow commands
+# ---------------------------------------------------------------------------
+
+
+def _add_environment_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--soundfont")
+    parser.add_argument("--soundfont-cleared", action="store_true")
+    parser.add_argument("--fluidsynth")
+    parser.add_argument("--sfizz")
+
+
+def _parse_locks(value: str | None) -> tuple[Lock, ...]:
+    if not value:
+        return ()
+    text = value.strip()
+    path = Path(text)
+    if path.is_file():
+        payload = json.loads(path.read_text(encoding="utf8"))
+    else:
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"Locks must be a JSON file or JSON array: {value}") from error
+    if isinstance(payload, dict):
+        payload = payload.get("locks", [])
+    if not isinstance(payload, list):
+        raise ValueError("Locks payload must be a JSON array")
+    locks = tuple(Lock.model_validate(item) for item in payload)
+    if len({lock.id for lock in locks}) != len(locks):
+        raise ValueError("Lock IDs must be unique")
+    return locks
+
+
+def _cmd_audition_inventory(args: argparse.Namespace) -> dict[str, Any]:
+    requested: list[str] = list(getattr(args, "instruments", None) or [])
+    for token in getattr(args, "instrument", None) or []:
+        requested.append(token)
+    requested.extend(_csv(getattr(args, "instrument_csv", None)))
+    environment = _build_environment(args)
+    sample_rate = int(getattr(args, "sample_rate", None) or 8000)
+    inventory = classify_auditions(
+        requested or None,
+        environment=environment,
+        measure=False,
+    )
+    measurements = []
+    if getattr(args, "measure", False):
+        if inventory.installed:
+            inventory = measure_installed(
+                inventory,
+                environment=environment,
+                sample_rate=sample_rate,
+                seed=int(getattr(args, "seed", 1) or 1),
+            )
+            for candidate in inventory.installed:
+                measurements.append(
+                    measure_audition(
+                        candidate.requested,
+                        sample_rate=sample_rate,
+                        seed=int(getattr(args, "seed", 1) or 1),
+                        environment=environment,
+                    ).model_dump(mode="json")
+                )
+        else:
+            inventory = inventory.model_copy(update={"measured": True})
+    written = None
+    if getattr(args, "output", None) is not None:
+        written = _write_json(
+            args.output,
+            {
+                "inventory": inventory.model_dump(mode="json"),
+                "measurements": measurements,
+            },
+        )
+    return {
+        "command": "audition-inventory",
+        "summary": inventory.summary(),
+        "inventory": inventory.model_dump(mode="json"),
+        "measurements": measurements,
+        "written": written,
+    }
+
+
+def _cmd_edit_view(args: argparse.Namespace) -> dict[str, Any]:
+    score, performance = _source_score_performance(
+        args, default_exercise="dry-piano", generate_if_missing=True
+    )
+    bars = _parse_bars(getattr(args, "bars", None))
+    fps = _rational(args.fps) if getattr(args, "fps", None) else None
+    start = _rational(args.start) if getattr(args, "start", None) is not None else None
+    end = _rational(args.end) if getattr(args, "end", None) is not None else None
+    voices = _csv(getattr(args, "voices", None)) or None
+    environment = _build_environment(args)
+    view = build_edit_view(
+        score,
+        performance,
+        bars=bars,
+        start=start,
+        end=end,
+        voices=voices,
+        fps=fps,
+        sample_rate=getattr(args, "sample_rate", None),
+        environment=environment,
+    )
+    payload = view.model_dump(mode="json")
+    written = None
+    if getattr(args, "output", None) is not None:
+        written = _write_json(args.output, payload)
+    return {
+        "command": "edit-view",
+        "score_id": view.score_id,
+        "performance_id": view.performance_id,
+        "plan_id": view.plan_id,
+        "summary": {
+            "bars": list(view.bars),
+            "piano_roll": len(view.piano_roll),
+            "meter_lane": len(view.meter_lane),
+            "tempo_lane": len(view.tempo_lane),
+            "notation": len(view.notation),
+            "velocity_lane": len(view.velocity_lane),
+            "sustain_lane": len(view.sustain_lane),
+            "articulation_lane": len(view.articulation_lane),
+            "expression_lane": len(view.expression_lane),
+        },
+        "view": payload,
+        "written": written,
+    }
+
+
+def _cmd_edit_control(args: argparse.Namespace) -> dict[str, Any]:
+    score, performance = _source_score_performance(
+        args, default_exercise="dry-piano", generate_if_missing=True
+    )
+    doc = create_document(score, performance)
+    operation = args.operation
+    if operation == "set-velocity":
+        if getattr(args, "note_id", None) is None or getattr(args, "velocity", None) is None:
+            raise ValueError("set-velocity requires --note-id and --velocity")
+        doc = set_velocity(doc, args.note_id, int(args.velocity))
+    elif operation == "set-articulation":
+        if getattr(args, "note_id", None) is None:
+            raise ValueError("set-articulation requires --note-id")
+        articulation = None if getattr(args, "clear", False) else getattr(args, "articulation", None)
+        if not getattr(args, "clear", False) and articulation is None:
+            raise ValueError("set-articulation requires --articulation or --clear")
+        doc = set_articulation(doc, args.note_id, articulation)
+    elif operation == "set-expression":
+        if getattr(args, "at", None) is None or getattr(args, "value", None) is None:
+            raise ValueError("set-expression requires --at and --value")
+        doc = set_expression_point(
+            doc,
+            at=_rational(args.at),
+            value=float(args.value),
+            voice=getattr(args, "voice", None) or None,
+            controller=int(getattr(args, "controller", 11) or 11),
+            event_id=getattr(args, "event_id", None),
+        )
+    elif operation == "set-sustain-point":
+        if getattr(args, "at", None) is None:
+            raise ValueError("set-sustain-point requires --at")
+        if bool(getattr(args, "down", False)) == bool(getattr(args, "up", False)):
+            raise ValueError("set-sustain-point requires exactly one of --down or --up")
+        doc = set_sustain_point(
+            doc,
+            at=_rational(args.at),
+            down=bool(getattr(args, "down", False)),
+            voice=getattr(args, "voice", None) or None,
+            event_id=getattr(args, "event_id", None),
+        )
+    elif operation == "set-sustain-span":
+        if getattr(args, "start", None) is None or getattr(args, "end", None) is None:
+            raise ValueError("set-sustain-span requires --start and --end")
+        doc = set_sustain_span(
+            doc,
+            voice=getattr(args, "voice", None) or None,
+            start=_rational(args.start),
+            end=_rational(args.end),
+        )
+    else:
+        raise ValueError(f"Unknown edit-control operation: {operation}")
+    written: dict[str, Any] = {}
+    if getattr(args, "output", None) is not None:
+        written["document"] = _write_json(args.output, doc.model_dump(mode="json"))
+    if getattr(args, "performance_output", None) is not None:
+        written["performance"] = _write_json(
+            args.performance_output, doc.performance.model_dump(mode="json")
+        )
+    return {
+        "command": "edit-control",
+        "operation": operation,
+        "score_id": doc.score.id,
+        "performance_id": doc.performance.id,
+        "revision": doc.revision,
+        "document": doc.model_dump(mode="json"),
+        "written": written,
+    }
+
+
+def _cmd_revise_bars(args: argparse.Namespace) -> dict[str, Any]:
+    score, performance = _source_score_performance(
+        args, default_exercise="dry-piano", generate_if_missing=True
+    )
+    phrase_start = getattr(args, "hand_phrase_start", None)
+    phrase_end = getattr(args, "hand_phrase_end", None)
+    if (phrase_start is None) != (phrase_end is None):
+        raise ValueError("Provide both --hand-phrase-start and --hand-phrase-end")
+    if phrase_start is not None:
+        performance = add_hand_played_phrase(
+            performance,
+            phrase_id=getattr(args, "hand_phrase_id", None) or "hand-phrase-1",
+            voice=getattr(args, "hand_phrase_voice", None) or None,
+            start=_rational(phrase_start),
+            end=_rational(phrase_end),
+            label=getattr(args, "hand_phrase_label", "") or "",
+        )
+    doc = create_document(score, performance)
+    bars = _parse_bars(getattr(args, "bars", None)) or (1,)
+    fps = _rational(args.fps) if getattr(args, "fps", None) else None
+    result = revise_bars_preserving_hand_played(
+        doc,
+        bars=bars,
+        transpose_semitones=int(getattr(args, "semitones", 0) or 0),
+        seed=int(getattr(args, "seed", 1) or 1),
+        timing=float(args.timing) if getattr(args, "timing", None) is not None else 0.02,
+        velocity=float(args.velocity) if getattr(args, "velocity", None) is not None else 0.06,
+        duration=float(args.duration) if getattr(args, "duration", None) is not None else 0.02,
+        articulation=float(getattr(args, "articulation", 0.0) or 0.0),
+        fps=fps if fps is not None else Fraction(30),
+        sample_rate=int(getattr(args, "sample_rate", None) or 48000),
+        environment=_build_environment(args),
+    )
+    payload = result.model_dump(mode="json")
+    summary = {key: value for key, value in payload.items() if key != "document"}
+    written: dict[str, Any] = {}
+    if getattr(args, "output", None) is not None:
+        written["document"] = _write_json(args.output, payload["document"])
+    if getattr(args, "performance_output", None) is not None:
+        written["performance"] = _write_json(
+            args.performance_output, result.document.performance.model_dump(mode="json")
+        )
+    return {
+        "command": "revise-bars",
+        "result": summary,
+        "document": payload["document"],
+        "written": written,
+    }
+
+
+def _cmd_refit_hit(args: argparse.Namespace) -> dict[str, Any]:
+    score, performance = _source_score_performance(
+        args, default_exercise="dry-piano", generate_if_missing=True
+    )
+    if getattr(args, "hit_frame", None) is None:
+        raise ValueError("--hit-frame is required")
+    locks = _parse_locks(getattr(args, "locks", None))
+    fps = _rational(args.fps) if getattr(args, "fps", None) else Fraction(30)
+    sample_rate = int(getattr(args, "sample_rate", None) or 48000)
+    plan = refit_hit_plan(
+        score,
+        performance,
+        hit_frame=int(args.hit_frame),
+        ending_frame=getattr(args, "ending_frame", None),
+        hit_position=_rational(args.hit_position)
+        if getattr(args, "hit_position", None) is not None
+        else None,
+        note_id=getattr(args, "note_id", None),
+        locks=locks,
+        fps=fps,
+        sample_rate=sample_rate,
+    )
+    response: dict[str, Any] = {
+        "command": "refit-hit",
+        "plan": plan.model_dump(mode="json"),
+        "recommended": plan.recommended,
+    }
+    document = None
+    choice_id = getattr(args, "choice", None)
+    if choice_id:
+        doc = create_document(score, performance)
+        doc = apply_hit_refit_choice(doc, plan, choice_id)
+        document = doc.model_dump(mode="json")
+        response["applied_choice"] = choice_id
+        response["document"] = document
+    resolve_object = getattr(args, "resolve_object", None)
+    resolve_choice = getattr(args, "resolve_choice", None)
+    if resolve_object or resolve_choice:
+        if not resolve_object or not resolve_choice:
+            raise ValueError("Provide both --resolve-object and --resolve-choice")
+        clock = _clock_from_score(score, fps=fps, sample_rate=sample_rate)
+        application = apply_lock_resolution(
+            locks,
+            clock,
+            object_name=resolve_object,
+            resolution=resolve_choice,
+        )
+        response["lock_resolution"] = application.model_dump(mode="json")
+    written = None
+    if getattr(args, "output", None) is not None:
+        written = _write_json(
+            args.output,
+            document if document is not None else plan.model_dump(mode="json"),
+        )
+    response["written"] = written
+    return response
+
+
+def _cmd_listen_compare(args: argparse.Namespace) -> dict[str, Any]:
+    choice = getattr(args, "scenario", None) or "all"
+    scenarios = list(SCENARIOS) if choice == "all" else [choice]
+    sample_rate = int(getattr(args, "sample_rate", None) or 16000)
+    fps_rational = _rational(getattr(args, "fps", None) or 30)
+    if fps_rational.denominator != 1:
+        raise ValueError("listen-compare currently requires an integer fps")
+    fps = int(fps_rational)
+    output_dir = getattr(args, "output_dir", None)
+    entries: list[dict[str, Any]] = []
+    for name in scenarios:
+        render = run_scenario(name, sample_rate=sample_rate, fps=fps)
+        item: dict[str, Any] = {
+            "scenario": name,
+            "report": render.report.model_dump(mode="json"),
+            "proxies": {
+                metric.name: {"value": metric.value, "unit": metric.unit}
+                for metric in render.report.proxies
+            },
+            "proxy_only": True,
+            "human_listening": "not_performed",
+        }
+        if output_dir is not None:
+            target = (
+                Path(output_dir)
+                if len(scenarios) == 1
+                else Path(output_dir) / name
+            )
+            base_name = (
+                getattr(args, "base_name", None) or name
+                if len(scenarios) == 1
+                else name
+            )
+            delivery = deliver_scenario(
+                render,
+                target,
+                base_name=base_name,
+                format=getattr(args, "audio_format", None) or "wav",
+            )
+            reopened = reopen_freeze_package(
+                target / delivery.freeze_package_file,
+                write_output=False,
+            )
+            item["delivery"] = delivery.model_dump(mode="json")
+            item["reopen"] = reopened.model_dump(mode="json")
+            item["delivery_dir"] = str(target)
+        entries.append(item)
+    response: dict[str, Any] = {
+        "command": "listen-compare",
+        "sample_rate": sample_rate,
+        "fps": fps,
+        "proxy_only": True,
+        "human_listening": "not_performed",
+        "scenarios": entries,
+    }
+    written = None
+    if getattr(args, "output", None) is not None:
+        written = _write_json(args.output, response)
+    response["written"] = written
+    return response
+
+
+def _cmd_reopen_freeze(args: argparse.Namespace) -> dict[str, Any]:
+    package = getattr(args, "package", None)
+    if package is None:
+        raise ValueError("--package is required")
+    environment = _build_environment(args)
+    result = reopen_freeze_package(
+        package,
+        environment=environment,
+        write_output=not bool(getattr(args, "no_write", False)),
+    )
+    payload = result.model_dump(mode="json")
+    written = None
+    if getattr(args, "output", None) is not None:
+        written = _write_json(args.output, payload)
+    return {
+        "command": "reopen-freeze",
+        "result": payload,
+        "written": written,
     }
 
 
@@ -1816,6 +2234,131 @@ def add_commands(commands) -> None:
     audition.add_argument("--fluidsynth")
     audition.add_argument("--sfizz")
 
+    # R6 workflow commands ------------------------------------------------
+    inventory = sub.add_parser(
+        "audition-inventory",
+        help="Classify factory, installed, missing and substituted audition patches",
+    )
+    inventory.add_argument("instruments", nargs="*", default=None)
+    inventory.add_argument("--instrument", action="append", default=None)
+    inventory.add_argument("--instruments", dest="instrument_csv", default=None)
+    inventory.add_argument("--measure", action="store_true")
+    inventory.add_argument("--sample-rate", type=int, default=8000)
+    inventory.add_argument("--seed", type=int, default=1)
+    inventory.add_argument("--output", type=Path, default=None)
+    _add_environment_options(inventory)
+
+    edit_view = sub.add_parser(
+        "edit-view", help="Project score/performance lanes onto the musical clock"
+    )
+    _add_source_options(edit_view, exercise=True)
+    edit_view.add_argument("--bars", default=None)
+    edit_view.add_argument("--voices", default=None)
+    edit_view.add_argument("--start", default=None)
+    edit_view.add_argument("--end", default=None)
+    edit_view.add_argument("--fps", default=None)
+    edit_view.add_argument("--sample-rate", type=int, default=None)
+    edit_view.add_argument("--seed", type=int, default=1)
+    edit_view.add_argument("--output", type=Path, default=None)
+    _add_environment_options(edit_view)
+
+    edit_control = sub.add_parser(
+        "edit-control", help="Edit velocity, articulation, expression or sustain controls"
+    )
+    _add_source_options(edit_control, exercise=True)
+    edit_control.add_argument(
+        "--operation",
+        required=True,
+        choices=[
+            "set-velocity",
+            "set-articulation",
+            "set-expression",
+            "set-sustain-point",
+            "set-sustain-span",
+        ],
+    )
+    edit_control.add_argument("--note-id", default=None)
+    edit_control.add_argument("--velocity", type=int, default=None)
+    edit_control.add_argument("--articulation", default=None)
+    edit_control.add_argument("--clear", action="store_true")
+    edit_control.add_argument("--at", default=None)
+    edit_control.add_argument("--value", type=float, default=None)
+    edit_control.add_argument("--voice", default=None)
+    edit_control.add_argument("--controller", type=int, default=11)
+    edit_control.add_argument("--event-id", default=None)
+    edit_control.add_argument("--down", action="store_true")
+    edit_control.add_argument("--up", action="store_true")
+    edit_control.add_argument("--start", default=None)
+    edit_control.add_argument("--end", default=None)
+    edit_control.add_argument("--seed", type=int, default=1)
+    edit_control.add_argument("--output", type=Path, default=None)
+    edit_control.add_argument("--performance-output", type=Path, default=None)
+
+    revise = sub.add_parser(
+        "revise-bars", help="Revise bars while preserving a hand-played phrase"
+    )
+    _add_source_options(revise, exercise=True)
+    revise.add_argument("--bars", default="1-2")
+    revise.add_argument("--semitones", type=int, default=0)
+    revise.add_argument("--seed", type=int, default=1)
+    revise.add_argument("--timing", default=None)
+    revise.add_argument("--velocity", type=float, default=None)
+    revise.add_argument("--duration", type=float, default=None)
+    revise.add_argument("--articulation", type=float, default=0.0)
+    revise.add_argument("--hand-phrase-id", default="hand-phrase-1")
+    revise.add_argument("--hand-phrase-voice", default=None)
+    revise.add_argument("--hand-phrase-start", default=None)
+    revise.add_argument("--hand-phrase-end", default=None)
+    revise.add_argument("--hand-phrase-label", default="")
+    revise.add_argument("--fps", default=None)
+    revise.add_argument("--sample-rate", type=int, default=None)
+    revise.add_argument("--output", type=Path, default=None)
+    revise.add_argument("--performance-output", type=Path, default=None)
+    _add_environment_options(revise)
+
+    refit = sub.add_parser(
+        "refit-hit", help="Refit a picture hit without moving the ending or with lock choices"
+    )
+    _add_source_options(refit, exercise=True)
+    refit.add_argument("--hit-frame", type=int, required=True)
+    refit.add_argument("--ending-frame", type=int, default=None)
+    refit.add_argument("--hit-position", default=None)
+    refit.add_argument("--note-id", default=None)
+    refit.add_argument("--locks", default=None)
+    refit.add_argument("--fps", default=None)
+    refit.add_argument("--sample-rate", type=int, default=None)
+    refit.add_argument("--seed", type=int, default=1)
+    refit.add_argument("--choice", default=None)
+    refit.add_argument("--resolve-object", default=None)
+    refit.add_argument(
+        "--resolve-choice",
+        choices=["follow_picture", "follow_musical", "unresolved"],
+        default=None,
+    )
+    refit.add_argument("--output", type=Path, default=None)
+
+    listen = sub.add_parser(
+        "listen-compare",
+        help="Run deterministic listening proxy scenarios and optional delivery/freeze",
+    )
+    listen.add_argument(
+        "--scenario", choices=[*SCENARIOS, "all"], default="all"
+    )
+    listen.add_argument("--sample-rate", type=int, default=16000)
+    listen.add_argument("--fps", default="30")
+    listen.add_argument("--output-dir", type=Path, default=None)
+    listen.add_argument("--format", dest="audio_format", choices=["wav", "flac"], default="wav")
+    listen.add_argument("--base-name", default=None)
+    listen.add_argument("--output", type=Path, default=None)
+
+    reopen = sub.add_parser(
+        "reopen-freeze", help="Verify and render a delivered freeze package without banks"
+    )
+    reopen.add_argument("--package", type=Path, required=True)
+    reopen.add_argument("--no-write", action="store_true")
+    reopen.add_argument("--output", type=Path, default=None)
+    _add_environment_options(reopen)
+
     # worker --------------------------------------------------------------
     worker = sub.add_parser("worker", help="Run the data-level live audio worker protocol")
     _add_audio_options(worker, plan=True)
@@ -1860,6 +2403,13 @@ def execute(store, args) -> dict:
         "worker": _cmd_worker,
         "one-clock": _cmd_one_clock,
         "exercises": _cmd_exercises,
+        "audition-inventory": _cmd_audition_inventory,
+        "edit-view": _cmd_edit_view,
+        "edit-control": _cmd_edit_control,
+        "revise-bars": _cmd_revise_bars,
+        "refit-hit": _cmd_refit_hit,
+        "listen-compare": _cmd_listen_compare,
+        "reopen-freeze": _cmd_reopen_freeze,
     }
     handler = handlers.get(action)
     if handler is None:

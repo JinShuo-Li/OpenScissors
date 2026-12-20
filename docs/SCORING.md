@@ -44,7 +44,12 @@ are bundled with the repository.
 | `performance.py` | Seeded performance generation, humanization, swing, groove templates, quantize, dynamics and expression mapping. |
 | `compose.py` | Picture-hit spotting, motif capture/development, reharmonization, chord voicing, counterlines, orchestration, ending fitting and advisory range/voice-leading/breath/bowing/density hints. |
 | `synth.py` | Original deterministic synthesis: pitched instrument patches, percussion recipes, click track, tuning, vibrato, bend, expression, pedal and voice allocation. |
-| `instruments.py` | Built-in instrument catalog, GM 128-program/8-kit metadata, SoundFont/FluidSynth protocol, SFZ parser/importer, sfizz protocol, pack scanning with path safety, permission metadata, instruction mapping, substitution and audition. |
+| `instruments.py` | Built-in instrument catalog, GM 128-program/8-kit metadata, SoundFont/FluidSynth protocol, SFZ parser/importer, sfizz protocol, pack scanning with path safety, permission metadata, instruction mapping, substitution and audition; `instrument_availability` and `external_asset_path` expose explicit environmental requirements. |
+| `sf2.py` | Deterministic writer for an original, self-authored SoundFont 2.1 fixture (additive-waveform sample data, four default presets) used to exercise real FluidSynth without third-party assets. |
+| `external_render.py` | Subprocess execution for installed FluidSynth and sfizz adapters, timing/load measurements, bounded failure diagnostics and fallback reporting. |
+| `audition_inventory.py` | Typed audition classifier and measurement: playable factory patches, installed acoustic libraries, missing programs and declared substitutes with bank hash, license, engine/load time, memory, voice estimates and fallback differences. |
+| `edit_to_picture.py` | Synchronized edit view (piano roll, meter/tempo lanes, notation, velocity/articulation/sustain/expression controls), linked score/performance/stem records, hand-played phrase preservation, picture-hit refit and lock-conflict choices/resolutions. |
+| `listen.py` | Deterministic listening-comparison scenarios, objective labelled proxy metrics, blind-preference ballot records, aligned stem/interchange/loss-report/playable-freeze delivery and bank-free freeze reopen. |
 | `midi.py` | Standard MIDI File import/export with source ticks, format 0/1, expression/controller transfer and structured loss reports. |
 | `musicxml.py` | MusicXML import/export for pitched and percussion parts, pickup, meter, tuplets, chords, repeats, transposition, dynamics, directions and loss reporting. |
 | `mixer.py` | Deterministic mixer graph: tracks, subgroups, returns, sends, pan, solo/mute, external inputs, inserts (gain, EQ, compressor, limiter, delay, reverb), sidechain ducking, meters and plug-in delay compensation. |
@@ -193,6 +198,186 @@ Permissions are supplied by the caller and validated separately from file
 presence; a file being readable is not treated as proof of redistribution
 rights.
 
+## R6 workflows: audition, edit to picture, listening and delivery
+
+### Audition and classification
+
+`audition_inventory.classify_auditions()` returns a strict `AuditionInventory`
+whose four buckets never overlap:
+
+- **factory** — deterministic original patches (`osc.piano`, `osc.harp`,
+  `osc.violin`, `osc.strings`, etc.) that play without external assets;
+- **installed** — entries backed by a discovered executable and a valid,
+  permission-cleared SoundFont or SFZ pack;
+- **missing** — requested GM/SFZ entries that cannot be played in the current
+  environment, with explicit `missing_dependencies`;
+- **substitutes** — declared fallbacks for missing requests, carrying
+  `fallback_differences`, source and permission metadata.
+
+`AuditionCandidate` records the requested entry, patch metadata, engine,
+bank/path, SHA-256 bank hash, bank byte size, license/permission fields,
+adapter, load time, estimated memory and voice count when measured, and
+fallback differences. `classify_auditions(..., measure=True)`,
+`measure_installed()`, `render_audition()` and `measure_audition()` run the
+real adapter path when an `InstrumentEnvironment` supplies an executable and
+cleared bank; otherwise they report structured missing dependencies. The
+caller-supplied environment is never guessed from an unchecked path, and
+`soundfont_permissions`/`sfz_permissions` must be explicitly cleared.
+
+Baseline without external assets: **4 factory**, **0 installed**, **4 missing**
+(`gm.program.0/40/46/48`) and **4 declared substitutes** (built-in fallback).
+Supplying the original SoundFont path without an adapter reports the same
+missing programs with `missing_dependencies` containing
+`fluidsynth-executable`.
+
+#### Original SoundFont fixture and real FluidSynth evidence
+
+`sf2.py` writes an original, deterministic SoundFont 2.1 file from additive
+waveforms computed in the module (`ifil` 2.1, `smpl`, sample headers/loops and
+four presets: program 0 piano, 40 violin, 46 harp, 48 strings). It contains no
+third-party samples or presets and is labelled with original permissions. The
+default fixture is 283,690 bytes with SHA-256
+`b47b14908beb6e0428db8b12de78ca4b9a7968e77903072c26762a6ce75da4da`;
+repeated generation is byte-identical.
+
+A host Debian package `fluidsynth_2.3.4-1build3_amd64.deb` was extracted
+outside the repository to `/tmp/r6probe/root`, and a wrapper set
+`LD_LIBRARY_PATH` for `/tmp/r6probe/root/usr/bin/fluidsynth`
+(`FluidSynth runtime version 2.3.4`). Running
+`examples/score_revision.py --sample-rate 8000 --fluidsynth <wrapper>` against
+only the original self-authored bank produced (measurements are host timing
+observations, not vendored evidence):
+
+| Requested program | Adapter | Frames | Peak | RMS | Load time (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `gm.program.0` piano | fluidsynth | 32,064 | 0.0879 | 0.0205 | 30.174 |
+| `gm.program.40` violin | fluidsynth | 32,064 | 0.0938 | 0.0305 | 47.503 |
+| `gm.program.46` harp | fluidsynth | 32,064 | 0.0859 | 0.0159 | 38.540 |
+| `gm.program.48` strings | fluidsynth | 32,064 | 0.0912 | 0.0204 | 25.383 |
+
+Every candidate reported the same bank hash, `external_engine=True`,
+`original_synthesis=False`, a measured `load_time_ms`, adapter `fluidsynth`
+and distinct nonzero audio checksums. No sfizz binary or licensed/cleared
+acoustic sample bank was available on this host; sfizz and protocol edge
+cases are exercised with deterministic stub executables and a generated
+original SFZ pack in the test suite, explicitly labelled as protocol-stub
+verification rather than acoustic quality evidence.
+
+### Edit to picture
+
+`edit_to_picture.py` provides synchronized, deterministic records around the
+shared score/performance/render-plan data:
+
+- `build_edit_view()` returns `EditToPictureView` with `piano_roll`,
+  `meter_lane`, `tempo_lane`, simple `notation` (step/alter/octave, written
+  pitch via transposition, duration name/dots/tuplet/beam groups), and
+  velocity, articulation, sustain and expression lanes. Each entry carries
+  rational musical time plus output seconds/frame/sample from the one
+  `MusicalClock`. `ScorePerformanceStemLink` records score ID/digest,
+  performance ID/digest, plan ID, voice/bus/stem/instrument links and
+  frozen-reference checksums.
+- Linked edits `set_velocity`, `set_articulation`, `set_expression_point`
+  (CC11), `set_sustain_point` and `set_sustain_span` return a new
+  `ScoreDocument` through `apply_to_document`, preserving undo/redo,
+  revisions and strict JSON round-trips. Manual flags are explicit.
+- `revise_bars_preserving_hand_played()` transposes/revises selected bars
+  while snapshotting hand-played `PerformancePhrase` ranges. Only non-phrase
+  pitched notes are transposed; phrase score and performance data are proven
+  byte-for-byte unchanged (`score_unchanged`, `performance_unchanged`), while
+  non-phrase notes can regenerate deterministically. The returned links refer
+  to the fresh plan.
+- `refit_hit_plan()` spots a picture hit and emits editable choices:
+  exact/previous-downbeat/next-downbeat/nearest-beat snaps plus a
+  `tempo_refit` choice in two constant segments that places the hit at the
+  exact sample/frame while preserving the existing score ending and duration
+  frame count. Conflicting picture/musical locks are surfaced as
+  `LockConflictChoice` records for `follow_picture`, `follow_musical` and
+  `unresolved`, with changing/preceding anchor previews.
+  `apply_hit_refit_choice()` commits a candidate score through the shared
+  edit history; `apply_lock_resolution()` updates dual-anchor/link locks and
+  reports before/after `LockAnalysis` and `ending_unchanged`.
+
+The synthetic example (`examples/score_revision.py`) edits a hand-played
+two-bar phrase, verifies `p1..p4` remain unchanged after a two-semitone
+revision, refits a hit at frame 45 to the 1.5 s position while ending at frame
+120 / 4 s remains fixed (`tempo_refit`, zero-sample hit error), and shows the
+`follow_picture` choice moving the ending versus `follow_musical` keeping it.
+
+### Listening comparisons, blind protocol and delivery
+
+`listen.py` defines four deterministic original scenarios:
+
+| Scenario | Material | Labelled proxy observations (8 kHz fixture) |
+| --- | --- | --- |
+| `dry_duet` | Piano + harp, manual pedal 5.5–7.6 | 21 detected attacks, 10/10 scheduled attacks detected, mean attack rise 12.0 ms, pedal tail extension 550.0 ms, tail energy delta 8.83 dB |
+| `lyrical_violin` | Legato violin with vibrato/expression | sustain continuity ratio 1.0, sustain floor -5.03 dB, transition dip 3.15 dB, dynamic range 5.03 dB |
+| `fast_repeated_bows` | 16 spiccato repeated strokes | 16/16 repetitions/attacks detected, peak-to-dip separation 35.39 dB, min scheduled gap 125 ms / detected 120 ms, attack rise 27.5 ms |
+| `cue_under_speech` | Declared `gm.program.0` cue + synthetic formant speech with sidechain ducking | speech-active ratio 0.6325, speech-band cue/speech -4.52 dB unducked vs -14.85 dB ducked (10.33 dB reduction), SNR 4.52→14.85 dB, ducking depth 10.31 dB, non-speech cue change -5.56 dB |
+
+Every `ScenarioReport` is `proxy_only=True`,
+`human_listening="not_performed"`, labels each `ProxyMetric` as
+`kind="proxy"`, and explains its method and limitations. These are objective
+DSP proxies (attack detection, repeated-note peak-to-dip contrast, sustain
+dips, pedal tail extension, speech-band masking/ducking), **not** perceptual
+quality scores and not a substitute for blind human listening. The cue
+scenario's `gm.program.0` is explicitly reported as a fallback to
+`osc.piano` when no cleared bank environment is supplied; the speech signal is
+an original synthetic formant/noise signal, not real dialogue.
+
+`BlindPreferenceBallot` and `record_ballot`/`load_ballots`/`summarize_ballots`
+provide a strict local blind-preference protocol (`choice`: a/b/tie/reject_both,
+confidence bounded, `source`: human/synthetic_fixture, blind order preserved).
+The summary reports human ballots separately and refuses to claim human votes
+when only synthetic protocol fixtures exist; no human listening or musician/
+editor votes were possible in this environment.
+
+`run_scenario()` renders a scenario, `deliver_scenario()` writes aligned
+master/dry/wet audio, MIDI, MusicXML, session manifest, combined loss report,
+report JSON and a playable freeze package with relative frozen paths;
+`deliver_custom_render()` uses the same path for edited score/performance
+deliveries. `reopen_freeze_package()` re-verifies all SHA-256 checksums and
+renders with `environment=None` (no original bank):
+
+- **`frozen_master`** — verified frozen master plays directly and its checksum
+  matches the package;
+- **`frozen_tracks`** — a tampered/missing master emits `frozen.invalid` and
+  verified frozen track stems are mixed instead;
+- **`rebuilt_fallback`** — if frozen audio is also unavailable, deterministic
+  built-in synthesis rebuilds the audio with explicit diagnostics and
+  fallback labelling.
+
+A single-voice delivery can legitimately have identical master and track
+checksums; frozen-reference identity includes kind and bus so the master
+reference is not lost. Reopen results preserve score/performance/stem links
+and, for packages with an external speech source, resolve relative sources
+against the package directory.
+
+Reproduce the full workflow (synthetic audio only, no external assets):
+
+```bash
+.venv/bin/python examples/score_revision.py --output-dir /tmp/score-revision-demo
+# Optional host measurement with an explicitly supplied executable and original fixture:
+.venv/bin/python examples/score_revision.py --output-dir /tmp/score-revision-real \
+  --sample-rate 8000 --fluidsynth /path/to/fluidsynth
+```
+
+The default 8 kHz example run takes about 1.2 seconds; two fresh runs produced
+byte-identical SF2 fixture, master audio, MIDI, MusicXML, loss report, freeze
+package, session manifest, edit view, refit plan, refitted score and
+performance files.
+
+### R6 CLI commands
+
+| Command | Purpose |
+| --- | --- |
+| `audition-inventory` | Classify requested/factory/GM auditions and optionally probe a supplied environment; emit typed inventory JSON. |
+| `edit-view` | Emit synchronized piano-roll/meter/tempo/notation/control lanes and linked score/performance/stem metadata. |
+| `edit-control` | Apply `set-velocity`, `set-articulation`, `set-expression`, `set-sustain-point` or `set-sustain-span` to an exercise/score document. |
+| `revise-bars` | Revise selected bars while preserving hand-played phrases, or add notes, with regenerated links. |
+| `refit-hit` | Plan hit refits/conflict choices and optionally apply a chosen candidate or lock resolution. |
+| `listen-compare` | Run one or more listening scenarios, deliver stems/interchange/loss report/freeze and optionally reopen without a bank. |
+| `reopen-freeze` | Reopen/verify a freeze package with an explicit environment and report checksum/fallback mode. |
+
 ## Mixer, stems, delivery and freeze
 
 `MixSession` is a routing graph of tracks, subgroups, returns and a master.
@@ -270,6 +455,11 @@ same inputs produce identical JSON. Commands:
 | `one-clock` | Print acceptance evidence, optionally including audio seek cases. |
 | `exercises` | List or render focused original exercises (`dry-piano`, `string-phrase`, `drum-pattern`, `click`, `loop-bars`). |
 
+The R6 workflow commands (`audition-inventory`, `edit-view`, `edit-control`,
+`revise-bars`, `refit-hit`, `listen-compare`, `reopen-freeze`) are described
+in the R6 section above; all timing fields are stripped from CLI JSON output
+the same way.
+
 Example JSON workflow:
 
 ```bash
@@ -313,6 +503,13 @@ fixtures and original programmatic audio only:
   audio output for every command, arrange operations, candidates and error
   paths, instrument/audition behavior, delivery/manifest verification, worker
   ranges, MIDI/MusicXML CLI round-trips, one-clock and exercises.
+- `tests/test_scoring_workflow.py` — R6 audition classification and protocol
+  adapters (stub executables + generated original SF2/SFZ fixtures), edit
+  lanes/controls/undo, hand-played phrase revision, hit refit and lock
+  conflicts, all four listening proxy scenarios, deterministic reports, blind
+  ballot protocol, aligned delivery/loss report/freeze reopen with tamper
+  fallbacks, new CLI commands and the reproducible `examples/score_revision.py`
+  workflow.
 
 Run the complete scoring suite and lint:
 
@@ -329,9 +526,32 @@ Run the complete scoring suite and lint:
   assets and adapters. Missing packs are reported; built-in fallback audio is
   clearly labelled as a substitute and is not sample-accurate reproduction of a
   real instrument library.
+- R6 real FluidSynth evidence used FluidSynth 2.3.4 extracted outside the
+  repository under `/tmp/r6probe/root` and the original self-authored SF2
+  fixture; it proves the real adapter/bank loading path and timing only. No
+  licensed or acoustic third-party bank was available or downloaded, and no
+  claim is made about acoustic piano/harp/violin/strings quality, sample
+  fidelity, memory pressure or production load times from those fixtures.
+- No sfizz binary was available in the host package sources. SFZ/sfizz
+  classification, measurement and rendering are verified with generated
+  original packs and deterministic protocol-stub executables; real sfizz
+  binary execution remains unvalidated here and must be tested on a host that
+  provides one with cleared samples.
 - SoundFont and sfizz adapter protocols are tested with deterministic fake
   executables/runners. Real binary execution depends on the host installation
   and is not validated without the binary and cleared assets.
+- R6 listening comparison evidence consists of deterministic original audio
+  and labelled objective proxies only. Blind listening by musicians/editors
+  and real preference voting were not performed in this environment; the
+  ballot protocol is provided but synthetic fixture records are never counted
+  as human ballots. The cue-under-speech comparison uses an original synthetic
+  formant/noise speech signal, not recorded dialogue, and the ducking/masking
+  numbers are proxy measurements rather than perceptual verdicts.
+- R6 edit-to-picture and listening fixtures are synthetic and short. Real
+  feature-length picture lock conflicts, large orchestral sessions, extreme
+  polyphony, audio-device latency, recording, buffer underruns, isolated
+  CLAP/VST3 hosting, plug-in delay and crash recovery remain separate
+  validation work and are not claimed complete by these fixtures.
 - FLAC encoding/decoding and general audio decoding require an FFmpeg
   executable. WAV encoding is pure Python; WAV encoding works without FFmpeg,
   while WAV decoding goes through the same FFmpeg decode path. If FFmpeg is
