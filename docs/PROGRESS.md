@@ -3,6 +3,16 @@
 This log records what each working session completed and what comes next.
 `ROADMAP.md` remains the authoritative status tracker.
 
+## Session 2026-12-20 · R6 sound palette
+
+- Added [six editable styles, eight effects and voice workflows](SCORING.md#sound-palette).
+  Four-bar bounces for all six styles were rendered at 48 kHz. CLI coverage
+  includes score and MIDI output, SFX, overrun reporting and voice processing.
+  MCP tests exercise score queries and queued music and effect bounces.
+- The voice tests use generated signals. Record dry speech, review consonants
+  and room noise, compare two edits under dialogue and collect listener votes.
+  Real acoustic instrument packs and plug-in validation remain open.
+
 ## Session 2026-12-20 · R0–R8 implementation
 
 ### R0 complete (Linux host)

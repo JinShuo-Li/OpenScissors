@@ -48,6 +48,17 @@ source/timeline mapping, feathered picture repair and typography revisions, and
 [review desk](docs/DESK.md) for the loopback browser review desk with
 annotations, candidates and handoff.
 
+## Sound palette
+
+Try [six score styles, stereo effects and voice-over](docs/SCORING.md#sound-palette).
+Each cue stays editable as a score, a performance and MIDI alongside the mix.
+
+```sh
+openscissors scoring palette
+openscissors scoring style chamber --bars 4 --out trio-study
+openscissors scoring sfx rain --seconds 6 --out rain.wav
+```
+
 ## Waterline
 
 A 32-second campus study cut from Shanghai Jiao Tong University's

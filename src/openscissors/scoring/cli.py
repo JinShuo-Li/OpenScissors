@@ -2018,6 +2018,10 @@ def add_commands(commands) -> None:
     )
     sub = cli.add_subparsers(dest="scoring_action", required=True)
 
+    from . import studio
+
+    studio.register(sub)
+
     # score ---------------------------------------------------------------
     score = sub.add_parser("score", help="Create, inspect or write a score")
     _add_source_options(score, exercise=True)
@@ -2382,6 +2386,10 @@ def add_commands(commands) -> None:
 def execute(store, args) -> dict:
     """Execute one ``scoring`` subcommand and return deterministic JSON data."""
     action = getattr(args, "scoring_action", None)
+    if action in {"palette", "style", "sfx", "voice", "dub"}:
+        from . import studio
+
+        return studio.execute(args)
     if action is None:
         raise ValueError("A scoring subcommand is required")
     if action == "audition":

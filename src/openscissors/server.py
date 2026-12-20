@@ -68,6 +68,7 @@ scoring_models = _lazy(".scoring.models")
 scoring_one_clock = _lazy(".scoring.one_clock")
 scoring_performance = _lazy(".scoring.performance")
 scoring_render = _lazy(".scoring.render")
+scoring_studio = _lazy(".scoring.studio")
 skills_module = _lazy(".skills")
 tracking = _lazy(".tracking")
 
@@ -203,6 +204,17 @@ def serve(store):
         score_value = opts.get("score")
         exercise = opts.get("exercise")
         performance_value = opts.get("performance")
+        if "style" in opts:
+            if any(value is not None for value in (score_value, exercise, performance_value)):
+                raise ValueError("A style generates its own score and performance")
+            style = opts["style"]
+            bars = opts.get("style_bars", 8)
+            seed = opts.get("seed", 0)
+            score, perf = scoring_studio.style_score(style, bars, opts.get("bpm"), seed)
+            return score, perf, {
+                "kind": "style", "style": style, "bars": bars, "seed": seed,
+                "bpm": opts.get("bpm") or scoring_studio.STYLES[style]["bpm"],
+            }
         if score_value is not None and exercise is not None:
             raise ValueError("Specify either score or exercise, not both")
         if score_value is not None:
@@ -443,6 +455,7 @@ def serve(store):
                     "audition_inventory": "openscissors.scoring.audition_inventory/1",
                 },
                 "instruments": instruments_index().summary(),
+                "palette": scoring_studio.catalog(),
                 "exercises": scoring_exercises.exercise_catalog(),
                 "one_clock": {
                     "bars": scoring_one_clock.ORIGINAL_BARS,
@@ -2008,12 +2021,12 @@ def serve(store):
         window: FrameRange | None = None,
         preview: bool = False,
         overwrite: bool = False,
-        kind: Literal["sequence", "scene", "remotion", "score"] = "sequence",
+        kind: Literal["sequence", "scene", "remotion", "score", "sfx"] = "sequence",
         source: str | None = None,
         options: dict | None = None,
         segment_cache: bool = False,
     ) -> dict[str, Any]:
-        """Queue an MP4 from the current immutable revision, a native scene preview/bounce, a trusted Remotion composition render, or a score audio bounce/delivery through the scoring renderer. Poll jobs for completion."""
+        """Queue an MP4 from the current immutable revision, a native scene preview/bounce, a trusted Remotion composition render, a score bounce or an SFX WAV. For score pass options.style, style_bars, bpm and seed. For sfx pass options.effect, seconds and seed. Poll jobs for completion."""
         opts = options or {}
         if not isinstance(opts, dict):
             raise ValueError("Render options must be an object")
@@ -2286,6 +2299,24 @@ def serve(store):
                     overwrite=overwrite,
                 )
 
+        elif kind == "sfx":
+            if source is not None or window is not None or set(opts) - {"effect", "seconds", "seed"}:
+                raise ValueError("SFX takes only effect, seconds and seed in options")
+            if not isinstance(opts.get("effect"), str) or opts["effect"] not in scoring_studio.EFFECTS:
+                raise ValueError("Choose an effect from discover().scoring.palette.effects")
+            if not destination.parent.is_dir() or destination.suffix.lower() != ".wav":
+                raise ValueError("Choose a local WAV file in an existing directory")
+            if destination.exists() and not overwrite:
+                raise FileExistsError(destination)
+
+            def run():
+                if stop.is_set():
+                    raise InterruptedError("Render cancelled")
+                progress.update(phase="rendering")
+                report = scoring_studio.write_effect(output=destination, overwrite=overwrite, **opts)
+                progress.update(phase="finished", rendered=report["samples"], total=report["samples"])
+                return {"kind": "sfx", **report}
+
         elif kind == "score":
             if window is not None:
                 raise ValueError("Score renders use options start/end rather than window")
@@ -2294,6 +2325,9 @@ def serve(store):
                 - {
                     "score",
                     "exercise",
+                    "style",
+                    "style_bars",
+                    "bpm",
                     "performance",
                     "seed",
                     "fps",
@@ -2314,6 +2348,8 @@ def serve(store):
             )
             if unknown:
                 raise ValueError(f"Unknown score render option: {unknown[0]}")
+            if "style" not in opts and ("style_bars" in opts or "bpm" in opts):
+                raise ValueError("style_bars and bpm require a style")
             score_opts = dict(opts)
             if source is not None:
                 if not isinstance(source, str) or not source:
@@ -2326,7 +2362,7 @@ def serve(store):
                     )
                 score_opts["score"] = source
             score, performance, source_meta = load_score_source(score_opts)
-            seed = opts.get("seed", 1)
+            seed = opts.get("seed", 0 if "style" in opts else 1)
             if isinstance(seed, bool) or not isinstance(seed, int):
                 raise ValueError("Score render seed must be an integer")
             plan = score_plan_from_options(score, performance, opts)
@@ -2435,7 +2471,7 @@ def serve(store):
                 }
 
         else:
-            raise ValueError("Render kind must be sequence, scene, remotion or score")
+            raise ValueError("Render kind must be sequence, scene, remotion, score or sfx")
 
         with guard:
             tasks[job] = (pool.submit(run), stop, revision, progress)

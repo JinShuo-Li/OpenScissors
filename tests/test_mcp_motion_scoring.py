@@ -385,6 +385,18 @@ def test_mcp_motion_and_scoring_surfaces(tmp_path: Path):
             assert (tmp_path / "still.png").is_file()
             assert still_state["bytes"] > 0
 
+            cue = await call("query", kind="score", options={"style": "ambient", "style_bars": 2})
+            assert cue["score"]["bars"] == 2
+            assert cue["source"]["bpm"] == 60
+            for mode, options in [
+                ("sfx", {"effect": "click"}),
+                ("score", {"style": "documentary", "style_bars": 1, "bpm": 120}),
+            ]:
+                job = await call("render", kind=mode, output=f"{mode}.wav", options=options)
+                state = await wait(job["id"])
+                assert state["status"] == "done", state
+                assert (tmp_path / f"{mode}.wav").read_bytes()[:4] == b"RIFF"
+
             bounce_job = await call(
                 "render",
                 kind="score",
