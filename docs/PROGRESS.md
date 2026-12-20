@@ -387,3 +387,12 @@ This log records what each working session completed and what comes next.
   third-party plug-in binaries and human listening) is tracked as explicit
   limitations in `SCORING.md`, `REMOTION_COVERAGE.md`, `DELIVERY.md` and
   `WORKSTATION.md`.
+
+### Session 2026-12-20 — Resumption check
+
+- Pulled `main` through `aa6e6dc` (docs moved under `docs/`, Waterline example
+  and original piano/harp score added in `examples/waterline.py`).
+- Baseline verified: full suite `581 passed, 75 warnings` in 130.44s; working
+  tree clean.
+- No incomplete in-repository roadmap items remain; next work is external
+  validation listed in the documented limitations.
