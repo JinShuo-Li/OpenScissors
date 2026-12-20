@@ -28,6 +28,7 @@ from typing import Any
 
 from filelock import FileLock
 
+from ._worker_paths import WorkerError, safe_relative_path
 from .model import Project, Sequence
 from .timing import FrameRange
 
@@ -88,22 +89,6 @@ _SAFE_ENV_KEYS = {
     "LC_CTYPE",
     "TZ",
 }
-
-
-class WorkerError(ValueError):
-    code = "worker_error"
-
-    def __init__(self, message: str, *, code: str | None = None, details: dict | None = None):
-        super().__init__(message)
-        if code is not None:
-            self.code = code
-        self.details = details or {}
-
-    def as_dict(self) -> dict:
-        payload = {"code": self.code, "message": str(self)}
-        if self.details:
-            payload["details"] = self.details
-        return payload
 
 
 def _safe_public_metadata(value: Any, *, path: str = "metadata") -> Any:
@@ -177,25 +162,6 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
         except OSError:
             pass
         raise
-
-
-def safe_relative_path(value: str | Path, *, label: str = "path") -> str:
-    """Validate a relative POSIX path with no traversal, drive or empty pieces."""
-    if not isinstance(value, (str, Path)):
-        raise WorkerError(f"Invalid {label}", code="invalid_path")
-    text = str(value)
-    if not text:
-        raise WorkerError(f"Empty {label}", code="invalid_path")
-    if "\x00" in text or "\n" in text or "\r" in text:
-        raise WorkerError(f"Control character in {label}", code="invalid_path")
-    if "\\" in text:
-        raise WorkerError(f"Backslashes are not allowed in {label}", code="invalid_path")
-    if text.startswith("/") or re.match(r"^[A-Za-z]:", text):
-        raise WorkerError(f"Absolute {label} is not allowed", code="invalid_path")
-    parts = text.split("/")
-    if any(part in ("", ".", "..") for part in parts):
-        raise WorkerError(f"Unsafe {label}: {text}", code="invalid_path")
-    return "/".join(parts)
 
 
 def scoped_path(base: Path | str, relative: str | Path, *, label: str = "path", must_exist: bool = False) -> Path:

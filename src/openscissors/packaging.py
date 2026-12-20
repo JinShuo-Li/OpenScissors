@@ -31,7 +31,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .workers import safe_relative_path
+from ._worker_paths import safe_relative_path
 
 RELEASE_FORMAT = "openscissors.release/1"
 WHEEL_METADATA_FORMAT = "openscissors.wheel-build/1"
@@ -72,6 +72,7 @@ REQUIRED_CORE_FILES = (
     "delivery.py",
     "handoff.py",
     "interchange.py",
+    "_worker_paths.py",
     "workers.py",
     "player.py",
     "packaging.py",

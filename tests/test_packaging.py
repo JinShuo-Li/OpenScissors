@@ -1312,3 +1312,18 @@ def test_optional_tooling_and_cli_helpers(release, tmp_path):
 
     with pytest.raises(ValueError, match="Unknown release action"):
         packaging.execute(None, argparse.Namespace(release_action="bogus"))
+
+
+def test_wheel_bootstraps_without_site_packages(tmp_path):
+    subprocess.run(
+        [
+            sys.executable, "-I", "-S", "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); "
+            "from openscissors import packaging; "
+            "wheel = packaging.build_wheel(sys.argv[2], source=sys.argv[3]); "
+            "assert packaging.verify_release(wheel['output'], smoke=False)['ok']",
+            str(REPO_PACKAGE.parent), str(tmp_path), str(REPO_ROOT),
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
