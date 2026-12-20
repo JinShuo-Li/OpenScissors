@@ -31,21 +31,39 @@ def ffmpeg(*args):
 
 
 def colors(path):
-    pixels = ffmpeg("-i", path, "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
-    return "".join(
-        "R" if r > 180 else "B" if b > 180 else "_"
-        for r, g, b in zip(*[iter(pixels)] * 3, strict=True)
-    )
+    import av
+
+    result = []
+    with av.open(str(path)) as container:
+        for frame in container.decode(video=0):
+            r, _, b = frame.to_ndarray(format="rgb24")[0, 0][:3]
+            result.append("R" if r > 180 else "B" if b > 180 else "_")
+    return "".join(result)
 
 
 def raw(path):
-    data = ffmpeg("-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
-    return np.frombuffer(data, dtype=np.uint8).astype(np.int16)
+    import av
+
+    chunks = []
+    with av.open(str(path)) as container:
+        for frame in container.decode(video=0):
+            chunks.append(frame.to_ndarray(format="rgb24").tobytes())
+    return np.frombuffer(b"".join(chunks), dtype=np.uint8).astype(np.int16)
 
 
 def pcm(path):
-    data = ffmpeg("-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-")
-    return array.array("h", data)
+    import av
+
+    chunks = []
+    with av.open(str(path)) as container:
+        stream = container.streams.audio[0]
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=48000)
+        for frame in container.decode(stream):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray().reshape(-1).tobytes())
+        for out in resampler.resample(None):
+            chunks.append(out.to_ndarray().reshape(-1).tobytes())
+    return array.array("h", b"".join(chunks))
 
 
 def count(path):

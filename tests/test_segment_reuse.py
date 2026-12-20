@@ -55,15 +55,28 @@ def ffmpeg(*args):
 
 
 def raw_frames(path):
-    data = ffmpeg("-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
-    return np.frombuffer(data, dtype=np.uint8).astype(np.int16)
+    import av
+
+    chunks = []
+    with av.open(str(path)) as container:
+        for frame in container.decode(video=0):
+            chunks.append(frame.to_ndarray(format="rgb24").tobytes())
+    return np.frombuffer(b"".join(chunks), dtype=np.uint8).astype(np.int16)
 
 
 def raw_audio(path, rate=48000):
-    data = ffmpeg(
-        "-i", path, "-vn", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"
-    )
-    return np.frombuffer(data, dtype=np.int16).astype(np.int32)
+    import av
+
+    chunks = []
+    with av.open(str(path)) as container:
+        stream = container.streams.audio[0]
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
+        for frame in container.decode(stream):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray().reshape(-1).tobytes())
+        for out in resampler.resample(None):
+            chunks.append(out.to_ndarray().reshape(-1).tobytes())
+    return np.frombuffer(b"".join(chunks), dtype=np.int16).astype(np.int32)
 
 
 def mean_diff(left, right):
