@@ -5,6 +5,7 @@ from __future__ import annotations
 import concurrent.futures
 import hashlib
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -1043,7 +1044,8 @@ def render_scene_chunks(
                                 ) from exc
             else:
                 with concurrent.futures.ProcessPoolExecutor(
-                    max_workers=min(workers, len(jobs))
+                    max_workers=min(workers, len(jobs)),
+                    mp_context=multiprocessing.get_context("spawn"),
                 ) as pool:
                     pending = {
                         pool.submit(
