@@ -63,6 +63,7 @@ def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys,
         cli,
         delivery,
         desk,
+        editorial_cli,
         handoff,
         interchange,
         packaging,
@@ -78,6 +79,9 @@ def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys,
     assert parser.parse_args(["release", "check"]).command == "release"
     assert parser.parse_args(["handoff", "verify", "bundle"]).command == "handoff"
     assert parser.parse_args(["desk", "--port", "0"]).command == "desk"
+    assert parser.parse_args(["moments", "sheet", "out.png"]).command == "moments"
+    assert parser.parse_args(["repair", "apply", "--request", "-"]).command == "repair"
+    assert parser.parse_args(["typography", "find"]).command == "typography"
     assert parser.parse_args(["render", "out.mp4", "--segment-cache"]).segment_cache is True
 
     project = tmp_path / "project.osc.json"
@@ -98,6 +102,11 @@ def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys,
         (desk, "desk"),
     ):
         monkeypatch.setattr(module, "execute", fake(name))
+    monkeypatch.setattr(
+        editorial_cli,
+        "execute",
+        lambda store, args: {"command": args.command, "project": str(store.path)},
+    )
 
     cases = (
         (["interchange", "roundtrip", "edl"], "interchange"),
@@ -107,6 +116,9 @@ def test_delivery_track_commands_are_registered_and_dispatched(tmp_path, capsys,
         (["release", "check"], "release"),
         (["handoff", "verify", "bundle"], "handoff"),
         (["desk", "--port", "0"], "desk"),
+        (["moments", "sheet", "out.png"], "moments"),
+        (["repair", "apply", "--request", "-"], "repair"),
+        (["typography", "find"], "typography"),
     )
     for argv, expected in cases:
         assert cli.main(["-p", str(project), *argv]) == 0

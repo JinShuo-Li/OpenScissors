@@ -469,15 +469,169 @@ def serve(store: Store):
             "search",
             "cost",
             "handoff",
+            "moments",
+            "typography",
         ] = "project",
         sequence: str = "main",
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index, inspects one entry/coverage, or classifies audition candidates via options.action='auditions' and options.requested. Score action='edit_view' returns synchronized piano-roll/meter/tempo/notation/control lanes. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence. Handoff verifies or runs an offline preflight on a project-relative package via options action/target."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index, inspects one entry/coverage, or classifies audition candidates via options.action='auditions' and options.requested. Score action='edit_view' returns synchronized piano-roll/meter/tempo/notation/control lanes. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence. Handoff verifies or runs an offline preflight on a project-relative package via options action/target. Moments runs read-only source/timeline mapping, cut neighborhoods, region classification, selection and repair inspection via options.action. Typography lists editable objects, glyph coverage, SVG requirements, rasterizer status and saved styles via options.action."""
         project = store.load()
         opts = options or {}
-        if kind == "handoff":
+        if kind == "moments":
+            from . import moments as editorial_moments
+            from .repair import inspect_repair
+
+            action = opts.get("action", "select")
+            seq_name = opts.get("sequence", sequence)
+            if not isinstance(seq_name, str) or not seq_name:
+                raise ValueError("Moments sequence must be a non-empty string")
+            clip_key = opts.get("clip_id", opts.get("clip"))
+            if action in ("map", "map_source_range"):
+                start = opts.get("start")
+                end = opts.get("end")
+                if start is None or end is None:
+                    raise ValueError("Moments map requires options.start and options.end")
+                data = editorial_moments.map_source_range(
+                    project,
+                    seq_name,
+                    start=start,
+                    end=end,
+                    asset=opts.get("asset"),
+                    clip_id=clip_key,
+                    track=opts.get("track"),
+                    include_disabled=bool(opts.get("include_disabled", False)),
+                )
+            elif action in ("at", "timeline_to_source"):
+                frame = opts.get("frame")
+                if isinstance(frame, bool) or not isinstance(frame, int):
+                    raise ValueError("Moments at requires an integer options.frame")
+                data = editorial_moments.timeline_to_source(
+                    project, seq_name, frame, track=opts.get("track")
+                )
+            elif action in ("cut", "cut_neighborhood"):
+                frame = opts.get("frame")
+                if frame is not None and (
+                    isinstance(frame, bool) or not isinstance(frame, int)
+                ):
+                    raise ValueError("Moments cut frame must be an integer")
+                before = opts.get("before", 1)
+                after = opts.get("after", 1)
+                if any(
+                    isinstance(value, bool) or not isinstance(value, int) or value < 0
+                    for value in (before, after)
+                ):
+                    raise ValueError("Moments cut before/after must be non-negative integers")
+                data = editorial_moments.cut_neighborhood(
+                    project,
+                    seq_name,
+                    frame=frame,
+                    clip_id=clip_key,
+                    before=before,
+                    after=after,
+                )
+            elif action in ("classify", "classify_region"):
+                frame = opts.get("frame")
+                if isinstance(frame, bool) or not isinstance(frame, int):
+                    raise ValueError("Moments classify requires an integer options.frame")
+                if "region" not in opts:
+                    raise ValueError("Moments classify requires options.region")
+                data = editorial_moments.classify_region(
+                    project, root, frame, opts["region"], sequence=seq_name
+                )
+            elif action == "select":
+                source = opts.get("source")
+                if source is not None and (
+                    not isinstance(source, (list, tuple)) or len(source) != 2
+                ):
+                    raise ValueError("Moments select source must be a two-item list")
+                data = editorial_moments.select(
+                    project,
+                    root,
+                    sequence=seq_name,
+                    frame=opts.get("frame"),
+                    region=opts.get("region"),
+                    source=source,
+                    transcript=opts.get("transcript"),
+                    asset=opts.get("asset"),
+                    clip_id=clip_key,
+                    kind=opts.get("kind"),
+                    require_unique=bool(opts.get("require_unique", False)),
+                )
+            elif action in ("repair_inspect", "repair"):
+                data = inspect_repair(
+                    project,
+                    root,
+                    instance=opts.get("instance"),
+                    search=opts.get("search", ""),
+                )
+            else:
+                raise ValueError(
+                    "Moments query action must be map_source_range, timeline_to_source, "
+                    "cut_neighborhood, classify_region, select or repair_inspect"
+                )
+            data = {"revision": project.revision, **data}
+        elif kind == "typography":
+            from . import typography as editorial_typography
+
+            action = opts.get("action", "find")
+            seq_name = opts.get("sequence", sequence)
+            if not isinstance(seq_name, str) or not seq_name:
+                raise ValueError("Typography sequence must be a non-empty string")
+            if action == "find":
+                data = editorial_typography.find_typography(
+                    project,
+                    root,
+                    sequence=seq_name,
+                    kind=opts.get("object_kind", opts.get("type")),
+                    search=opts.get("search", ""),
+                    clip=opts.get("clip"),
+                    frame=opts.get("frame"),
+                    region=opts.get("region"),
+                )
+            elif action == "coverage":
+                text = opts.get("text")
+                if not isinstance(text, str) or not text:
+                    raise ValueError("Typography coverage requires non-empty options.text")
+                fallbacks = opts.get("fallbacks", [])
+                if not isinstance(fallbacks, list) or any(
+                    not isinstance(item, str) or not item for item in fallbacks
+                ):
+                    raise ValueError("Typography fallbacks must be a list of paths")
+                font_index = opts.get("font_index", 0)
+                if isinstance(font_index, bool) or not isinstance(font_index, int):
+                    raise ValueError("Typography font_index must be an integer")
+                data = editorial_typography.glyph_coverage(
+                    text,
+                    opts.get("font_file"),
+                    root=root,
+                    font_index=font_index,
+                    fallbacks=fallbacks,
+                )
+            elif action in ("rasterizer_status", "rasterizer-status"):
+                data = editorial_typography.rasterizer_status()
+            elif action in ("svg_requirements", "svg-requirements"):
+                svg = opts.get("svg")
+                if not isinstance(svg, str) or not svg:
+                    raise ValueError("Typography svg_requirements requires options.svg")
+                target = svg if svg.lstrip().startswith("<") else str(local(svg))
+                data = editorial_typography.svg_requirements(target, root)
+            elif action == "styles":
+                data = editorial_typography.load_title_styles(root)
+            elif action in ("get_style", "style"):
+                name = opts.get("name")
+                if not isinstance(name, str) or not name:
+                    raise ValueError("Typography get_style requires options.name")
+                data = editorial_typography.get_title_style(root, name).model_dump(
+                    mode="json"
+                )
+            else:
+                raise ValueError(
+                    "Typography query action must be find, coverage, rasterizer_status, "
+                    "svg_requirements, styles or get_style"
+                )
+        elif kind == "handoff":
             action = opts.get("action", "preflight")
             raw_target = opts.get("target")
             if not isinstance(raw_target, str) or not raw_target:
@@ -1192,6 +1346,8 @@ def serve(store: Store):
             "component",
             "scene_patch",
             "score_patch",
+            "repair",
+            "typography",
         ] = "apply",
         branch: str | None = None,
         component: str | None = None,
@@ -1211,8 +1367,75 @@ def serve(store: Store):
         patches: dict | None = None,
         score: str | None = None,
         target: Literal["score", "performance"] = "score",
+        request: dict | None = None,
+        force: bool = False,
     ) -> dict[str, Any]:
-        """Apply a batch as one revision, undo/redo, manage a branch, build/apply/update/reapply/reset/detach/delete a component instance atomically, patch project-local scene JSON properties with action='scene_patch' (scene and patches), or patch score/performance JSON properties with action='score_patch' (score, patches, target), with optional dry_run and expected revision."""
+        """Apply a batch as one revision, undo/redo, manage a branch, build/apply/update/reapply/reset/detach/delete a component instance atomically, patch project-local scene JSON properties with action='scene_patch' (scene and patches), or patch score/performance JSON properties with action='score_patch' (score, patches, target), or run editorial repair/typography requests with action='repair' (request dict, or instance to remove; dry_run/expected/reset/force) or action='typography' (request dict with dry_run/expected/reset), with optional dry_run and expected revision."""
+        if action in ("repair", "typography"):
+            if operations or branch is not None:
+                raise ValueError("Editorial edits cannot include project operations or branches")
+            if any(
+                value is not None
+                for value in (
+                    component,
+                    component_action,
+                    preset,
+                    selection,
+                    params,
+                    tokens,
+                    inputs,
+                    speech_seconds,
+                    scene,
+                    patches,
+                    score,
+                )
+            ):
+                raise ValueError("Editorial edits cannot include component, scene or score fields")
+            if action == "repair":
+                from .repair import apply_repair, remove_repair
+
+                if request is not None and instance is not None:
+                    raise ValueError("Repair edit accepts either request or instance, not both")
+                if request is not None:
+                    if not isinstance(request, dict):
+                        raise ValueError("Repair request must be a JSON object")
+                    result = apply_repair(
+                        store,
+                        request,
+                        expected=expected_revision,
+                        dry_run=dry_run,
+                        reset=reset,
+                    )
+                elif instance:
+                    if preset is not None:
+                        raise ValueError("Repair removal does not accept preset")
+                    result = remove_repair(
+                        store,
+                        instance,
+                        expected=expected_revision,
+                        force=force,
+                    )
+                else:
+                    raise ValueError("Repair edit requires a request object or instance")
+                if not dry_run:
+                    scoped(store.load())
+                return result
+            from .typography import apply_typography
+
+            if not isinstance(request, dict):
+                raise ValueError("Typography edit requires a request object")
+            if instance is not None:
+                raise ValueError("Typography edit selects its target inside request")
+            result = apply_typography(
+                store,
+                request,
+                expected=expected_revision,
+                dry_run=dry_run,
+                reset=reset,
+            )
+            if not dry_run:
+                scoped(store.load())
+            return result
         if action == "scene_patch":
             if operations or branch is not None:
                 raise ValueError("Scene patches cannot include project operations or branches")
@@ -1475,10 +1698,10 @@ def serve(store: Store):
         window: FrameRange | None = None,
         solo: str | None = None,
         overwrite: bool = False,
-        diagnostic: Literal["scene", "remotion", "score"] | None = None,
+        diagnostic: Literal["scene", "remotion", "score", "editorial"] | None = None,
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Resolve source reads, generate an optional PNG, WAV or loudness report, or run optional scene, Remotion or score diagnostics without modifying projects or executing Remotion project code."""
+        """Resolve source reads, generate an optional PNG, WAV or loudness report, or run optional scene, Remotion, score or editorial diagnostics without modifying projects or executing Remotion project code."""
         if diagnostic is not None:
             opts = options or {}
             if not isinstance(opts, dict):
@@ -1543,6 +1766,168 @@ def serve(store: Store):
                         item.model_dump(mode="json") for item in plan.diagnostics
                     ],
                 }
+            if diagnostic == "editorial":
+                from . import moments as editorial_moments
+                from . import repair as editorial_repair
+                from . import typography as editorial_typography
+                from .compare import resolve_variant
+
+                action = opts.get("action")
+                seq_name = opts.get("sequence", sequence)
+                if not isinstance(seq_name, str) or not seq_name:
+                    raise ValueError("Editorial diagnostic sequence must be a string")
+
+                def output_path(key: str) -> Path:
+                    raw = opts.get(key)
+                    if raw is None and key == "output":
+                        raw = output
+                    if not isinstance(raw, str) or not raw:
+                        raise ValueError(
+                            f"Editorial diagnostic requires options.{key} path"
+                        )
+                    return local(raw)
+
+                def optional_window(key: str):
+                    raw = opts.get(key)
+                    if raw is None and key == "window":
+                        raw = window
+                    if raw is None:
+                        return None
+                    if isinstance(raw, FrameRange):
+                        return raw
+                    if isinstance(raw, dict):
+                        return FrameRange.model_validate(raw)
+                    if (
+                        isinstance(raw, (list, tuple))
+                        and len(raw) == 2
+                        and all(
+                            isinstance(item, int) and not isinstance(item, bool)
+                            for item in raw
+                        )
+                    ):
+                        return FrameRange(start=raw[0], end=raw[1])
+                    raise ValueError(
+                        f"Editorial diagnostic {key} must be two frames or a window object"
+                    )
+
+                project = store.load()
+                if action == "contact_sheet":
+                    frames = opts.get("frames")
+                    if frames is not None and (
+                        not isinstance(frames, list)
+                        or any(
+                            isinstance(item, bool) or not isinstance(item, int)
+                            for item in frames
+                        )
+                    ):
+                        raise ValueError("Contact sheet frames must be a list of integers")
+                    columns = opts.get("columns", 4)
+                    tile_width = opts.get("tile_width", 320)
+                    labels = opts.get("labels", True)
+                    if any(
+                        isinstance(value, bool) or not isinstance(value, int)
+                        for value in (columns, tile_width)
+                    ) or not isinstance(labels, bool):
+                        raise ValueError(
+                            "Contact sheet columns/tile_width must be integers and labels boolean"
+                        )
+                    return editorial_moments.contact_sheet(
+                        project,
+                        root,
+                        output_path("output"),
+                        sequence=seq_name,
+                        window=optional_window("window"),
+                        frames=frames,
+                        columns=columns,
+                        tile_width=tile_width,
+                        labels=labels,
+                        overwrite=opts.get("overwrite", overwrite),
+                    )
+                if action == "audio_excerpt":
+                    return editorial_moments.audio_excerpt(
+                        project,
+                        root,
+                        output_path("output"),
+                        sequence=seq_name,
+                        window=optional_window("window"),
+                        solo=opts.get("solo", solo),
+                        overwrite=opts.get("overwrite", overwrite),
+                    )
+                if action == "before_after_loop":
+                    before_raw = opts.get("before", "current")
+                    if not isinstance(before_raw, str):
+                        raise ValueError("before_after_loop before must be a variant string")
+                    before_project, _ = resolve_variant(store, before_raw)
+                    max_frames = opts.get("max_frames", 12)
+                    tile_width = opts.get("tile_width", 320)
+                    animation = opts.get("animation", True)
+                    if any(
+                        isinstance(value, bool) or not isinstance(value, int)
+                        for value in (max_frames, tile_width)
+                    ) or not isinstance(animation, bool):
+                        raise ValueError(
+                            "before_after_loop max_frames/tile_width must be integers and animation boolean"
+                        )
+                    return editorial_repair.before_after_loop(
+                        before_project,
+                        store,
+                        root,
+                        output_path("output"),
+                        sequence=seq_name,
+                        span=optional_window("span")
+                        or optional_window("window")
+                        or window,
+                        instance=opts.get("instance"),
+                        max_frames=max_frames,
+                        tile_width=tile_width,
+                        animation=animation,
+                        overwrite=opts.get("overwrite", overwrite),
+                    )
+                if action == "typography_preview":
+                    target = opts.get("target")
+                    if not isinstance(target, (str, dict)):
+                        raise ValueError(
+                            "typography_preview requires options.target string or object"
+                        )
+                    raw_dir = opts.get("output_dir", opts.get("output"))
+                    if raw_dir is None:
+                        raw_dir = output
+                    if not isinstance(raw_dir, str) or not raw_dir:
+                        raise ValueError(
+                            "typography_preview requires options.output_dir"
+                        )
+                    output_dir = local(raw_dir)
+                    fallbacks = opts.get("fallback_fonts", [])
+                    if not isinstance(fallbacks, list) or any(
+                        not isinstance(item, str) or not item for item in fallbacks
+                    ):
+                        raise ValueError(
+                            "typography_preview fallback_fonts must be a list of paths"
+                        )
+                    scale = opts.get("scale", 1.0)
+                    if isinstance(scale, bool) or not isinstance(scale, (int, float)):
+                        raise ValueError("typography_preview scale must be a number")
+                    style = opts.get("style")
+                    if style is not None and not isinstance(style, dict):
+                        raise ValueError("typography_preview style must be an object")
+                    return editorial_typography.preview_typography(
+                        project,
+                        root,
+                        target,
+                        sequence=seq_name,
+                        aspects=opts.get("aspects"),
+                        output_dir=output_dir,
+                        background=opts.get("background", "#101820"),
+                        overwrite=opts.get("overwrite", overwrite),
+                        style=style,
+                        text=opts.get("text"),
+                        scale=scale,
+                        fallback_fonts=tuple(fallbacks),
+                    )
+                raise ValueError(
+                    "Editorial diagnostic action must be contact_sheet, audio_excerpt, "
+                    "before_after_loop or typography_preview"
+                )
             directory = opts.get("directory", ".")
             entry = opts.get("entry", "index.tsx")
             if not isinstance(directory, str) or not isinstance(entry, str):

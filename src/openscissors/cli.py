@@ -8,6 +8,7 @@ from pathlib import Path
 from . import (
     delivery,
     desk,
+    editorial_cli,
     handoff,
     interchange,
     live,
@@ -230,6 +231,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     delivery.add_commands(commands)
     desk.add_commands(commands)
+    editorial_cli.add_commands(commands)
     handoff.add_commands(commands)
     interchange.add_commands(commands)
     live.add_commands(commands)
@@ -589,6 +591,8 @@ def _execute(args: argparse.Namespace) -> dict:
             return delivery.execute(store, args)
         case "desk":
             return desk.execute(store, args)
+        case "moments" | "repair" | "typography":
+            return editorial_cli.execute(store, args)
         case "handoff":
             return handoff.execute(store, args)
         case "interchange":
