@@ -332,7 +332,7 @@ def query_instruments(
         inventory = classify_auditions(
             requested=requested, index=instrument_index
         )
-        return inventory.model_dump(mode="json")
+        return {"revision": revision, **inventory.model_dump(mode="json")}
     if action != "index":
         raise ValueError(
             "Instrument query action must be index or auditions"

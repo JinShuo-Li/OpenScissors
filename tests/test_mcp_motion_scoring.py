@@ -299,6 +299,7 @@ def test_mcp_motion_and_scoring_surfaces(tmp_path: Path):
                     "requested": ["gm.program.0", "osc.piano"],
                 },
             )
+            assert auditions["revision"] == coverage["revision"]
             assert auditions["format"] == "openscissors.scoring.audition_inventory/1"
             assert sum(len(auditions[key]) for key in ("factory", "installed", "missing")) >= 1
 
