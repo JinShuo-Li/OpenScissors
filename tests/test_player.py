@@ -1093,3 +1093,14 @@ def test_player_cli_helpers(preview_video, tmp_path):
         execute(store, parser.parse_args(["player", "build", str(output), "--preview", str(preview_video), "--thumbnails", "0"]))
     with pytest.raises(ValueError, match="Unknown player action"):
         execute(store, argparse.Namespace(player_action="unknown"))
+
+
+def test_common_clamp_rejects_nan() -> None:
+    from openscissors._common import clamp
+
+    assert clamp(0.5, 0.0, 1.0) == 0.5
+    assert clamp(-2.0, 0.0, 1.0) == 0.0
+    assert clamp(5.0, 0.0, 1.0) == 1.0
+    assert clamp(3, 0, 5) == 3
+    with pytest.raises(ValueError, match="NaN"):
+        clamp(float("nan"), 0.0, 1.0)

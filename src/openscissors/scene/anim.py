@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
+from .._common import clamp as _clamp
 from ..animation import ease
 from ..colors import Color, normalize, rgba
 from ..effects import Mask, Picture
@@ -251,10 +252,6 @@ class TransformValues:
         m00 = self.scale * cos_a
         m01 = self.scale * sin_a
         return (self.x + m00 * dx + m01 * dy, self.y - m01 * dx + m00 * dy)
-
-
-def _clamp(value: float, low: float, high: float) -> float:
-    return low if value < low else high if value > high else value
 
 
 def evaluate_transform(

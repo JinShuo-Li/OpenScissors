@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from fractions import Fraction
 from pathlib import Path
 from typing import NoReturn, TypeVar
@@ -27,7 +28,9 @@ def reject_json_constant(value: str) -> NoReturn:
 
 
 def clamp(value: _Num, low: _Num, high: _Num) -> _Num:
-    """Clamp value into [low, high] using max(low, min(high, value))."""
+    """Clamp value into [low, high]; reject NaN instead of turning it into high."""
+    if isinstance(value, float) and math.isnan(value):
+        raise ValueError("Cannot clamp NaN value")
     return max(low, min(high, value))
 
 
