@@ -6,12 +6,10 @@ It applies to coding agents and human maintainers alike. Read it, then read
 
 ## Mission
 
-Implement the entire [ROADMAP.md](docs/ROADMAP.md), slice A through G, including:
-
-- the native motion engine and full Remotion capability coverage;
-- the composition workstation and instrument ecosystem;
-- the editing component catalog, calibration (tuning) tools and Skills;
-- MCP integration and the agent-facing CLI surfaces.
+Implement the active R0–R8 [roadmap](docs/ROADMAP.md). Start with the
+Waterline revision exercise and carry forward unresolved work from the
+[prototype roadmap](docs/ROADMAP-v1.md). The current board and its evidence
+determine what is open.
 
 Read `docs/ROADMAP.md`, `docs/M4.md`, `docs/IMPROVEMENTS.md`, `docs/MOTION.md`, `docs/WORKSTATION.md`,
 and the existing codebase thoroughly before implementing. The roadmap, field
@@ -52,6 +50,20 @@ code and tests define the baseline that must keep working.
   sessions can resume seamlessly: `docs/ROADMAP.md` holds the authoritative status
   tables, and `docs/PROGRESS.md` holds a short session log with the next actions.
 
+## Parallel execution
+
+- Whenever subagents can shorten the critical path, dispatch them promptly.
+  Reassess at startup, after every result or merge and whenever a worker is
+  blocked. Keep independent testing, implementation and research moving.
+- Give each worker a bounded task, base revision, owned paths, acceptance
+  criteria and a return format. Use separate worktrees or branches where
+  available. In shared checkouts stage only owned paths. Avoid competing writes.
+- One integrator coordinates shared interfaces, docs and main. Review each
+  patch, run integration tests, push each atomic commit and verify the remote
+  head. Preserve concurrent work. Do not force-push main.
+- If delegation is unavailable, record the constraint and proceed locally.
+  Do not claim unverified parallel progress or wait on unrelated dependencies.
+
 ## Architecture invariants
 
 - One edit engine. The Python SDK, JSON CLI and stdio MCP server share the same
@@ -81,8 +93,8 @@ code and tests define the baseline that must keep working.
 1. `git pull` and read `AGENTS.md`, `docs/ROADMAP.md` and `docs/PROGRESS.md`.
 2. Run `python -m pytest -q` (or the active virtualenv equivalent) to confirm
    the baseline.
-3. Pick the next incomplete roadmap item in dependency order, implement it with
-   tests and documentation, update `docs/ROADMAP.md` and `docs/PROGRESS.md`, commit
-   atomically and push.
+3. Identify ready work across the board, dispatch independent tasks and
+   implement the highest-impact integration work locally. Verify each result,
+   update the roadmap and progress log, commit atomically and push.
 4. If a task cannot finish, leave the repository in a passing state, record the
    remaining details in `docs/PROGRESS.md`, and move to the next unblocked item.

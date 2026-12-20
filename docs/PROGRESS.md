@@ -3,6 +3,17 @@
 This log records what each working session completed and what comes next.
 `ROADMAP.md` remains the authoritative status tracker.
 
+## Session 2026-12-20 · Revision roadmap
+
+- Preserved [A–G](ROADMAP-v1.md) as a historical snapshot. Use the
+  [R0–R8 board](ROADMAP.md) for all new implementation work.
+- [Waterline](../examples/waterline.py) exercised original scoring, split
+  screen, region repair and custom title art. The three exports had the same
+  960-frame duration. The repair and brush revisions preserved the audio stream.
+- Planning change only. No R0–R8 acceptance results are claimed. Begin by
+  reproducing the queue and isolation failures, building the revision fixture
+  and assigning the ready parallel tasks in the active board.
+
 ## Session 2026-12-19
 
 ### Done
