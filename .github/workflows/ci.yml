@@ -60,7 +60,7 @@ jobs:
       - name: Key tests
         shell: bash
         run: >-
-          python -m pytest -q -rs
+          python -m pytest -v -rs --durations=15 --tb=short
           --junitxml=reports/pytest-${{ matrix.os }}-py${{ matrix.python }}.xml
           tests/test_model.py
           tests/test_store.py
