@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint (ubuntu, py3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff
+        run: ruff check src tests examples
+
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install FFmpeg, fonts, Node.js and bubblewrap (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core nodejs bubblewrap
+      - name: Install FFmpeg and Node.js (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg nodejs-lts -y --no-progress
+      - name: Install package
+        run: python -m pip install -e ".[dev]"
+      - name: Prepare report directory
+        run: python -c "from pathlib import Path; Path('reports').mkdir(parents=True, exist_ok=True)"
+      - name: Run pytest
+        run: >-
+          python -m pytest -q -rs
+          --junitxml=reports/pytest-${{ matrix.os }}-py${{ matrix.python }}.xml
+      - name: Upload pytest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-${{ matrix.os }}-py${{ matrix.python }}
+          path: reports/
+          if-no-files-found: ignore
+
+  runtime-markers:
+    name: slow and external checks (ubuntu, py3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg, fonts, Node.js and bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg fonts-dejavu-core nodejs bubblewrap
+      - name: Install package
+        run: python -m pip install -e ".[dev]"
+      - name: Prepare report directory
+        run: python -c "from pathlib import Path; Path('reports').mkdir(parents=True, exist_ok=True)"
+      - name: Run marked tests
+        run: >-
+          python -m pytest -q -rs -m "slow or external"
+          --junitxml=reports/runtime-markers.xml
+      - name: Upload marked-test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-markers-ubuntu-py3.12
+          path: reports/
+          if-no-files-found: ignore
+
+  clean-install:
+    name: clean install (${{ matrix.os }}, py3.12)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg and fonts (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Build wheel and verify a fresh install
+        run: >-
+          python examples/verify_install.py
+          --work-dir "${{ runner.temp }}/osc-verify"
+          --output reports/verify-install.json
+      - name: Upload install report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-install-${{ matrix.os }}-py3.12
+          path: reports/
+          if-no-files-found: ignore
