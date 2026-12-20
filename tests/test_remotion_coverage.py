@@ -67,6 +67,18 @@ def _require_node() -> str:
     return NODE
 
 
+def _require_strict_sandbox() -> str:
+    diagnostics = R.sandbox_diagnostics(required="strict")
+    selected = diagnostics["selected"]
+    if selected is None:
+        pytest.skip(
+            "Strict bubblewrap sandbox unavailable: "
+            + "; ".join(diagnostics["blockers"])
+            + " (restricted-host evidence lives in tests/test_remotion_isolation.py)"
+        )
+    return selected
+
+
 NATIVE_TSX = """\
 import React from 'react';
 import {
@@ -582,6 +594,7 @@ def test_install_plan_is_explicit_and_never_auto_runs(
 def test_worker_protocol_discover_render_with_stub_runtime_and_isolation(
     tmp_path: Path,
 ) -> None:
+    sandbox = _require_strict_sandbox()
     project, runtime, browser = _prepare_worker_project(tmp_path)
     discover_stub = _write_stub(tmp_path / "stub_discover.mjs", DISCOVER_STUB)
     render_stub = _write_stub(tmp_path / "stub_render.mjs", RENDER_STUB)
@@ -640,7 +653,7 @@ def test_worker_protocol_discover_render_with_stub_runtime_and_isolation(
     assert discovered["pinned_version"] == REMOTION_VERSION
     assert discovered["runtime_version"] == REMOTION_VERSION
     assert discovered["source_fingerprint"] == fingerprint
-    assert discovered["sandbox"] == "bubblewrap"
+    assert discovered["sandbox"] == sandbox
     assert discovered["sandbox"] in R.isolation_backends()
     assert discovered["diagnostics"]["ready"] is True
     assert discovered["events"] == seen
@@ -809,7 +822,7 @@ def test_worker_protocol_discover_render_with_stub_runtime_and_isolation(
     assert rendered["runtime_version"] == REMOTION_VERSION
     assert rendered["pinned_version"] == REMOTION_VERSION
     assert rendered["protocol"] == WORKER_PROTOCOL
-    assert rendered["sandbox"] == "bubblewrap"
+    assert rendered["sandbox"] == sandbox
     assert rendered["source_fingerprint"] == fingerprint
     assert [event["type"] for event in rendered["events"]] == [
         "ready",
@@ -839,7 +852,7 @@ def test_worker_protocol_discover_render_with_stub_runtime_and_isolation(
         "runtime_filesystem": "read-only",
         "work_filesystem": "read-write",
         "secrets": "scrubbed",
-        "sandbox": "bubblewrap",
+        "sandbox": sandbox,
     }
     assert rendered["result"]["output"] == "render.mkv"
     assert rendered["result"]["bytes"] == output.stat().st_size
@@ -1025,6 +1038,7 @@ process.exit(1);
 def test_worker_secret_scrubbing_network_and_file_restrictions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    sandbox = _require_strict_sandbox()
     project, runtime, browser = _prepare_worker_project(tmp_path, "sandbox_project")
     sandbox_stub = _write_stub(tmp_path / "sandbox_stub.mjs", SANDBOX_STUB)
     leak_stub = _write_stub(tmp_path / "leak_stub.mjs", LEAK_STUB)
@@ -1075,7 +1089,7 @@ def test_worker_secret_scrubbing_network_and_file_restrictions(
     assert accepted == []
 
     observations = report["result"]["observations"]
-    assert report["sandbox"] == "bubblewrap"
+    assert report["sandbox"] == sandbox
     assert observations["probe"] == {"check": "sandbox"}
     assert observations["secret_found"] is False
     assert set(observations["env_keys"]) <= {
@@ -2210,6 +2224,8 @@ def test_inventory_counts_surfaces_and_evidence_refs() -> None:
 def test_motion_cli_existing_init_list_bake_unchanged_and_new_subcommands(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    sandbox = _require_strict_sandbox()
+
     def invoke(*argv: str) -> tuple[int, str, str]:
         code = cli.main([str(item) for item in argv])
         captured = capsys.readouterr()
@@ -2765,7 +2781,7 @@ def test_motion_cli_existing_init_list_bake_unchanged_and_new_subcommands(
     )
     assert discovered["count"] == 1
     assert discovered["compositions"][0]["id"] == "Demo"
-    assert discovered["sandbox"] == "bubblewrap"
+    assert discovered["sandbox"] == sandbox
     assert discovered["protocol"] == WORKER_PROTOCOL
 
     cli_render_path = output_dir / "cli_render.mkv"
@@ -2789,7 +2805,7 @@ def test_motion_cli_existing_init_list_bake_unchanged_and_new_subcommands(
     assert rendered["output"] == str(cli_render_path.resolve())
     assert rendered["composition"] == "Demo"
     assert rendered["protocol"] == WORKER_PROTOCOL
-    assert rendered["sandbox"] == "bubblewrap"
+    assert rendered["sandbox"] == sandbox
     assert rendered["bytes"] == cli_render_path.stat().st_size
     payload = json.loads(cli_render_path.read_text(encoding="utf8"))
     assert payload["props"] == {"label": "CLI"}

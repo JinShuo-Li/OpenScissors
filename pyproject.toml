@@ -16,6 +16,11 @@ dev = ["pytest>=8", "ruff>=0.11"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+    "slow: long-running stress or timing checks",
+    "media: checks requiring real FFmpeg media tooling",
+    "external: checks requiring optional external runtimes (Node.js, bubblewrap or unshare)",
+]
 
 [tool.ruff]
 line-length = 96

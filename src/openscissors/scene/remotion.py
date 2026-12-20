@@ -65,6 +65,10 @@ class RemotionRuntimeError(RemotionError):
 class RemotionIsolationError(RemotionError):
     """No supported fail-closed sandbox is available for worker execution."""
 
+    def __init__(self, message: str, *, diagnostics: dict[str, Any] | None = None):
+        super().__init__(message)
+        self.diagnostics = diagnostics or {}
+
 
 class RemotionProtocolError(RemotionError):
     """The worker violated the line-delimited JSON protocol."""
@@ -1117,6 +1121,134 @@ def isolation_backends() -> list[str]:
     return backends
 
 
+ISOLATION_MODES = ("strict", "network")
+_ISOLATION_CAPABILITIES: dict[str, dict[str, Any]] = {
+    "bubblewrap": {
+        "strict": True,
+        "network": "deny",
+        "filesystem": "read-only",
+        "description": (
+            "bubblewrap read-only system/project/runtime bind mounts, private /tmp, "
+            "PID and network namespaces"
+        ),
+    },
+    "unshare-net": {
+        "strict": False,
+        "network": "deny",
+        "filesystem": "host-visible",
+        "description": (
+            "unshare -rn network namespace with a scrubbed environment and isolated "
+            "work directory; project and runtime remain visible at host paths"
+        ),
+    },
+}
+
+
+def _backend_detection() -> dict[str, dict[str, Any]]:
+    detected: dict[str, dict[str, Any]] = {}
+    probes = (
+        ("bubblewrap", "bwrap", _bwrap_works),
+        ("unshare-net", "unshare", _unshare_works),
+    )
+    for name, executable_name, probe in probes:
+        executable = shutil.which(executable_name)
+        if executable is None:
+            detected[name] = {
+                "available": False,
+                "executable": None,
+                "reason": f"{executable_name} executable not found on PATH",
+            }
+            continue
+        try:
+            available = bool(probe())
+        except (OSError, subprocess.SubprocessError):
+            available = False
+        detected[name] = {
+            "available": available,
+            "executable": executable,
+            "reason": (
+                "available"
+                if available
+                else f"{executable_name} capability probe failed "
+                "(namespaces or mount privileges unavailable)"
+            ),
+        }
+    return detected
+
+
+def sandbox_diagnostics(*, required: str = "strict") -> dict[str, Any]:
+    """Report sandbox capabilities without executing project or worker code.
+
+    ``strict`` requires bubblewrap's filesystem and network confinement.
+    ``network`` accepts the reduced ``unshare-net`` backend explicitly and
+    reports its host-visible filesystem honestly. No backend broadens
+    permissions implicitly: an unavailable requirement fails closed.
+    """
+    if required not in ISOLATION_MODES:
+        raise ValueError(
+            f"Unknown isolation mode {required!r}; expected one of {', '.join(ISOLATION_MODES)}"
+        )
+    reported = list(isolation_backends())
+    detected = _backend_detection()
+    available = [name for name in ("bubblewrap", "unshare-net") if name in reported]
+    backends = []
+    for name in ("bubblewrap", "unshare-net"):
+        capability = _ISOLATION_CAPABILITIES[name]
+        detection = detected[name]
+        selected_available = name in available
+        if selected_available:
+            reason = "available"
+        elif detection["available"]:
+            reason = "excluded by isolation_backends()"
+        else:
+            reason = detection["reason"]
+        backends.append(
+            {
+                "name": name,
+                "available": selected_available,
+                "detected": detection["available"],
+                "executable": detection["executable"],
+                "strict": capability["strict"],
+                "network": capability["network"],
+                "filesystem": capability["filesystem"],
+                "description": capability["description"],
+                "reason": reason,
+            }
+        )
+    preference = (
+        ("bubblewrap",) if required == "strict" else ("bubblewrap", "unshare-net")
+    )
+    selected = next((name for name in preference if name in available), None)
+    blockers: list[str] = []
+    if selected is None:
+        if not available:
+            blockers.append(
+                "No supported network/file sandbox is available "
+                "(need bubblewrap or unshare -rn)"
+            )
+        else:
+            blockers.append(
+                "Strict isolation requires bubblewrap; available backends are "
+                "network-only: " + ", ".join(available)
+            )
+    if selected is None:
+        level = None
+    elif selected == "bubblewrap":
+        level = "strict"
+    else:
+        level = "network"
+    return {
+        "schema_version": 1,
+        "required": required,
+        "available": available,
+        "selected": selected,
+        "level": level,
+        "strict_available": "bubblewrap" in available,
+        "blockers": blockers,
+        "backends": backends,
+    }
+
+
 def _clean_env(home: str, tmp: str, node_dir: str) -> dict[str, str]:
     return {
         "PATH": f"{node_dir}:/usr/bin:/bin",
@@ -1419,6 +1551,7 @@ def run_worker_request(
     cancelled: Callable[[], bool] | None = None,
     on_event: Callable[[dict[str, Any]], None] | None = None,
     keep_workdir: bool = False,
+    isolation: str = "strict",
 ) -> dict[str, Any]:
     """Execute one explicit protocol request inside the fail-closed sandbox."""
     root = Path(directory).resolve(strict=True)
@@ -1432,6 +1565,10 @@ def run_worker_request(
         trust_store=trust_store,
     )
     validate_worker_request(request)
+    if isolation not in ISOLATION_MODES:
+        raise RemotionError(
+            f"Unknown isolation mode {isolation!r}; expected one of {', '.join(ISOLATION_MODES)}"
+        )
     if timeout <= 0 or not math.isfinite(timeout):
         raise RemotionError("Worker timeout must be positive and finite")
     diagnostics = runtime_diagnostics(
@@ -1447,11 +1584,13 @@ def run_worker_request(
     script_source = Path(worker_script).resolve() if worker_script is not None else BUILTIN_WORKER
     if not script_source.is_file():
         raise RemotionError(f"Worker script does not exist: {script_source}")
-    backends = isolation_backends()
-    if not backends:
+    sandbox = sandbox_diagnostics(required=isolation)
+    if sandbox["selected"] is None:
         raise RemotionIsolationError(
-            "No supported network/file sandbox is available (need bubblewrap or unshare -rn); refusing to run worker"
+            "; ".join(sandbox["blockers"]) + "; refusing to run worker",
+            diagnostics=sandbox,
         )
+    backend = sandbox["selected"]
     work_parent = None
     workdir = Path(tempfile.mkdtemp(prefix="osc-remotion-work-", dir=work_parent))
     try:
@@ -1461,7 +1600,6 @@ def run_worker_request(
         (workdir / "worker").mkdir()
         script_copy = workdir / "worker" / "worker.mjs"
         shutil.copyfile(script_source, script_copy)
-        backend = "bubblewrap" if "bubblewrap" in backends else "unshare-net"
         if backend == "bubblewrap":
             command, mapping, env, backend = _build_bwrap(
                 node_path,
@@ -1471,9 +1609,21 @@ def run_worker_request(
                 "/work/worker/worker.mjs",
                 worker_args,
             )
+            policy = {
+                "network": "deny",
+                "project_filesystem": "read-only",
+                "runtime_filesystem": "read-only",
+                "work_filesystem": "read-write",
+                "secrets": "scrubbed",
+                "sandbox": backend,
+            }
         else:
             unshare = shutil.which("unshare")
-            assert unshare
+            if not unshare:
+                raise RemotionIsolationError(
+                    "unshare executable disappeared before worker launch",
+                    diagnostics=sandbox,
+                )
             command = [
                 unshare,
                 "-rn",
@@ -1490,6 +1640,14 @@ def run_worker_request(
             }
             env = _clean_env(str(workdir / "home"), str(workdir / "tmp"), str(node_path.parent))
             backend = "unshare-net"
+            policy = {
+                "network": "deny",
+                "project_filesystem": "host-visible",
+                "runtime_filesystem": "host-visible",
+                "work_filesystem": "read-write",
+                "secrets": "scrubbed",
+                "sandbox": backend,
+            }
         payload = dict(request)
         payload["protocol"] = WORKER_PROTOCOL
         payload["expected_version"] = REMOTION_VERSION
@@ -1498,14 +1656,7 @@ def run_worker_request(
         payload["work_dir"] = mapping["work_dir"]
         payload["output_dir"] = mapping["output_dir"]
         payload["entry"] = entry
-        payload["policy"] = {
-            "network": "deny",
-            "project_filesystem": "read-only",
-            "runtime_filesystem": "read-only",
-            "work_filesystem": "read-write",
-            "secrets": "scrubbed",
-            "sandbox": backend,
-        }
+        payload["policy"] = policy
         payload.setdefault("props", {})
         payload.setdefault("idempotency_key", uuid.uuid4().hex)
         events, stderr = _run_worker_process(
@@ -1547,6 +1698,15 @@ def run_worker_request(
             "kind": request["kind"],
             "runtime_version": ready.get("remotion_version"),
             "sandbox": backend,
+            "isolation": {
+                "required": isolation,
+                "backend": backend,
+                "level": sandbox["level"],
+                "strict": sandbox["level"] == "strict",
+                "network": policy["network"],
+                "filesystem": policy["project_filesystem"],
+            },
+            "isolation_diagnostics": sandbox,
             "result": result,
             "events": events,
             "source_fingerprint": fingerprint,
