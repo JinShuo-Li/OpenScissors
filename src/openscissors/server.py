@@ -7,6 +7,7 @@ import hashlib
 import importlib
 import json
 import math
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
@@ -99,7 +100,26 @@ def _schema(operation):
     return {"$ref": ref, "$defs": defs}
 
 
+def _preload_windows_native_runtime() -> None:
+    # Windows native DLL initialization (NumPy/OpenCV) can deadlock while the
+    # MCP stdio reader thread is blocked on stdin; load it before anyio starts.
+    if sys.platform != "win32":
+        return
+    for name in (
+        "numpy",
+        "cv2",
+        "av",
+        "PIL.Image",
+        "PIL.ImageDraw",
+        "PIL.ImageFilter",
+        "PIL.ImageFont",
+        "PIL.ImageOps",
+    ):
+        importlib.import_module(name)
+
+
 def serve(store):
+    _preload_windows_native_runtime()
     app = FastMCP("OpenScissors")
     root = store.path.parent
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="openscissors")
