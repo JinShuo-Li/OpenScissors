@@ -133,7 +133,7 @@ def test_completeness_real_package_and_source_resolution():
     assert report["problems"] == []
     assert report["counts"] == {
         "brands": 4,
-        "skills": 14,
+        "skills": 22,
         "packages": 48,
         "starter": 3,
         "html": 3,
