@@ -104,7 +104,7 @@ def test_range_extract_ripples_selected_tracks_and_preserves_source_frames():
     # Timeline shrank by exactly ten frames; no overlaps remain.
     assert result.sequence("main").duration_frames == 50
     for track in tracks.values():
-        for left, right in zip(track.clips, track.clips[1:]):
+        for left, right in zip(track.clips, track.clips[1:], strict=False):
             assert left.span.end <= right.span.start
 
 

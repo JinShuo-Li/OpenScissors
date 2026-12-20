@@ -13,10 +13,8 @@ import pytest
 from openscissors import Asset, Clip, FrameRange, Project, Sequence, Track
 from openscissors.analysis import analyze_asset, import_observations
 from openscissors.edit import (
-    AddTrack,
     AnalysisEdit,
     ObservationEdit,
-    Place,
     Register,
     Replace,
     UpdateAsset,
@@ -461,7 +459,9 @@ def test_local_analysis_detects_speech_onsets_beats_and_shots(tmp_path):
 
     vad = analyze_asset(project, root, "speech", "speech")
     assert vad["count"] == 2 and vad["cached"] is False
-    for row, (first, last) in zip(vad["observations"], [(0.5, 1.0), (1.8, 2.5)]):
+    for row, (first, last) in zip(
+        vad["observations"], [(0.5, 1.0), (1.8, 2.5)], strict=False
+    ):
         assert abs(float(Fraction(row["start"])) - first) <= 0.04
         assert abs(float(Fraction(row["end"])) - last) <= 0.04
         assert row["kind"] == "speech" and row["provider"] == "vad"
@@ -476,13 +476,13 @@ def test_local_analysis_detects_speech_onsets_beats_and_shots(tmp_path):
 
     onsets = analyze_asset(project, root, "beats", "onsets")
     assert onsets["count"] == 6
-    for row, index in zip(onsets["observations"], range(6)):
+    for row, index in zip(onsets["observations"], range(6), strict=False):
         assert abs(float(Fraction(row["start"])) - (0.5 + 0.5 * index)) <= 0.03
         assert row["kind"] == "beat" and row["end"] is None
     beats = analyze_asset(project, root, "beats", "beats")
     assert beats["count"] == 6
     assert beats["details"]["bpm"] == pytest.approx(120, abs=0.5)
-    for row, index in zip(beats["observations"], range(6)):
+    for row, index in zip(beats["observations"], range(6), strict=False):
         assert abs(float(Fraction(row["start"])) - (0.5 + 0.5 * index)) <= 0.03
         assert row["provider"] == "beat-grid"
 

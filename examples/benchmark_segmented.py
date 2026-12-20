@@ -16,7 +16,7 @@ from statistics import median
 import numpy as np
 
 from openscissors import Project, Sequence
-from openscissors.edit import AddTrack, Place, Register, apply
+from openscissors.edit import AddTrack, Place, apply
 from openscissors.media import probe, render
 
 
