@@ -1742,12 +1742,14 @@ def _cmd_edit_control(args: argparse.Namespace) -> dict[str, Any]:
     elif operation == "set-expression":
         if getattr(args, "at", None) is None or getattr(args, "value", None) is None:
             raise ValueError("set-expression requires --at and --value")
+        controller_value = getattr(args, "controller", 11)
+        controller = 11 if controller_value is None else int(controller_value)
         doc = set_expression_point(
             doc,
             at=_rational(args.at),
             value=float(args.value),
             voice=getattr(args, "voice", None) or None,
-            controller=int(getattr(args, "controller", 11) or 11),
+            controller=controller,
             event_id=getattr(args, "event_id", None),
         )
     elif operation == "set-sustain-point":

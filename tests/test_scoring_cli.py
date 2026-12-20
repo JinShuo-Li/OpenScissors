@@ -1464,3 +1464,49 @@ def test_cli_one_clock_exercises_and_error_paths(tmp_path) -> None:
         scoring_cli.execute(None, argparse.Namespace(scoring_action=None))
     with pytest.raises(ValueError):
         scoring_cli.execute(None, argparse.Namespace(scoring_action="missing"))
+
+
+def test_cli_edit_control_preserves_explicit_controller_zero() -> None:
+    parser = _parser()
+    args = parser.parse_args(
+        [
+            "scoring",
+            "edit-control",
+            "--exercise",
+            "dry-piano",
+            "--operation",
+            "set-expression",
+            "--at",
+            "1",
+            "--value",
+            "7.25",
+            "--controller",
+            "0",
+        ]
+    )
+    assert args.controller == 0
+    explicit = scoring_cli.execute(None, args)
+    explicit_controllers = explicit["document"]["performance"]["controllers"]
+    explicit_added = next(
+        item for item in explicit_controllers if float(item["value"]) == 7.25
+    )
+    assert explicit_added["controller"] == 0
+
+    default = _run(
+        [
+            "edit-control",
+            "--exercise",
+            "dry-piano",
+            "--operation",
+            "set-expression",
+            "--at",
+            "1",
+            "--value",
+            "9.75",
+        ]
+    )
+    default_controllers = default["document"]["performance"]["controllers"]
+    default_added = next(
+        item for item in default_controllers if float(item["value"]) == 9.75
+    )
+    assert default_added["controller"] == 11

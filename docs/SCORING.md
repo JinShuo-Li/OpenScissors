@@ -352,6 +352,13 @@ reference is not lost. Reopen results preserve score/performance/stem links
 and, for packages with an external speech source, resolve relative sources
 against the package directory.
 
+Freeze package validation treats package JSON as untrusted input. `base_name`
+must be a single safe filename component, and every frozen reference path
+(and external session source path) must be package-relative with no absolute,
+drive-letter, backslash, empty, `.` or `..` segments. Reopen resolves members
+inside the package directory, rejects symlink escapes, and refuses unsafe
+reopen output paths before any file is read or written.
+
 Reproduce the full workflow (synthetic audio only, no external assets):
 
 ```bash
@@ -372,7 +379,7 @@ performance files.
 | --- | --- |
 | `audition-inventory` | Classify requested/factory/GM auditions and optionally probe a supplied environment; emit typed inventory JSON. |
 | `edit-view` | Emit synchronized piano-roll/meter/tempo/notation/control lanes and linked score/performance/stem metadata. |
-| `edit-control` | Apply `set-velocity`, `set-articulation`, `set-expression`, `set-sustain-point` or `set-sustain-span` to an exercise/score document. |
+| `edit-control` | Apply `set-velocity`, `set-articulation`, `set-expression`, `set-sustain-point` or `set-sustain-span` to an exercise/score document; `set-expression` defaults to controller 11 while preserving an explicit `--controller 0`. |
 | `revise-bars` | Revise selected bars while preserving hand-played phrases, or add notes, with regenerated links. |
 | `refit-hit` | Plan hit refits/conflict choices and optionally apply a chosen candidate or lock resolution. |
 | `listen-compare` | Run one or more listening scenarios, deliver stems/interchange/loss report/freeze and optionally reopen without a bank. |
