@@ -13,8 +13,13 @@ A case lives under `<project>/.osc/tune/cases/<case-id>/` (override with
 - `snapshot.osc.json`: the active project as an editable `Store` document.
 - `reference.osc.json` / `manual.osc.json`: optional resolved variant specs.
 - `case.json`: normalized component request, selection, intent, material,
-  source-session and editor labels, protected paths, selection window, source
-  manifest and per-asset SHA-256 fingerprints.
+  source-session, optional speaker and editor labels, protected paths,
+  selection window, source manifest and per-asset SHA-256 fingerprints.
+  `--speaker` is optional on `case`, `record` and `report`; reports group by
+  material × shoot × speaker × editor for calibration evidence. See
+  [RUSHES.md](RUSHES.md) for a full calibration run with preserved
+  disagreements, synthetic-media limitations and a real preset promotion with
+  rollback history.
 
 Open a snapshot or winning project with the usual `-p` flag to revise it
 manually. The case request is validated against the component registry before

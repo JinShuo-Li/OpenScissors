@@ -187,6 +187,7 @@ def create_case(
     intent: str = "",
     material: str | None = None,
     source_session: str | None = None,
+    speaker: str | None = None,
     editor: str | None = None,
     protected: list[str] | tuple[str, ...] = (),
     reference: str | None = None,
@@ -284,6 +285,7 @@ def create_case(
         "intent": str(intent or ""),
         "material": material,
         "source_session": source_session,
+        "speaker": speaker,
         "editor": editor,
         "protected": protected_list,
         "selection_window": window,
@@ -1089,6 +1091,7 @@ def record_decision(
     manual_diff: dict | None = None,
     correction_seconds: float | None = None,
     editor: str | None = None,
+    speaker: str | None = None,
 ) -> dict:
     """Record an A/B/tie/reject decision and preserve the winning project."""
     if choice not in ("a", "b", "tie", "reject_both"):
@@ -1222,6 +1225,7 @@ def record_decision(
         "editor": editor or case.get("editor"),
         "material": case.get("material"),
         "source_session": case.get("source_session"),
+        "speaker": speaker if speaker is not None else case.get("speaker"),
         "preview_cost_ms": round(preview_cost_ms, 3),
         "preview_cost": preview_cost,
         "winner_project_file": winner_file,
@@ -1345,9 +1349,10 @@ def report_cases(
     case_id: str | None = None,
     material: str | None = None,
     source_session: str | None = None,
+    speaker: str | None = None,
     editor: str | None = None,
 ) -> dict:
-    """Aggregate recorded decisions by material, source session and editor."""
+    """Aggregate recorded decisions by material, source session, speaker and editor."""
     cases = Path(cases_dir).resolve()
     if case_id is not None:
         directory, case = _load_case(cases, case_id)
@@ -1381,12 +1386,15 @@ def report_cases(
                 "material": decision.get("material") or manifest.get("material"),
                 "source_session": decision.get("source_session")
                 or manifest.get("source_session"),
+                "speaker": decision.get("speaker") or manifest.get("speaker"),
                 "editor": decision.get("editor") or manifest.get("editor"),
                 "intent": manifest.get("intent", ""),
             }
             if material is not None and item.get("material") != material:
                 continue
             if source_session is not None and item.get("source_session") != source_session:
+                continue
+            if speaker is not None and item.get("speaker") != speaker:
                 continue
             if editor is not None and item.get("editor") != editor:
                 continue
@@ -1396,15 +1404,17 @@ def report_cases(
         key = (
             item.get("material") or "unspecified",
             item.get("source_session") or "unspecified",
+            item.get("speaker") or "unspecified",
             item.get("editor") or "unspecified",
         )
         groups.setdefault(key, []).append(item)
     group_rows = []
-    for (material_name, session_name, editor_name), items in sorted(groups.items()):
+    for (material_name, session_name, speaker_name, editor_name), items in sorted(groups.items()):
         group_rows.append(
             {
                 "material": material_name,
                 "source_session": session_name,
+                "speaker": speaker_name,
                 "editor": editor_name,
                 **_group_stats(items),
             }
@@ -1430,6 +1440,7 @@ def report_cases(
                 "regression": _is_regression(item),
                 "material": item.get("material"),
                 "source_session": item.get("source_session"),
+                "speaker": item.get("speaker"),
                 "editor": item.get("editor"),
                 "winner_project_file": item.get("winner_project_file"),
             }
@@ -1861,6 +1872,7 @@ def add_commands(commands) -> None:
     case.add_argument("--intent", default="")
     case.add_argument("--material")
     case.add_argument("--source-session")
+    case.add_argument("--speaker")
     case.add_argument("--editor")
     case.add_argument("--protected", action="append", default=[])
     case.add_argument("--reference", help="Variant spec for the editorial reference")
@@ -1911,12 +1923,14 @@ def add_commands(commands) -> None:
     record.add_argument("--manual-diff", help="Manual parameter diff JSON object")
     record.add_argument("--correction-seconds", type=float)
     record.add_argument("--editor")
+    record.add_argument("--speaker")
     add_cases(record)
 
     report = sub.add_parser("report", help="Aggregate recorded tuning evidence")
     report.add_argument("case_id", nargs="?")
     report.add_argument("--material")
     report.add_argument("--source-session")
+    report.add_argument("--speaker")
     report.add_argument("--editor")
     add_cases(report)
 
@@ -1955,6 +1969,7 @@ def execute(store: Store, args) -> dict:
             intent=args.intent,
             material=args.material,
             source_session=args.source_session,
+            speaker=args.speaker,
             editor=args.editor,
             protected=args.protected,
             reference=args.reference,
@@ -2015,6 +2030,7 @@ def execute(store: Store, args) -> dict:
             manual_diff=manual_diff,
             correction_seconds=args.correction_seconds,
             editor=args.editor,
+            speaker=args.speaker,
         )
     if action == "report":
         return report_cases(
@@ -2022,6 +2038,7 @@ def execute(store: Store, args) -> dict:
             case_id=args.case_id,
             material=args.material,
             source_session=args.source_session,
+            speaker=args.speaker,
             editor=args.editor,
         )
     if action == "promote":
