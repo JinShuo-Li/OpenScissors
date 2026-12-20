@@ -364,25 +364,17 @@ Observed results:
 - Example run: **6.1467 s** total, every assertion in the workflow passed and
   `handoff-report.json` was written with the measured evidence above.
 
-## Integrator wiring notes
+## CLI and MCP integration
 
-This workstream did not edit shared integration files (`cli.py`, `server.py`,
-`pyproject.toml`, `ROADMAP.md`, `PROGRESS.md`) or commit. To expose the handoff
-commands through the shared CLI, the integrator should:
+The shared CLI registers `handoff` (`manifest`, `package`, `verify`,
+`preflight`, `relink`, `reseal`, `edit`, `audit-exchange`), and
+`packaging.REQUIRED_CORE_FILES` includes `handoff.py`. The standalone
+`python -m openscissors.handoff ...` module CLI remains available for
+`verify`, `preflight`, `reseal` and `relink`, including inside `rebuild.sh`
+without CLI registration.
 
-```python
-# cli.py
-from . import handoff
-# when building the subcommand parser:
-handoff.add_commands(commands)
-# in command dispatch:
-case "handoff":
-    return handoff.execute(store, args)
-```
-
-The standalone `python -m openscissors.handoff ...` CLI already works for
-`verify`, `preflight`, `reseal` and `relink` and is used by `rebuild.sh` without
-CLI registration. No MCP tool additions are needed or recommended (preserve the
-six existing tools; expose via existing generic command surfaces or Python
-API). Optionally add `"handoff.py"` to `packaging.REQUIRED_CORE_FILES` for
-completeness enforcement; no `pyproject.toml` package-data change is required.
+The six-tool MCP server keeps its exact tool names and exposes read-only
+handoff operations through `query(kind="handoff", options={"action":
+"verify"|"preflight", "target": "<project-relative path>", ...})` with local
+path validation, plus handoff format metadata in `discover`. Package creation,
+relink, reseal and edits stay in the CLI/Python API because they write files.

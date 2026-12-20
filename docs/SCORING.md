@@ -572,7 +572,12 @@ Run the complete scoring suite and lint:
   command, and the six-tool MCP server exposes scoring through `discover`,
   `query(kind=score|instruments)`, `edit(action=score_patch)`,
   `inspect(diagnostic=score)` and `render(kind=score)` with project-local path
-  validation, non-finite JSON rejection and safe render options only.
+  validation, non-finite JSON rejection and safe render options only. R6 adds
+  MCP `query(kind="score", options={"action": "edit_view", ...})` for the
+  synchronized edit view and `query(kind="instruments", options={"action":
+  "auditions", "requested": [...]})` for audition classification; the full
+  R6 edit/delivery workflows remain available through the scoring CLI and
+  Python API.
 - The audio worker renders concatenated blocks across buffer sizes 64, 128,
   256, 512 and 1024 that match the direct offline render to machine precision
   (measured max absolute difference 4.3e-14 on the pedal worker fixture);

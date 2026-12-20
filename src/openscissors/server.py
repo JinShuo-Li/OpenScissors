@@ -13,7 +13,7 @@ from uuid import uuid4
 from filelock import FileLock
 from mcp.server.fastmcp import FastMCP
 
-from . import delivery, interchange, packaging, player, workers
+from . import delivery, handoff, interchange, packaging, player, workers
 from .analysis import analyze_asset as run_analysis
 from .brands import describe_brand, list_brands
 from .components import (
@@ -376,6 +376,16 @@ def serve(store: Store):
                 "format": packaging.RELEASE_FORMAT,
                 "archives": sorted(packaging.ARCHIVE_FORMATS),
             },
+            "handoff": {
+                "format": handoff.HANDOFF_FORMAT,
+                "preflight": handoff.PREFLIGHT_FORMAT,
+                "verify": handoff.VERIFY_FORMAT,
+                "relink": handoff.RELINK_FORMAT,
+                "rebuild": handoff.REBUILD_FORMAT,
+                "notice": handoff.NOTICE_FORMAT,
+                "audit": handoff.AUDIT_FORMAT,
+                "policies": list(handoff.POLICIES),
+            },
             "motion": {
                 "scene_schema_version": scene_schema.SCHEMA_VERSION,
                 "remotion": {
@@ -398,6 +408,12 @@ def serve(store: Store):
                     "render_report": "openscissors.scoring.render_report/1",
                     "worker_protocol": "openscissors.scoring.audio-worker/1",
                     "adapter_protocol": scoring_instruments.ADAPTER_PROTOCOL,
+                    "edit_view": "openscissors.scoring.edit_view/1",
+                    "links": "openscissors.scoring.links/1",
+                    "bar_revision": "openscissors.scoring.bar_revision/1",
+                    "hit_refit": "openscissors.scoring.hit_refit/1",
+                    "lock_choice": "openscissors.scoring.lock_choice/1",
+                    "audition_inventory": "openscissors.scoring.audition_inventory/1",
                 },
                 "instruments": instrument_index.summary(),
                 "exercises": scoring_exercises.exercise_catalog(),
@@ -452,15 +468,77 @@ def serve(store: Store):
             "instruments",
             "search",
             "cost",
+            "handoff",
         ] = "project",
         sequence: str = "main",
         search: str = "",
         options: dict | None = None,
     ) -> dict[str, Any]:
-        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index or inspects one entry/coverage. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence."""
+        """Read a snapshot or propose edits. Probe accepts asset_id/path. Track accepts track/clip_id/box with optional start/end/step/weighting/scale/resume_at anchors. Sync accepts master/angles/by. Multicam accepts a switch list. Observations filter or map source times; analysis detects local speech, beats, onsets or shots and returns operations. Components lists packages by search/intent; instances lists generated instances with manual overrides; handles reports source handle availability per clip. Scenes lists, shows, inspects or reports metadata for project-local scene JSON via options action/scene/path/props/directory. Remotion queries the pinned inventory (options action='inventory' or 'report') or statically inspects a project without running code (action='inspect', directory, entry, props). Score selects built-in exercises (options.exercise) or project-local score/performance files and returns summaries, notes, chords, voices, clock points, performance or render plans via options.action. Instruments lists the instrument index, inspects one entry/coverage, or classifies audition candidates via options.action='auditions' and options.requested. Score action='edit_view' returns synchronized piano-roll/meter/tempo/notation/control lanes. Cost compares two revisions/branches and explains preview/delivery reuse via options before/after/window/sequence. Handoff verifies or runs an offline preflight on a project-relative package via options action/target."""
         project = store.load()
         opts = options or {}
-        if kind == "cost":
+        if kind == "handoff":
+            action = opts.get("action", "preflight")
+            raw_target = opts.get("target")
+            if not isinstance(raw_target, str) or not raw_target:
+                raise ValueError("Handoff query requires options.target")
+            target = local(raw_target)
+            check_unlisted = opts.get("check_unlisted", True)
+            if not isinstance(check_unlisted, bool):
+                raise ValueError("Handoff check_unlisted must be a boolean")
+            if action == "verify":
+                data = handoff.verify_handoff(
+                    target, check_unlisted=check_unlisted
+                )
+            elif action == "preflight":
+                raw_root = opts.get("root")
+                if raw_root is not None and (
+                    not isinstance(raw_root, str) or not raw_root
+                ):
+                    raise ValueError("Handoff root must be a project-relative path")
+                bundle_root = local(raw_root) if raw_root is not None else None
+                raw_search = opts.get("search_roots", [])
+                if not isinstance(raw_search, list) or any(
+                    not isinstance(item, str) or not item for item in raw_search
+                ):
+                    raise ValueError(
+                        "Handoff search_roots must be a list of project-relative paths"
+                    )
+                raw_resolve = opts.get("resolve", {})
+                if not isinstance(raw_resolve, dict) or any(
+                    not isinstance(key, str)
+                    or not isinstance(value, str)
+                    or not value
+                    for key, value in raw_resolve.items()
+                ):
+                    raise ValueError(
+                        "Handoff resolve must map dependency IDs to project-relative paths"
+                    )
+                check_tools = opts.get("check_tools", True)
+                strict_engine = opts.get("strict_engine", False)
+                if not isinstance(check_tools, bool) or not isinstance(
+                    strict_engine, bool
+                ):
+                    raise ValueError(
+                        "Handoff check_tools and strict_engine must be booleans"
+                    )
+                data = handoff.preflight_handoff(
+                    target,
+                    root=bundle_root,
+                    search_roots=[local(item) for item in raw_search],
+                    resolve={
+                        key: local(value) for key, value in raw_resolve.items()
+                    },
+                    check_tools=check_tools,
+                    strict_engine=strict_engine,
+                    check_unlisted=check_unlisted,
+                )
+            else:
+                raise ValueError(
+                    "Handoff query action must be verify or preflight; use the "
+                    "handoff CLI for relink, reseal, package creation and edits"
+                )
+        elif kind == "cost":
             from .compare import resolve_variant
             from .cost import change_report
 
@@ -939,6 +1017,31 @@ def serve(store: Store):
                     ),
                     "performance": performance.model_dump(mode="json"),
                 }
+            elif action in ("edit_view", "edit-view"):
+                from .scoring.edit_to_picture import build_edit_view
+
+                bars = opts.get("bars")
+                voices = opts.get("voices")
+                if bars is not None:
+                    if not isinstance(bars, list) or any(
+                        isinstance(item, bool) or not isinstance(item, int)
+                        for item in bars
+                    ):
+                        raise ValueError("Score edit_view bars must be a list of integers")
+                if voices is not None:
+                    if not isinstance(voices, list) or any(
+                        not isinstance(item, str) or not item for item in voices
+                    ):
+                        raise ValueError("Score edit_view voices must be a list of strings")
+                view = build_edit_view(
+                    score,
+                    performance,
+                    bars=bars,
+                    voices=voices,
+                    fps=fps,
+                    sample_rate=sample_rate,
+                )
+                data = {"source": source_meta, "view": view.model_dump(mode="json")}
             elif action in ("render_plan", "render-plan"):
                 plan = score_plan_from_options(score, performance, opts)
                 include_plan = opts.get("include_plan", False)
@@ -953,9 +1056,32 @@ def serve(store: Store):
             else:
                 raise ValueError(
                     "Score query action must be summary, show, voices, voice, notes, "
-                    "chords, sections, clock, performance or render_plan"
+                    "chords, sections, clock, performance, edit_view or render_plan"
                 )
         elif kind == "instruments":
+            action = opts.get("action", "index")
+            if action in ("auditions", "audition-inventory"):
+                from .scoring.audition_inventory import classify_auditions
+
+                requested = opts.get("requested")
+                if requested is not None and (
+                    not isinstance(requested, list)
+                    or any(
+                        not isinstance(item, str) or not item
+                        for item in requested
+                    )
+                ):
+                    raise ValueError(
+                        "Audition inventory requested must be a list of instrument IDs"
+                    )
+                inventory = classify_auditions(
+                    requested=requested, index=instrument_index
+                )
+                return inventory.model_dump(mode="json")
+            if action != "index":
+                raise ValueError(
+                    "Instrument query action must be index or auditions"
+                )
             instrument_id = opts.get("instrument")
             if instrument_id is not None:
                 if not isinstance(instrument_id, str) or not instrument_id:

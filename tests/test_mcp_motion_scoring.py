@@ -104,6 +104,8 @@ def test_mcp_motion_and_scoring_surfaces(tmp_path: Path):
             assert "dry-piano" in discovered["scoring"]["exercises"]
             assert discovered["scoring"]["one_clock"]["bar9_frame"] == 480
             assert discovered["scoring"]["one_clock"]["bar9_sample"] == 768000
+            assert discovered["handoff"]["format"] == "openscissors.handoff/1"
+            assert discovered["handoff"]["policies"] == ["include", "reference", "freeze"]
 
             scenes = await call("query", kind="scenes")
             assert [row["id"] for row in scenes["scenes"]] == ["title"]
@@ -209,6 +211,14 @@ def test_mcp_motion_and_scoring_surfaces(tmp_path: Path):
             )
             assert one_clock["query"]["start_frame"] == 480
             assert one_clock["query"]["start_sample"] == 768000
+            edit_view = await call(
+                "query",
+                kind="score",
+                options={"action": "edit_view", "exercise": "dry-piano"},
+            )
+            assert edit_view["view"]["format"] == "openscissors.scoring.edit_view/1"
+            assert edit_view["view"]["piano_roll"]
+            assert edit_view["view"]["notation"]
             plan = await call(
                 "query",
                 kind="score",
@@ -252,6 +262,16 @@ def test_mcp_motion_and_scoring_surfaces(tmp_path: Path):
             )
             assert coverage["coverage"]["program_semantic_coverage"] == 128
             assert coverage["coverage"]["kits_declared"] == 8
+            auditions = await call(
+                "query",
+                kind="instruments",
+                options={
+                    "action": "auditions",
+                    "requested": ["gm.program.0", "osc.piano"],
+                },
+            )
+            assert auditions["format"] == "openscissors.scoring.audition_inventory/1"
+            assert sum(len(auditions[key]) for key in ("factory", "installed", "missing")) >= 1
 
             score_patch_plan = await call(
                 "edit",
