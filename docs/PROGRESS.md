@@ -31,6 +31,37 @@ This log records what each working session completed and what comes next.
   `docs/REVISION.md`, 7 tests passing). Real Waterline film remains external and
   fingerprinted. Warm-reuse numbers will be refreshed after R2 integration.
 
+### R6 complete (original fixtures + host FluidSynth measurement)
+- `scoring/audition_inventory.py`, `sf2.py`, `edit_to_picture.py`, `listen.py`,
+  `external_render.py` and scoring CLI commands `audition-inventory`,
+  `edit-view`, `edit-control`, `revise-bars`, `refit-hit`, `listen-compare`,
+  `reopen-freeze` (`e844dc7`, `docs/SCORING.md`). Audition buckets distinguish
+  factory/installed/missing/substitutes; edit-to-picture lanes link score,
+  performance and stems, preserve hand-played phrases on two-bar revision and
+  refit hits to exact samples without moving the ending; listening scenarios
+  are explicitly DSP proxies with a human ballot protocol (no human votes
+  claimed); delivery writes aligned stems, MIDI, MusicXML, loss report and
+  playable freeze that reopens without the bank. Host Debian FluidSynth 2.3.4
+  extracted outside the repo rendered all four programs of the original
+  self-authored SF2 fixture. `tests/test_scoring_workflow.py` (5 tests);
+  scoring suites 46 passed. Remaining external: licensed acoustic banks,
+  sfizz binary, real audio device/CLAP/VST3, human blind listening.
+
+### R8 complete (local Linux host; NLE exchange external)
+- `handoff.py` with CLI `handoff` subcommands manifest/package/verify/preflight/
+  relink/reseal/audit; deterministic manifest format `openscissors.handoff/1`,
+  include/reference/freeze dependency policies with non-redistributable
+  refusal, license notices, local-path redaction, checksum verification/tamper
+  detection, relink by map/project/portable path/hash/size search, rebuild
+  recipe, small redistributable preview, deterministic zip/tar archives, and
+  EDL/FCPXML/OTIO exchange loss audit (`0706247`, `docs/HANDOFF.md`,
+  `examples/handoff.py`, `tests/test_handoff.py` +
+  `tests/test_portable_release.py`: 11 passed). Example measured 6.15s:
+  installed wheel in a path with spaces/Unicode, font/bank removal, original
+  film relink, closing-credit revision render, long mixed-rate project and
+  short vertical export. Remaining external: real independent NLE/OTIO editor,
+  cross-machine transfer and Windows CI run.
+
 ### R0–R8 work in progress
 - Parallel workstreams active for R1–R8 with disjoint ownership; each result is
   reviewed, tested and committed atomically to `main` as it lands.
