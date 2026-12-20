@@ -41,9 +41,12 @@ are recorded in [DECISIONS.md](docs/DECISIONS.md). See
 markers, [revision fixtures and cost baseline](docs/REVISION.md) and
 [incremental preview and safe segment reuse](docs/PREVIEW.md) for synthetic
 benchmarks, [portable handoff](docs/HANDOFF.md) for relinking and release
-packaging, and [rushes](docs/RUSHES.md), [editing lessons](docs/LESSONS.md) and
+packaging, [rushes](docs/RUSHES.md), [editing lessons](docs/LESSONS.md) and
 [catalog evidence](docs/CATALOG_EVIDENCE.md) for footage and calibration
-evidence.
+evidence, [editorial tools](docs/EDITORIAL_TOOLS.md) for contact sheets, exact
+source/timeline mapping, feathered picture repair and typography revisions, and
+[review desk](docs/DESK.md) for the loopback browser review desk with
+annotations, candidates and handoff.
 
 ## Waterline
 

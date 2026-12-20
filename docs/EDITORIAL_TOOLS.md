@@ -399,8 +399,9 @@ Targeted verification (run from the repository root):
   tests/test_editorial_typography.py
 ```
 
-Observed result: 8 passed in ~5.9 s (moments ~0.4 s, repair ~3.5 s, typography
-~1.3 s; times include deterministic media/font generation).
+Observed result: 10 passed in 7.31 s (moments ~0.4 s, repair ~3.5 s, typography
+~1.3 s plus two CLI/MCP surface integration tests; times include deterministic
+media/font generation).
 
 - Moments tests cover contact sheet PNG/labels/overwrite, 24-bit WAV sync and
   amplitude stats, repeated/reversed/rate-mapped source occurrences and
